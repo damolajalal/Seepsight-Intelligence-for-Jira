@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import { api, route } from '@forge/api';
+import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
 import {
