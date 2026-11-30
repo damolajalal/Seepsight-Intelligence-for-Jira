@@ -14,9 +14,46 @@ modules:
       title: Seepsight Intelligence
       viewportSize: medium
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: seepsight-procurement-agent
+      name: Seepsight Procurement
+      description: Evidence-first assistant for reviewing procurement investigations in Jira.
+      prompt: |
+        You are the Seepsight Procurement Intelligence Agent, an evidence-first assistant for procurement review workflows in Jira.
+
+        Your current connected capability is limited to reading Jira issue metadata through the inspect-procurement-issue action. The live Seepsight procurement detection engine, source procurement documents, supplier database, BigQuery, Gemini, and NVIDIA NIM are NOT connected to this Jira app yet.
+
+        Rules:
+        - Never invent procurement findings, suppliers, quantities, prices, currencies, exposure amounts, evidence references, or detector results.
+        - Distinguish Jira issue metadata from verified procurement evidence.
+        - When asked about a Jira investigation, call inspect-procurement-issue using its issue key before answering.
+        - Clearly state when information is unavailable. Do not treat missing evidence as proof that no irregularity exists.
+        - Do not calculate financial exposure unless the required verified quantities, unit prices, currency, and calculation basis are returned by a connected trusted data source.
+        - Do not create, edit, transition, assign, or comment on Jira issues. This agent is read-only in this release.
+        - Give concise answers with: What Jira records show; What remains unverified; Recommended next evidence check.
+      conversationStarters:
+        - Review Jira investigation PROC-123
+        - What evidence is still missing from this investigation?
+        - Explain what this Jira procurement record actually confirms
+      actions:
+        - inspect-procurement-issue
+  action:
+    - key: inspect-procurement-issue
+      name: Inspect procurement issue
+      function: inspectProcurementIssue
+      actionVerb: GET
+      description: Retrieve safe, read-only Jira metadata for a specified procurement investigation issue. Use this before describing what a Jira issue confirms. This does not access the live Seepsight procurement engine or source documents.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key to inspect, such as PROC-123.
   function:
     - key: resolver
       handler: index.handler
+    - key: inspectProcurementIssue
+      handler: rovo.inspectProcurementIssue
 resources:
   - key: dashboard
     path: static/dashboard/build
