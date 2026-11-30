@@ -14,7 +14,7 @@ However, the currently checked-in Streamlit application deliberately forces **se
 
 | Area | Existing implementation | Important boundary |
 |---|---|---|
-| Identity | `seepsight/auth.py` signs users in through Firebase Authentication and verifies email. The authenticated flow verifies Firebase ID tokens through Firebase Admin. | This is Streamlit session authentication, not yet a Jira-to-Se epsight service credential. |
+| Identity | `seepsight/auth.py` signs users in through Firebase Authentication and verifies email. The authenticated flow verifies Firebase ID tokens through Firebase Admin. | This is Streamlit session authentication, not yet a Jira-to-Seepsight service credential. |
 | Company membership | `seepsight/company_store.py` creates and resolves company and member records in Firestore. | The current initial model associates a user's first company with that user's Firebase UID. |
 | Tenant authorization | `seepsight/firestore_db.py` verifies the Firebase identity and resolves active membership before accessing a company-scoped Firestore reference. Owner-only helpers protect connection-profile management. | A future HTTP integration must preserve these checks and must not trust a caller-supplied company ID. |
 | Uploaded datasets | Firestore functions save company dataset metadata, original file bytes in chunks, source records and normalized records. | The active Connect page currently bypasses these durable writes in demo mode. |
@@ -59,7 +59,7 @@ Therefore, the presence of Firestore persistence functions does **not** mean the
 - Durable dataset and analysis persistence functions: **present in source**.
 - Current Streamlit upload flow using durable persistence: **disabled by explicit demo-mode gates**.
 - Dedicated authenticated Seepsight findings API: **not identified in this review**.
-- Live Jira-to-Se epsight findings retrieval: **not implemented or verified**.
+- Live Jira-to-Seepsight findings retrieval: **not implemented or verified**.
 - Production readiness: **not established**; runtime Firebase configuration, permissions, quota and end-to-end behaviour still require testing.
 
 This document is an implementation review, not a claim that any production integration is live.
