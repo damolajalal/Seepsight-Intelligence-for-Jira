@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import { api, route } from '@forge/api';
+import { asUser, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
 import {
@@ -34,7 +34,7 @@ resolver.define('getCurrentIssue', async ({ context }) => {
   }
 
   try {
-    const response = await api.asUser().requestJira(
+    const response = await asUser().requestJira(
       route`/rest/api/3/issue/${issueKey}?fields=summary,status,issuetype,assignee`
     );
     if (!response?.ok) {
@@ -78,7 +78,7 @@ resolver.define('createFollowUpTask', async ({ context }) => {
       };
     }
 
-    const sourceResponse = await api.asUser().requestJira(
+    const sourceResponse = await asUser().requestJira(
       route`/rest/api/3/issue/${issueKey}?fields=project`
     );
     if (!sourceResponse?.ok) {
@@ -88,7 +88,7 @@ resolver.define('createFollowUpTask', async ({ context }) => {
     const projectId = sourceIssue?.fields?.project?.id;
     if (!projectId) return { success: false, error: 'The Jira project could not be identified.' };
 
-    const typesResponse = await api.asUser().requestJira(
+    const typesResponse = await asUser().requestJira(
       route`/rest/api/3/issuetype/project?projectId=${projectId}`
     );
     if (!typesResponse?.ok) {
@@ -111,7 +111,7 @@ resolver.define('createFollowUpTask', async ({ context }) => {
         { type: 'paragraph', content: [{ type: 'text', text: 'Demo references only: SAMPLE-PO-0142, SAMPLE-DN-8821, SAMPLE-GRN-4418. These are fictional and are not attached evidence.' }] }
       ]
     };
-    const createResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+    const createResponse = await asUser().requestJira(route`/rest/api/3/issue`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -136,7 +136,7 @@ resolver.define('createFollowUpTask', async ({ context }) => {
 
     let linked = false;
     try {
-      const linkResponse = await api.asUser().requestJira(route`/rest/api/3/issueLink`, {
+      const linkResponse = await asUser().requestJira(route`/rest/api/3/issueLink`, {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({
