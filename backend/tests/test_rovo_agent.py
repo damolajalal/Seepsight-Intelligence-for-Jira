@@ -39,3 +39,35 @@ def test_ignores_non_dict_parts_and_non_text_values():
 
     assert result["user_instruction"] == ""
     assert result["jira_issue"] is None
+
+
+def test_completed_task_has_jira_a2a_shape_and_reuses_context():
+    from app.rovo_agent import make_completed_task
+
+    task = make_completed_task({
+        "parts": [
+            {"text": "Please assess this case."},
+            {"data": {"invocationType": "ISSUE_ASSIGNMENT", "issue": {
+                "fields": {"key": "PROC-7", "summary": "Possible short delivery"}
+            }}}
+        ]
+    }, "existing-context-123")
+
+    assert task["id"]
+    assert task["contextId"] == "existing-context-123"
+    assert task["status"]["state"] == "TASK_STATE_COMPLETED"
+    message = task["status"]["message"]
+    assert message["role"] == "ROLE_AGENT"
+    assert message["taskId"] == task["id"]
+    assert message["contextId"] == task["contextId"]
+    assert "PROC-7" in message["parts"][0]["text"]
+    assert "not connected yet" in message["parts"][0]["text"]
+
+
+def test_task_document_scope_isolated_by_tenant_user_and_installation():
+    from app.rovo_agent import scoped_task_document_id
+
+    base = scoped_task_document_id("site-a", "user-a", "install-a", "task-1")
+    assert base != scoped_task_document_id("site-b", "user-a", "install-a", "task-1")
+    assert base != scoped_task_document_id("site-a", "user-b", "install-a", "task-1")
+    assert base != scoped_task_document_id("site-a", "user-a", "install-b", "task-1")
