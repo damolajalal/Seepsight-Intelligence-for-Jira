@@ -19,7 +19,7 @@ class FitValidationError(Exception):
 class ForgeIdentity:
     app_id: str
     cloud_id: str
-    account_id: str
+    account_id: str | None
     installation_id: str
     environment_id: str | None
     actor_account_id: str | None
