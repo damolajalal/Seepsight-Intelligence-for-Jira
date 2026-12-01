@@ -1,80 +1,86 @@
 # Rovo integration plan
 
-Status: design approved for implementation planning; no Rovo module is enabled yet.
+Status: Assignable Agent architecture selected for implementation. No Rovo connector is enabled or deployed yet.
 
-## Recommended approach
+## Product decision
 
-Use a native Forge `rovo:agent` with narrowly scoped Forge `action` modules. This keeps the user interaction inside Atlassian while ensuring all sensitive data access happens in Forge server-side functions and, later, the authenticated Seepsight API.
+The primary Rovo deliverable is **Seepsight Procurement Intelligence**, an external Jira Assignable Agent registered through Forge `rovo:agentConnector`.
 
-The app-based Agent is scoped to the Atlassian workspace where this app is installed. It must not be assumed to have automatic access to other Atlassian apps or external Seepsight data.
+This is distinct from a native Forge `rovo:agent`:
+- `rovo:agent` runs as an Atlassian-hosted app agent with a custom prompt and Forge actions.
+- `rovo:agentConnector` registers a remote agent that can be assigned Jira work items, @mentioned in comments, and used in Rovo Chat.
 
-## Proposed agent
+The Assignable Agent route is selected because the product goal includes assigning procurement investigation work to Seepsight inside Jira.
 
-Name: **Seepsight Risk Analyst**
+## Target architecture
+
+- **Jira / Forge:** registers the agent and supplies trusted invocation context.
+- **Seepsight remote agent:** a separate service implementing Atlassian's Jira-compatible A2A 1.0 JSON-RPC subset.
+- **Seepsight intelligence:** eventually reads authorised, normalised findings and evidence from the Seepsight API / Firestore.
+- **Current development mode:** controlled Jira sample issues only. Until the Hub API is deployed and linked, the agent must say it cannot access live Seepsight findings.
+
+The remote agent may share the existing FastAPI service deployment, but its A2A routes, request authentication, tenant mapping, task state and data access must remain clearly separated from the existing Forge Remote FIT API routes.
+
+## Agent identity and purpose
+
+Name: **Seepsight Procurement Intelligence**
 
 Purpose:
-- Explain verified procurement findings and their supporting evidence.
-- Summarise supplier and investigation risk for the current Jira project.
-- Help users understand why a finding was raised and what evidence is missing.
-- Recommend next steps without presenting recommendations as completed actions.
+- Review procurement-related Jira work items assigned to it.
+- Explain the procurement concern using only information actually present in the authorised Jira issue and verified Seepsight evidence.
+- Identify missing documents, quantities, approvals, supplier responses and reconciliation steps.
+- Ask the assigning user for missing context rather than guessing.
+- Return a concise investigation summary and recommended next steps.
 
-Agent behaviour:
-- Use only records returned by authorised Seepsight actions and Jira context.
-- Cite finding IDs, evidence IDs, source record IDs, detector/version, and observation dates in answers.
-- Distinguish potential exposure from confirmed loss, recovered savings, or approved financial amounts.
-- Preserve amounts and currency exactly as returned by the backend.
-- State when evidence is incomplete, conflicting, stale, or unavailable.
-- Never invent a finding, supplier, amount, evidence item, confidence score, or completed action.
-- Never treat a user-supplied or model-extracted issue key, tenant ID, account ID, or supplier ID as proof of authorisation.
-- Do not create or modify Jira issues, comments, or Seepsight actions without an explicit user request and server-side permission checks.
+## Mandatory behaviour and safety rules
 
-## Action design
+- Never invent a procurement finding, supplier, amount, currency, document, confidence score, or completed action.
+- Clearly distinguish illustrative sample content from verified production evidence.
+- Distinguish potential exposure from confirmed loss, recovered savings, and approved financial amounts.
+- Preserve numeric values, currency and units exactly as provided by authorised sources.
+- Cite Jira issue keys and any finding/evidence/source-record IDs actually returned by an authorised source.
+- If evidence is incomplete, conflicting, stale or unavailable, state that explicitly.
+- Do not use a Jira issue key, tenant ID, account ID, company ID or supplier ID extracted from model text as proof of authorisation.
+- Do not retain or share task memory across users or task contexts.
+- Fetch additional Jira content only using the invoking user's `x-forge-oauth-user` token so Jira permissions are respected.
+- Do not create, update, assign, transition, comment on, or resolve Jira work items without a separately designed explicit user-confirmation flow and permission checks.
 
-Implement read-only actions first:
+## A2A service requirements
 
-1. `get-project-risk-summary`
-   - Resolve the Jira project from trusted Forge context.
-   - Return counts and aggregate values only when the backend provides them.
-2. `search-procurement-findings`
-   - Accept optional search terms and category/severity filters.
-   - Derive tenant/workspace access on the server; do not trust caller-supplied tenant identifiers.
-   - Return a bounded, paginated set of findings with evidence references.
-3. `get-finding-evidence`
-   - Resolve a finding by ID only after checking the current user's access.
-   - Return a minimal evidence packet and canonical Seepsight deep link.
+The remote service must implement the Jira-compatible A2A 1.0 JSON-RPC methods and task lifecycle required by Atlassian, including:
+- `SendMessage` for assignment, @mention, manual invocation and Rovo Chat messages.
+- `GetTask` for task polling and progress.
+- `CancelTask` for cancellation.
+- Context and task identifiers with only one active task per context.
+- Correct terminal and interrupted states, including completed, failed, canceled, rejected, input-required and auth-required.
+- Streaming may be added after the synchronous request/response flow passes tests.
 
-Later, after write permissions and confirmation UX are agreed:
-4. `create-jira-investigation`
-5. `create-follow-up-action`
+Every inbound Jira request must validate the Forge Invocation Token (FIT) using Atlassian JWKS before processing. Installation and upgrade webhooks must also be verified. The service must maintain a tenant installation record and support an explicit administrator mapping from a Jira site to a Seepsight company before any production data is accessible.
 
-Write actions must validate every field, re-check permissions, prevent duplicate submissions, record an audit event, and return the created Jira/Seepsight reference. The model's extracted inputs must never determine authorisation.
+When fetching Jira data, use the end-user token (`x-forge-oauth-user`) rather than the app system token, unless a narrowly scoped system operation is specifically justified. Never bypass the assigning user's Jira permissions.
 
-## Implementation dependencies
+## Implementation phases
 
-- The Seepsight API and authentication contract in `SEEPSIGHT_INTEGRATION_CONTRACT.md` must be implemented first.
-- Confirm the Jira site/project to Seepsight tenant/workspace mapping.
-- Add only the approved backend hostname to Forge egress permissions.
-- Define per-action scopes and ensure the server checks the acting user's identity and access.
-- Keep all external API credentials out of the Custom UI and Rovo prompt.
-- Keep responses well below the Rovo action 5 MB payload limit; use pagination and compact evidence references.
+1. **Protocol foundation:** add a separately tested A2A JSON-RPC service with synthetic fixtures only; validate FIT and task lifecycle; do not enable a public manifest connector yet.
+2. **Jira registration:** once a verified HTTPS host exists, add the `rovo:agentConnector`, endpoint, remote, installation lifecycle and required least-privilege scopes to the Forge manifest.
+3. **Assignable-agent test:** deploy to the development environment, install/upgrade the app, and verify assignment, @mention, Rovo Chat, task polling, cancellation and user-permission enforcement using sample issues.
+4. **Hub integration:** connect read-only access to normalised Seepsight findings and evidence only after the API, tenant linking and company isolation are deployed and verified.
+5. **Procurement workflow:** test a real procurement investigation end-to-end before considering any write actions.
+6. **Optional native Rovo agent:** assess a separate `rovo:agent` with custom prompt and read-only Forge actions if it adds value beyond the Assignable Agent. Do not confuse this with the Assignable Agent deliverable.
 
-## MCP and Teamwork Graph
+## Current blockers and deployment gates
 
-- Consider `rovo:mcp` only after the core Agent/actions work. Atlassian currently documents it as Preview, so it should not be the only route to the Rovo bonus.
-- Teamwork Graph remains a separate stretch goal and requires a verified supported integration path; do not claim it is connected until tested.
+- No verified public HTTPS host for the remote A2A service.
+- No deployed A2A JSON-RPC endpoint or task store.
+- No verified installation lifecycle or tenant mapping flow.
+- The Seepsight API is not deployed; its findings endpoint and detector-schema normalisation are not implemented.
+- The existing Forge manifest still contains a placeholder app ID and has no Rovo module.
+
+Do not add a placeholder remote URL or claim the agent is available in Jira until the service is deployed, FIT validation is tested, and the manifest points to the verified endpoint.
 
 ## Official references
 
-- Rovo Agent module: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/
-- Rovo Action module: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/
-- Rovo MCP module: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-mcp/
-- Rovo modules overview: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-index/
-
-## Release gate
-
-Do not add a Rovo Agent or action module to the production manifest until:
-- the Seepsight API is implemented and authenticated;
-- the tenant and user permission model is verified;
-- read-only actions pass tests against authorised and unauthorised users;
-- prompt tests demonstrate evidence-grounded responses and refusal to invent missing data;
-- any write action has explicit confirmation and audit coverage.
+- Rovo Agent Connector: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent-connector/
+- Integrate remote agents with Jira: https://developer.atlassian.com/platform/forge/remote-agents-in-jira/
+- Rovo Agent: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/
+- Existing Seepsight API contract: [SEEPSIGHT_INTEGRATION_CONTRACT.md](SEEPSIGHT_INTEGRATION_CONTRACT.md)
