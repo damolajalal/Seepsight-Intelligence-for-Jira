@@ -116,7 +116,7 @@ def build_initial_task_message(message: dict) -> str:
 
 def scoped_task_document_id(cloud_id: str, account_id: str, installation_id: str, task_id: str) -> str:
     """Make task lookup private to one Jira tenant, user, app installation and task."""
-    material = "\\x1f".join((cloud_id, account_id, installation_id, task_id))
+    material = chr(31).join((cloud_id, account_id, installation_id, task_id))
     return sha256(material.encode("utf-8")).hexdigest()
 
 
