@@ -2,9 +2,11 @@
 
 import os
 import uuid
+from urllib.parse import urlparse
 from functools import lru_cache
 
 import firebase_admin
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -207,6 +209,72 @@ def jira_analyses(
             detail="The Seepsight analysis list is temporarily unavailable.",
         ) from exc
 
+
+def _rovo_identity(
+    authorization: str | None = Header(default=None),
+    x_forge_oauth_user: str | None = Header(default=None),
+) -> ForgeIdentity:
+    """Verify the Rovo FIT, then resolve the actual invoking user with appUserToken."""
+    expected_app_id = os.getenv("FORGE_APP_ID", "").strip()
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Forge identity is required.")
+    if not x_forge_oauth_user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The Jira user token is required.")
+
+    try:
+        identity = validate_forge_token(
+            authorization[7:].strip(),
+            expected_app_id,
+            require_principal=False,
+        )
+    except FitValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    api_base_url = identity.api_base_url
+    parsed = urlparse(api_base_url or "")
+    expected_path = f"/ex/jira/{identity.cloud_id}"
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "api.atlassian.com"
+        or parsed.path.rstrip("/") != expected_path
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The signed Jira API context is invalid.")
+
+    try:
+        response = httpx.get(
+            f"{api_base_url.rstrip('/')}/rest/api/3/myself",
+            headers={"Authorization": f"Bearer {x_forge_oauth_user}", "Accept": "application/json"},
+            timeout=5.0,
+        )
+        if response.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="The Jira user identity could not be verified.",
+            )
+        account_id = response.json().get("accountId")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="The Jira user identity could not be verified.",
+            )
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Jira user verification is temporarily unavailable.",
+        ) from exc
+
+    return ForgeIdentity(
+        app_id=identity.app_id,
+        cloud_id=identity.cloud_id,
+        account_id=account_id,
+        installation_id=identity.installation_id,
+        environment_id=identity.environment_id,
+        actor_account_id=identity.actor_account_id,
+        api_base_url=identity.api_base_url,
+    )
+
 def _a2a_error(request_id, code: int, message: str, reason: str | None = None, metadata: dict | None = None):
     error = {"code": code, "message": message}
     if reason:
@@ -234,7 +302,7 @@ def _a2a_task_ref(identity: ForgeIdentity, task_id: str):
 @app.post("/a2a/json-rpc")
 def rovo_a2a_json_rpc(
     payload: dict,
-    identity: ForgeIdentity = Depends(_identity),
+    identity: ForgeIdentity = Depends(_rovo_identity),
 ):
     """Handle Jira's authenticated A2A 1.0 JSON-RPC requests."""
     from .rovo_agent import make_completed_task
