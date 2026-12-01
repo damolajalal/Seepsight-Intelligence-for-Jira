@@ -292,8 +292,31 @@ function setView(nextView) {
   if (!isOverview) renderTable(nextView);
 }
 
+const sidebar = document.querySelector('.sidebar');
+const menuToggle = document.getElementById('menu-toggle');
+function closeMobileNavigation() {
+  sidebar.classList.remove('mobile-nav-open');
+  menuToggle.setAttribute('aria-expanded', 'false');
+  menuToggle.setAttribute('aria-label', 'Open navigation');
+  menuToggle.querySelector('.menu-toggle-label').textContent = 'Menu';
+}
+menuToggle.addEventListener('click', () => {
+  const isOpen = sidebar.classList.toggle('mobile-nav-open');
+  menuToggle.setAttribute('aria-expanded', String(isOpen));
+  menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
+  menuToggle.querySelector('.menu-toggle-label').textContent = isOpen ? 'Close' : 'Menu';
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && sidebar.classList.contains('mobile-nav-open')) {
+    closeMobileNavigation();
+    menuToggle.focus();
+  }
+});
 document.querySelectorAll('[data-view]').forEach((button) => {
-  button.addEventListener('click', () => setView(button.dataset.view));
+  button.addEventListener('click', () => {
+    setView(button.dataset.view);
+    closeMobileNavigation();
+  });
 });
 
 const recordDialog = document.getElementById('record-dialog');
