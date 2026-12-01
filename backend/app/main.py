@@ -236,6 +236,9 @@ def _rovo_identity(
     if (
         parsed.scheme != "https"
         or parsed.hostname != "api.atlassian.com"
+        or parsed.port not in (None, 443)
+        or parsed.query
+        or parsed.fragment
         or parsed.path.rstrip("/") != expected_path
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The signed Jira API context is invalid.")
@@ -251,7 +254,8 @@ def _rovo_identity(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="The Jira user identity could not be verified.",
             )
-        account_id = response.json().get("accountId")
+        user_payload = response.json()
+        account_id = user_payload.get("accountId") if isinstance(user_payload, dict) else None
         if not isinstance(account_id, str) or not account_id.strip():
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
