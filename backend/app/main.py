@@ -205,3 +205,105 @@ def jira_analyses(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Seepsight analysis list is temporarily unavailable.",
         ) from exc
+
+def _a2a_error(request_id, code: int, message: str, reason: str | None = None, metadata: dict | None = None):
+    error = {"code": code, "message": message}
+    if reason:
+        error["data"] = [{
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": reason,
+            "domain": "a2a-protocol.org",
+            "metadata": metadata or {},
+        }]
+    return {"jsonrpc": "2.0", "id": request_id, "error": error}
+
+
+def _a2a_task_ref(identity: ForgeIdentity, task_id: str):
+    from .rovo_agent import scoped_task_document_id
+
+    document_id = scoped_task_document_id(
+        identity.cloud_id,
+        identity.account_id,
+        identity.installation_id,
+        task_id,
+    )
+    return _firestore_client().collection("_rovo_agent_tasks").document(document_id)
+
+
+@app.post("/a2a/json-rpc")
+def rovo_a2a_json_rpc(
+    payload: dict,
+    identity: ForgeIdentity = Depends(_identity),
+):
+    """Handle Jira's authenticated A2A 1.0 JSON-RPC requests."""
+    from .rovo_agent import make_completed_task
+
+    request_id = payload.get("id")
+    if payload.get("jsonrpc") != "2.0" or not isinstance(payload.get("method"), str):
+        return _a2a_error(request_id, -32600, "Invalid JSON-RPC request.")
+
+    method = payload["method"]
+    params = payload.get("params")
+    if not isinstance(params, dict):
+        return _a2a_error(request_id, -32602, "Invalid method parameters.")
+
+    if method == "SendMessage":
+        message = params.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("parts"), list):
+            return _a2a_error(request_id, -32602, "A valid message with parts is required.")
+        context_id = message.get("contextId")
+        if context_id is not None and (not isinstance(context_id, str) or not context_id.strip()):
+            return _a2a_error(request_id, -32602, "The context ID is invalid.")
+
+        task = make_completed_task(message, context_id)
+        try:
+            _a2a_task_ref(identity, task["id"]).set({
+                "task": task,
+                "cloud_id": identity.cloud_id,
+                "account_id": identity.account_id,
+                "installation_id": identity.installation_id,
+                "created_at": firestore.SERVER_TIMESTAMP,
+            })
+        except Exception:
+            return _a2a_error(request_id, -32603, "The agent could not save this task. Please retry.")
+
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"task": task}}
+
+    if method in {"GetTask", "CancelTask"}:
+        task_id = params.get("id")
+        if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
+            return _a2a_error(request_id, -32602, "A valid task ID is required.")
+        task_ref = _a2a_task_ref(identity, task_id)
+        try:
+            snapshot = task_ref.get()
+            saved = snapshot.to_dict() if snapshot.exists else None
+        except Exception:
+            return _a2a_error(request_id, -32603, "The agent task store is temporarily unavailable.")
+        if not saved or saved.get("cloud_id") != identity.cloud_id or saved.get("account_id") != identity.account_id or saved.get("installation_id") != identity.installation_id:
+            return _a2a_error(
+                request_id,
+                -32001,
+                "Task not found",
+                "TASK_NOT_FOUND",
+                {"taskId": task_id},
+            )
+
+        task = saved.get("task")
+        if not isinstance(task, dict):
+            return _a2a_error(request_id, -32001, "Task not found", "TASK_NOT_FOUND", {"taskId": task_id})
+
+        if method == "CancelTask":
+            state = task.get("status", {}).get("state")
+            if state in {"TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"}:
+                return _a2a_error(
+                    request_id,
+                    -32002,
+                    "Task is not cancelable",
+                    "TASK_NOT_CANCELABLE",
+                    {"taskId": task_id},
+                )
+            return _a2a_error(request_id, -32002, "Task is not cancelable", "TASK_NOT_CANCELABLE", {"taskId": task_id})
+
+        return {"jsonrpc": "2.0", "id": request_id, "result": task}
+
+    return _a2a_error(request_id, -32601, "Method not found.")
