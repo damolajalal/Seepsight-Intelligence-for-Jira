@@ -96,7 +96,7 @@ def build_initial_task_message(message: dict) -> str:
         if issue["summary"]:
             lines.append(f"**Summary:** {issue['summary']}")
         if issue["description"]:
-            lines.extend(["", "**Issue description supplied to the agent:**", issue["description"]])
+            lines.append("**Description:** Jira supplied a description; its contents have not been independently verified.")
         lines.extend([
             "",
             "**Assessment status:** I have received the Jira issue context, but I have not verified its procurement claims against source records.",
