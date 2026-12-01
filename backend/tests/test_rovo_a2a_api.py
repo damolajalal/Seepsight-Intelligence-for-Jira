@@ -17,8 +17,11 @@ class Document:
         self.store = store
         self.key = key
 
-    def set(self, value):
-        self.store[self.key] = value
+    def set(self, value, merge=False):
+        if merge and self.key in self.store:
+            self.store[self.key].update(value)
+        else:
+            self.store[self.key] = value
 
     def get(self):
         return Snapshot(self.store.get(self.key))
@@ -34,18 +37,19 @@ class Collection:
 
 class FakeFirestore:
     def __init__(self):
-        self.store = {}
+        self.collections = {}
 
     def collection(self, name):
-        assert name == "_rovo_agent_tasks"
-        return Collection(self.store)
+        return Collection(self.collections.setdefault(name, {}))
 
 
 def identity(account_id="user-1", cloud_id="site-1", installation_id="install-1"):
     return SimpleNamespace(
+        app_id="ari:cloud:ecosystem::app/app-1",
         cloud_id=cloud_id,
         account_id=account_id,
-        installation_id=installation_id,
+        installation_id=f"ari:cloud:ecosystem::installation/{installation_id}",
+        environment_id="environment-1",
     )
 
 
@@ -184,3 +188,44 @@ def test_rovo_identity_rejects_untrusted_api_base_url(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         main._rovo_identity("Bearer signed-fit", "user-oauth-token")
     assert exc.value.status_code == 401
+
+
+def test_installation_event_records_verified_site_without_company_link(monkeypatch):
+    db = FakeFirestore()
+    monkeypatch.setattr(main, "_firestore_client", lambda: db)
+    event_identity = identity(account_id=None)
+    result = main.rovo_installation_event({
+        "id": "install-1",
+        "app": {"id": "app-1", "version": "1.0.0"},
+        "environment": {"id": "environment-1"},
+    }, event_identity)
+
+    assert result["installation_recorded"] is True
+    assert result["company_linked"] is False
+    records = db.collections["_rovo_installations"]
+    saved = next(iter(records.values()))
+    assert saved["cloud_id"] == "site-1"
+    assert saved["installation_id"] == event_identity.installation_id
+    assert saved["last_lifecycle_event"] == "avi:forge:installed:app"
+
+
+def test_upgrade_event_updates_existing_installation_record(monkeypatch):
+    db = FakeFirestore()
+    monkeypatch.setattr(main, "_firestore_client", lambda: db)
+    event_identity = identity(account_id=None)
+    main.rovo_installation_event({
+        "id": "install-1",
+        "app": {"id": "app-1", "version": "1.0.0"},
+        "environment": {"id": "environment-1"},
+    }, event_identity)
+
+    main.rovo_upgrade_event({
+        "id": "install-1",
+        "app": {"id": "app-1", "version": "1.1.0"},
+        "environment": {"id": "environment-1"},
+    }, event_identity)
+
+    records = db.collections["_rovo_installations"]
+    saved = next(iter(records.values()))
+    assert saved["last_lifecycle_event"] == "avi:forge:upgraded:app"
+    assert saved["app_version"] == "1.1.0"
