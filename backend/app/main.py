@@ -210,6 +210,74 @@ def jira_analyses(
         ) from exc
 
 
+
+def _rovo_lifecycle_identity(
+    authorization: str | None = Header(default=None),
+) -> ForgeIdentity:
+    """Validate Atlassian lifecycle FITs, which have no end-user principal."""
+    expected_app_id = os.getenv("FORGE_APP_ID", "").strip()
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Forge identity is required.")
+    try:
+        return validate_forge_token(
+            authorization[7:].strip(),
+            expected_app_id,
+            require_principal=False,
+        )
+    except FitValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+
+@app.post("/atlassian/installed")
+def rovo_installation_event(
+    payload: dict,
+    identity: ForgeIdentity = Depends(_rovo_lifecycle_identity),
+):
+    """Record verified app installation/upgrade without linking a company."""
+    event = payload.get("event") if isinstance(payload.get("event"), dict) else payload
+    app_payload = event.get("app") if isinstance(event.get("app"), dict) else {}
+    environment = event.get("environment") if isinstance(event.get("environment"), dict) else {}
+
+    installation_id = event.get("id")
+    event_app_id = app_payload.get("id")
+    environment_id = environment.get("id")
+    if not isinstance(installation_id, str) or not installation_id.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Installation ID is missing.")
+    if installation_id != identity.installation_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Installation identity does not match the signed request.")
+    if event_app_id != identity.app_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="App identity does not match the signed request.")
+    if identity.environment_id and environment_id and environment_id != identity.environment_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="App environment does not match the signed request.")
+
+    from hashlib import sha256
+
+    installation_key = sha256(identity.cloud_id.encode("utf-8")).hexdigest()
+    event_type = event.get("eventType") or "avi:forge:installed:app"
+    try:
+        _firestore_client().collection("_rovo_installations").document(installation_key).set({
+            "cloud_id": identity.cloud_id,
+            "installation_id": installation_id,
+            "app_id": identity.app_id,
+            "environment_id": environment_id or identity.environment_id,
+            "app_version": app_payload.get("version"),
+            "status": "installed",
+            "last_lifecycle_event": event_type,
+            "last_lifecycle_event_at": firestore.SERVER_TIMESTAMP,
+            "updated_at": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The Jira installation record could not be saved.",
+        ) from exc
+
+    return {
+        "accepted": True,
+        "installation_recorded": True,
+        "company_linked": False,
+    }
+
 def _rovo_identity(
     authorization: str | None = Header(default=None),
     x_forge_oauth_user: str | None = Header(default=None),
