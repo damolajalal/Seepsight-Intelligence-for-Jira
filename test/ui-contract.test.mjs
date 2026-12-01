@@ -162,3 +162,16 @@ test('Jira follow-up creation is explicitly scoped and user-triggered', async ()
   assert.ok(source.includes('api.asUser()'));
   assert.match(manifest, /- write:jira-work/);
 });
+
+
+test('mobile navigation has an explicit, keyboard-operable toggle and controlled menu', async () => {
+  const [html, app, css] = await Promise.all([
+    read('../static/dashboard/index.html'), read('../static/dashboard/app.js'), read('../static/dashboard/styles.css')
+  ]);
+  assert.match(html, /id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-navigation"/);
+  assert.match(html, /<nav class="nav" id="main-navigation" aria-label="Main navigation">/);
+  assert.match(app, /menuToggle\\.addEventListener\\('click'/);
+  assert.match(app, /event\\.key === 'Escape'/);
+  assert.match(app, /closeMobileNavigation\\(\\);/);
+  assert.match(css, /\\.sidebar\\.mobile-nav-open \\.nav\\{display:grid/);
+});
