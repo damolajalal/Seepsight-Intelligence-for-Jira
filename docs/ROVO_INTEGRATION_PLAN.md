@@ -84,3 +84,24 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 - Integrate remote agents with Jira: https://developer.atlassian.com/platform/forge/remote-agents-in-jira/
 - Rovo Agent: https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/
 - Existing Seepsight API contract: [SEEPSIGHT_INTEGRATION_CONTRACT.md](SEEPSIGHT_INTEGRATION_CONTRACT.md)
+
+
+## Implementation progress (2026-12-02)
+
+- Added `backend/app/rovo_agent.py` with the evidence-bound procurement instructions, Jira invocation-context extraction, a sample-stage response builder, and tenant/user/installation-scoped task IDs.
+- Added authenticated `POST /a2a/json-rpc` in `backend/app/main.py`. The route validates the existing Forge Invocation Token dependency and currently handles `SendMessage`, `GetTask`, and `CancelTask`.
+- Tasks are stored in the existing Firestore project under `_rovo_agent_tasks`, keyed by a SHA-256 digest of Jira cloud, user, installation and task IDs. Reads are scoped to the same identity.
+- Current task responses are deliberately sample-stage: they acknowledge the Jira issue context and state that live Seepsight Hub evidence is not connected. They do not call an LLM or change Jira records.
+- Added unit tests for task shape, task privacy, polling, cancellation behaviour and unsupported methods.
+- Added `.github/workflows/backend-tests.yml` to run backend pytest checks on relevant pushes and pull requests.
+
+### Remaining before Jira can invoke the agent
+
+- Run and review the backend CI test result.
+- Add verified installation/upgrade lifecycle handling and tenant configuration.
+- Deploy the A2A service to a verified HTTPS host.
+- Add the Forge `rovo:agentConnector`, remote, endpoint, trigger and least-privilege scopes using that real host.
+- Install/upgrade the Forge app and test assignment, @mention and Rovo Chat on `seepsight.atlassian.net`.
+- Only after Hub integration and tenant mapping are verified, replace the sample-stage response with evidence-backed procurement analysis.
+
+The A2A route is source code only at this stage; it is not deployed or reachable by Jira.
