@@ -23,12 +23,14 @@ class ForgeIdentity:
     installation_id: str
     environment_id: str | None
     actor_account_id: str | None
+    api_base_url: str | None = None
 
 
 def validate_forge_token(
     token: str,
     expected_app_id: str,
     jwks_client: Any | None = None,
+    require_principal: bool = True,
 ) -> ForgeIdentity:
     """Verify signature and critical claims, then extract trusted Jira identity.
 
@@ -67,9 +69,13 @@ def validate_forge_token(
     installation_id = app_claim.get("installationId")
 
     if not all(isinstance(value, str) and value.strip() for value in (
-        cloud_id, account_id, installation_id
+        cloud_id, installation_id
     )):
-        raise FitValidationError("The signed Forge token lacks Jira user or installation context.")
+        raise FitValidationError("The signed Forge token lacks Jira site or installation context.")
+    if require_principal and not (isinstance(account_id, str) and account_id.strip()):
+        raise FitValidationError("The signed Forge token lacks Jira user context.")
+    if account_id is not None and not isinstance(account_id, str):
+        raise FitValidationError("The signed Forge user context is invalid.")
 
     environment = app_claim.get("environment")
     environment_id = environment.get("id") if isinstance(environment, dict) else None
@@ -82,4 +88,5 @@ def validate_forge_token(
         installation_id=installation_id,
         environment_id=environment_id if isinstance(environment_id, str) else None,
         actor_account_id=actor_account_id if isinstance(actor_account_id, str) else None,
+        api_base_url=app_claim.get("apiBaseUrl") if isinstance(app_claim.get("apiBaseUrl"), str) else None,
     )
