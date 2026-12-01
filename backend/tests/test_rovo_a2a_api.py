@@ -132,3 +132,55 @@ def test_unknown_method_returns_json_rpc_error():
     }, identity())
 
     assert result["error"]["code"] == -32601
+
+
+def test_rovo_identity_uses_user_token_not_ui_only_principal(monkeypatch):
+    base = SimpleNamespace(
+        app_id="trusted-app",
+        cloud_id="site-1",
+        account_id=None,
+        installation_id="install-1",
+        environment_id="dev",
+        actor_account_id=None,
+        api_base_url="https://api.atlassian.com/ex/jira/site-1",
+    )
+    monkeypatch.setattr(main, "validate_forge_token", lambda *args, **kwargs: base)
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"accountId": "verified-user-9"}
+
+    def fake_get(url, headers, timeout):
+        assert url == "https://api.atlassian.com/ex/jira/site-1/rest/api/3/myself"
+        assert headers["Authorization"] == "Bearer user-oauth-token"
+        assert timeout == 5.0
+        return Response()
+
+    monkeypatch.setattr(main.httpx, "get", fake_get)
+    resolved = main._rovo_identity("Bearer signed-fit", "user-oauth-token")
+
+    assert resolved.account_id == "verified-user-9"
+    assert resolved.cloud_id == "site-1"
+
+
+def test_rovo_identity_rejects_untrusted_api_base_url(monkeypatch):
+    base = SimpleNamespace(
+        app_id="trusted-app",
+        cloud_id="site-1",
+        account_id=None,
+        installation_id="install-1",
+        environment_id="dev",
+        actor_account_id=None,
+        api_base_url="https://attacker.example/ex/jira/site-1",
+    )
+    monkeypatch.setattr(main, "validate_forge_token", lambda *args, **kwargs: base)
+
+    from fastapi import HTTPException
+    import pytest
+
+    with pytest.raises(HTTPException) as exc:
+        main._rovo_identity("Bearer signed-fit", "user-oauth-token")
+    assert exc.value.status_code == 401
