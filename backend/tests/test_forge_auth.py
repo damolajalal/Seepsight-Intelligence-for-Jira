@@ -20,6 +20,7 @@ def test_valid_fit_requires_signed_jira_context(monkeypatch):
         "app": {
             "id": "trusted-app-id",
             "installationId": "installation-123",
+            "apiBaseUrl": "https://api.atlassian.com/ex/jira/jira-cloud-123",
             "environment": {"id": "dev-environment"},
         },
         "context": {"cloudId": "jira-cloud-123"},
@@ -74,6 +75,44 @@ def test_rejects_missing_principal(monkeypatch):
             "context": {"cloudId": "cloud"},
         },
     )
+
+    with pytest.raises(FitValidationError):
+        validate_forge_token("signed-fit", "trusted-app-id", FakeJwks())
+
+
+
+def test_rovo_fit_can_be_verified_without_ui_principal(monkeypatch):
+    import app.forge_auth as module
+
+    claims = {
+        "app": {
+            "id": "trusted-app-id",
+            "installationId": "installation-123",
+            "apiBaseUrl": "https://api.atlassian.com/ex/jira/jira-cloud-123",
+        },
+        "context": {"cloudId": "jira-cloud-123"},
+    }
+    monkeypatch.setattr(module.jwt, "decode", lambda *args, **kwargs: claims)
+
+    identity = validate_forge_token(
+        "signed-fit",
+        "trusted-app-id",
+        FakeJwks(),
+        require_principal=False,
+    )
+
+    assert identity.account_id is None
+    assert identity.api_base_url == "https://api.atlassian.com/ex/jira/jira-cloud-123"
+
+
+def test_default_fit_validation_still_requires_ui_principal(monkeypatch):
+    import app.forge_auth as module
+
+    claims = {
+        "app": {"id": "trusted-app-id", "installationId": "install"},
+        "context": {"cloudId": "cloud"},
+    }
+    monkeypatch.setattr(module.jwt, "decode", lambda *args, **kwargs: claims)
 
     with pytest.raises(FitValidationError):
         validate_forge_token("signed-fit", "trusted-app-id", FakeJwks())
