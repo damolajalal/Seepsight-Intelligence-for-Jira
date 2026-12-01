@@ -105,3 +105,10 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 - Only after Hub integration and tenant mapping are verified, replace the sample-stage response with evidence-backed procurement analysis.
 
 The A2A route is source code only at this stage; it is not deployed or reachable by Jira.
+
+
+### Rovo user identity verification
+
+Rovo A2A requests must not assume the FIT `principal` claim exists: Atlassian documents that claim as UI-module context. The A2A endpoint therefore validates the FIT for app/site/installation, then uses the signed `app.apiBaseUrl` claim and the `x-forge-oauth-user` token to call Jira `GET /rest/api/3/myself`. The returned `accountId` is used to scope the private task record.
+
+When the connector is added to `manifest.yml`, its endpoint must enable `auth.appUserToken` and the manifest must request Forge scope `read:app-user-token` plus Jira scope `read:jira-user`. The remote must never log or persist the bearer token. Do not use the app system token for user-owned issue reads.
