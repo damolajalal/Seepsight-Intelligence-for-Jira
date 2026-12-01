@@ -89,7 +89,8 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 ## Implementation progress (2026-12-02)
 
 - Added `backend/app/rovo_agent.py` with the evidence-bound procurement instructions, Jira invocation-context extraction, a sample-stage response builder, and tenant/user/installation-scoped task IDs.
-- Added authenticated `POST /a2a/json-rpc` in `backend/app/main.py`. The route validates the existing Forge Invocation Token dependency and currently handles `SendMessage`, `GetTask`, and `CancelTask`.
+- Added authenticated `POST /a2a/json-rpc` in `backend/app/main.py`. The route validates the Forge Invocation Token, resolves the invoking Jira user through the signed `appUserToken` and Jira `/myself` API, and currently handles `SendMessage`, `GetTask`, and `CancelTask`.
+- Added `POST /atlassian/installed` and `POST /atlassian/upgraded` lifecycle handlers. They verify the signed site/app/installation context and record the Jira installation without creating a Seepsight company link.
 - Tasks are stored in the existing Firestore project under `_rovo_agent_tasks`, keyed by a SHA-256 digest of Jira cloud, user, installation and task IDs. Reads are scoped to the same identity.
 - Current task responses are deliberately sample-stage: they acknowledge the Jira issue context and state that live Seepsight Hub evidence is not connected. They do not call an LLM or change Jira records.
 - Added unit tests for task shape, task privacy, polling, cancellation behaviour and unsupported methods.
@@ -98,7 +99,7 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 ### Remaining before Jira can invoke the agent
 
 - Run and review the backend CI test result.
-- Add verified installation/upgrade lifecycle handling and tenant configuration.
+- Add the Forge trigger and endpoint declarations for the verified installation/upgrade handlers, once a real remote host is available; implement administrator tenant configuration.
 - Deploy the A2A service to a verified HTTPS host.
 - Add the Forge `rovo:agentConnector`, remote, endpoint, trigger and least-privilege scopes using that real host.
 - Install/upgrade the Forge app and test assignment, @mention and Rovo Chat on `seepsight.atlassian.net`.
@@ -111,4 +112,4 @@ The A2A route is source code only at this stage; it is not deployed or reachable
 
 Rovo A2A requests must not assume the FIT `principal` claim exists: Atlassian documents that claim as UI-module context. The A2A endpoint therefore validates the FIT for app/site/installation, then uses the signed `app.apiBaseUrl` claim and the `x-forge-oauth-user` token to call Jira `GET /rest/api/3/myself`. The returned `accountId` is used to scope the private task record.
 
-When the connector is added to `manifest.yml`, its endpoint must enable `auth.appUserToken` and the manifest must request Forge scope `read:app-user-token` plus Jira scope `read:jira-user`. The remote must never log or persist the bearer token. Do not use the app system token for user-owned issue reads.
+When the connector is added to `manifest.yml`, its A2A endpoint must enable `auth.appUserToken` and the manifest must request Forge scope `read:app-user-token` plus Jira scope `read:jira-user`. The lifecycle endpoints must not request an end-user token because installation/upgrade events have no user session. The remote must never log or persist the bearer token. Do not use the app system token for user-owned issue reads.
