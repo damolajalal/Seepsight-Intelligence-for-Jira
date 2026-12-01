@@ -14,7 +14,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
 
 test('Jira issue resolver uses the current user and requests a minimal field allowlist', async () => {
   const resolver = await read('../src/index.js');
-  assert.match(resolver, /api\.asUser\(\)\.requestJira/);
+  assert.match(resolver, /asUser\(\)\.requestJira/);
   assert.match(resolver, /fields=summary,status,issuetype,assignee/);
   assert.doesNotMatch(resolver, /api\.asApp\(\)\.requestJira/);
 });
@@ -41,3 +41,4 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(dashboard, /illustrative sample data, not live procurement findings/);
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
+

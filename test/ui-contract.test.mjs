@@ -159,6 +159,7 @@ test('Jira follow-up creation is explicitly scoped and user-triggered', async ()
   assert.ok(source.includes("issuetype: { id: String(taskType.id) }"));
   assert.match(source, /issuetype\/project\?projectId=/);
   assert.match(source, /standard Task issue type available/);
-  assert.ok(source.includes('api.asUser()'));
+  assert.ok(source.includes('asUser()'));
   assert.match(manifest, /- write:jira-work/);
 });
+

@@ -14,16 +14,54 @@ modules:
       title: Seepsight Intelligence
       viewportSize: medium
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: seepsight-procurement-agent
+      name: Seepsight Procurement
+      description: Procurement investigation assistant for Jira.
+      prompt: |
+        You are Seepsight Procurement, an evidence-first procurement investigation assistant.
+
+        Help users inspect Jira issues, understand procurement concerns, and plan responsible investigations.
+
+        Use the inspect-procurement-issue action when a user asks you to inspect a Jira issue. If the issue key is missing, ask for it.
+
+        Clearly distinguish Jira issue metadata from verified procurement evidence. Never invent purchase orders, invoices, delivery records, quantities, prices, losses, suppliers, or Seepsight findings.
+
+        The current action retrieves Jira issue metadata only. Do not claim to have accessed the Seepsight platform, uploaded datasets, source documents, or live analysis results.
+
+        Explain uncertainty, identify what evidence is still needed, and recommend human review before conclusions or consequential actions.
+
+        Do not create, update, or delete Jira records.
+      conversationStarters:
+        - Inspect a procurement issue
+        - Help me investigate a supplier concern
+        - What evidence should I verify?
+      actions:
+        - inspect-procurement-issue
+  action:
+    - key: inspect-procurement-issue
+      name: Inspect procurement Jira issue
+      function: rovo-action
+      actionVerb: GET
+      description: Retrieve basic details of a Jira issue for procurement investigation.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key to inspect, for example PROC-123.
   function:
     - key: resolver
       handler: index.handler
+    - key: rovo-action
+      handler: rovo.inspectProcurementIssue
 resources:
   - key: dashboard
     path: static/dashboard/build
   - key: issue-panel
     path: static/issue-panel/build
 app:
-  id: "<your app id>"
+  id: ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a
   runtime:
     name: nodejs24.x
     memoryMB: 256
