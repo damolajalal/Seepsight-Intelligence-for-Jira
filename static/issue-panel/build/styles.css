@@ -1,1 +1,39 @@
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#eaf1f5;background:#0e1721}*{box-sizing:border-box}body{margin:0;padding:16px;background:#0e1721}.panel{max-width:700px}header{display:flex;align-items:center;gap:11px;margin-bottom:18px}.mark{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#123b3b;color:#6de0bc;font-weight:800}.eyebrow{font-size:9px;letter-spacing:1.3px;color:#78909e;font-weight:700}h1{font-size:15px;margin:4px 0 0}.state{padding:9px 11px;border:1px solid #294039;background:#14272a;color:#9bd9c5;border-radius:7px;font-size:11px;margin-bottom:12px}.issue,.explain{padding:14px;border:1px solid #293743;background:#121e28;border-radius:9px;margin-bottom:11px}h2{font-size:14px;margin:7px 0 12px}.meta{display:flex;gap:8px;flex-wrap:wrap}.meta span{font-size:10px;padding:5px 8px;border-radius:5px;background:#1c3038;color:#a7c6c1}.explain p{font-size:11px;line-height:1.6;color:#a0b1bd;margin:8px 0 0}.foot{font-size:9px;color:#6e8492;padding:5px 2px}
+
+
+/* Seepsight Hub brand alignment */
+:root{color-scheme:light;--sp-navy:#142B3B;--sp-navy-light:#203E50;--sp-sage:#D5E8E1;--sp-sage-dark:#47796B;--sp-ivory:#F7F5F0;--sp-white:#fff;--sp-amber:#D18A58;--sp-text:#263944;--sp-muted:#71808A;--sp-border:#E6E5DF;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--sp-text);background:var(--sp-ivory)}
+html,body{background:var(--sp-ivory);color:var(--sp-text)}
+body{background:var(--sp-ivory)}
+.panel{color:var(--sp-text)}
+header .mark{background:var(--sp-sage);border:1px solid #BFD8CD;color:var(--sp-navy);border-radius:10px}
+.eyebrow{color:var(--sp-sage-dark)}
+h1,h2,h3{color:var(--sp-navy)}
+.state{background:#EAF2EE;border:1px solid #CFDDD6;color:#45665A}
+.state[data-state="warning"],.state[data-state="error"]{background:#FFF3DF;border-color:#E8D2AE;color:#8A541A}
+.issue,.evidence,.next-step{background:#fff;border:1px solid var(--sp-border);border-radius:13px;box-shadow:0 5px 20px rgba(20,43,59,.045)}
+.live-tag{background:#E6F5EA;color:#236A45}
+.sample-tag{background:#FFF3DF;color:#A65A16}
+.meta span{background:#F0F4F1;color:var(--sp-navy);border:1px solid var(--sp-border)}
+.section-copy,.next-step p{color:#5F7078}
+.evidence-row{border-color:var(--sp-border)}
+.evidence-row b{color:var(--sp-navy)}
+.evidence-row small{color:var(--sp-muted)}
+.evidence-check{color:var(--sp-sage-dark)}
+.evidence-check input{accent-color:var(--sp-sage-dark)}
+.evidence-progress{border-color:var(--sp-border)}
+.progress-track{background:#E9EEEA}
+.progress-fill{background:var(--sp-sage-dark)}
+#evidence-progress{color:var(--sp-muted)}
+.review-controls{border-color:var(--sp-border)}
+#create-follow-up,#review-button{background:var(--sp-navy);border:1px solid var(--sp-navy);color:#fff;border-radius:8px;font-weight:680}
+#create-follow-up:hover:not(:disabled),#review-button:hover:not(:disabled){background:var(--sp-navy-light)}
+#create-follow-up:disabled,#review-button:disabled{opacity:.45}
+#review-button:focus-visible,#create-follow-up:focus-visible,.evidence-check input:focus-visible{outline:2px solid var(--sp-sage-dark);outline-offset:3px}
+#review-message,#save-state,#task-message{color:var(--sp-muted)}
+.variance-callout{background:#FFF8ED;border:1px solid #EAD9BF;border-radius:9px}
+.variance-callout b{color:#9A5B1C}
+.variance-callout span{color:var(--sp-navy)}
+.variance-callout small{color:#806B50}
+footer{color:var(--sp-muted)}
+:where(button,a,input,[tabindex]):focus-visible{outline:2px solid var(--sp-sage-dark);outline-offset:3px}
