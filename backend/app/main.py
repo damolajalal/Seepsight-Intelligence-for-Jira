@@ -228,11 +228,15 @@ def _rovo_lifecycle_identity(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
 
-@app.post("/atlassian/installed")
-def rovo_installation_event(
-    payload: dict,
-    identity: ForgeIdentity = Depends(_rovo_lifecycle_identity),
-):
+
+def _same_forge_identifier(payload_id: str, signed_id: str) -> bool:
+    """Accept either the full Forge ARI or its UUID form from lifecycle payloads."""
+    def normalise(value: str) -> str:
+        return value.rsplit("/", 1)[-1].strip("{}").lower()
+    return normalise(payload_id) == normalise(signed_id)
+
+
+def _record_rovo_installation_event(payload: dict, identity: ForgeIdentity, event_type: str):
     """Record verified app installation/upgrade without linking a company."""
     event = payload.get("event") if isinstance(payload.get("event"), dict) else payload
     app_payload = event.get("app") if isinstance(event.get("app"), dict) else {}
@@ -243,9 +247,9 @@ def rovo_installation_event(
     environment_id = environment.get("id")
     if not isinstance(installation_id, str) or not installation_id.strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Installation ID is missing.")
-    if installation_id != identity.installation_id:
+    if not _same_forge_identifier(installation_id, identity.installation_id):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Installation identity does not match the signed request.")
-    if event_app_id != identity.app_id:
+    if not isinstance(event_app_id, str) or not _same_forge_identifier(event_app_id, identity.app_id):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="App identity does not match the signed request.")
     if identity.environment_id and environment_id and environment_id != identity.environment_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="App environment does not match the signed request.")
@@ -253,11 +257,10 @@ def rovo_installation_event(
     from hashlib import sha256
 
     installation_key = sha256(identity.cloud_id.encode("utf-8")).hexdigest()
-    event_type = event.get("eventType") or "avi:forge:installed:app"
     try:
         _firestore_client().collection("_rovo_installations").document(installation_key).set({
             "cloud_id": identity.cloud_id,
-            "installation_id": installation_id,
+            "installation_id": identity.installation_id,
             "app_id": identity.app_id,
             "environment_id": environment_id or identity.environment_id,
             "app_version": app_payload.get("version"),
@@ -277,6 +280,22 @@ def rovo_installation_event(
         "installation_recorded": True,
         "company_linked": False,
     }
+
+
+@app.post("/atlassian/installed")
+def rovo_installation_event(
+    payload: dict,
+    identity: ForgeIdentity = Depends(_rovo_lifecycle_identity),
+):
+    return _record_rovo_installation_event(payload, identity, "avi:forge:installed:app")
+
+
+@app.post("/atlassian/upgraded")
+def rovo_upgrade_event(
+    payload: dict,
+    identity: ForgeIdentity = Depends(_rovo_lifecycle_identity),
+):
+    return _record_rovo_installation_event(payload, identity, "avi:forge:upgraded:app")
 
 def _rovo_identity(
     authorization: str | None = Header(default=None),
