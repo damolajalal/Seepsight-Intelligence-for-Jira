@@ -17,6 +17,9 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -51,12 +54,9 @@ jobs:
         run: node --test test/manifest.test.mjs
 
       - name: Disable Forge CLI analytics in CI
-        if: ${{ secrets.FORGE_EMAIL != '' && secrets.FORGE_API_TOKEN != '' }}
+        if: ${{ env.FORGE_EMAIL != '' && env.FORGE_API_TOKEN != '' }}
         run: npx forge settings set usage-analytics false --non-interactive
 
       - name: Validate Forge manifest and module configuration with Atlassian
         if: ${{ secrets.FORGE_EMAIL != '' && secrets.FORGE_API_TOKEN != '' }}
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
         run: npx forge lint
