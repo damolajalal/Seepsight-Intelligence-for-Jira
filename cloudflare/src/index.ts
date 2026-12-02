@@ -613,7 +613,8 @@ export default {
     if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), request);
     let response: Response;
     try {
-      if (url.pathname === "/healthz" && request.method === "GET") response = json({ status: "ok", service: "seepsight-rovo-api" });
+      if (url.pathname === "/" && (request.method === "GET" || request.method === "POST")) response = json({ status: "ok", service: "seepsight-rovo-api" });
+      else if (url.pathname === "/healthz" && request.method === "GET") response = json({ status: "ok", service: "seepsight-rovo-api" });
       else if (url.pathname === "/readyz" && request.method === "GET") response = await readiness(env);
       else if (url.pathname === "/api/v1/admin/tenants" && request.method === "POST") response = await provisionTenant(request, env);
       else if (url.pathname === "/api/v1/hub/pairing-codes" && request.method === "POST") response = await issuePairingCode(request, env);
