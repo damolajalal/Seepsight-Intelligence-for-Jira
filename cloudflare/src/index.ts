@@ -24,11 +24,35 @@ function withCors(response: Response, request: Request): Response {
 }
 
 async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<string, unknown>> {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > maxBytes) throw new Error("Request body is too large.");
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > maxBytes) throw new Error("Request body is too large.");
-  const value = JSON.parse(text);
+  const rawLength = request.headers.get("content-length");
+  if (rawLength && (!/^\\d+$/.test(rawLength) || Number(rawLength) > maxBytes)) {
+    throw new Error("Request body is too large or has an invalid length.");
+  }
+  if (!request.body) throw new Error("A JSON request body is required.");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Request body is too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const value = JSON.parse(new TextDecoder().decode(bytes));
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("A JSON object is required.");
   return value as Record<string, unknown>;
 }
