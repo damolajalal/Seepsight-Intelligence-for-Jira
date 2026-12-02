@@ -51,6 +51,7 @@ test('Rovo connector uses a customer-managed Cloudflare remote and user-scoped A
   assert.match(manifest, /key: seepsight-a2a-endpoint[\s\S]*?auth:\s*\n\s+appUserToken:\s*\n\s+enabled: true/);
   assert.match(manifest, /configurable:[\s\S]*?supportedPatterns:\s*\n\s+- "\*\.workers\.dev"/);
   assert.match(manifest, /storage:\s*\n\s+inScopeEUD: true/);
+  assert.match(manifest, /external:\s*\n\s+configurable:\s*\n\s+enabled: true/);
 });
 
 test('Jira configuration page consumes a one-time code through Forge Remote', async () => {
@@ -62,6 +63,9 @@ test('Jira configuration page consumes a one-time code through Forge Remote', as
   assert.match(manifest, /jira:adminPage:/);
   assert.match(manifest, /useAsConfig: true/);
   assert.match(manifest, /endpoint: seepsight-pair-endpoint/);
+  assert.match(page, /permissions\.remote\.set/);
+  assert.match(page, /seepsight-cloudflare/);
+  assert.match(page, /workers\.dev/);
   assert.match(page, /invokeRemote/);
   assert.match(page, /\/api\/v1\/jira\/pair/);
   assert.match(page, /body: \{ code \}/);
