@@ -120,6 +120,7 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
   }
   const accountId = identity.accountId;
   if (!accountId) return error("A signed-in Jira user is required to pair this account.", 401);
+  if (!env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Pairing service is not configured.", 503);
   const payload = await bodyJson(request, 4000);
   const code = payload.code;
   if (typeof code !== "string" || code.length < 24 || code.length > 128) return error("A valid one-time pairing code is required.");
