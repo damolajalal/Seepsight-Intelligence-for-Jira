@@ -38,6 +38,19 @@ if (/database_id\s*=\s*["']REPLACE_AFTER_CREATING_D1["']/.test(wrangler)) {
   process.exit(1);
 }
 
+try {
+  const healthResponse = await fetch(new URL('/healthz', remoteUrl), {
+    signal: AbortSignal.timeout(5000),
+  });
+  const health = healthResponse.ok ? await healthResponse.json() : null;
+  if (!healthResponse.ok || health?.status !== 'ok' || health?.service !== 'seepsight-rovo-api') {
+    throw new Error('Health check returned an unexpected response.');
+  }
+} catch {
+  console.error('Deployment blocked: the configured Seepsight Cloudflare Worker did not pass /healthz.');
+  process.exit(1);
+}
+
 const windows = process.platform === 'win32';
 const run = (args) => spawnSync('npx', args, {
   cwd: root,
