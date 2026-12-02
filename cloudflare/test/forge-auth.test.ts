@@ -49,7 +49,10 @@ describe("Forge Invocation Token validation", () => {
       exp: now + 300,
       app: {
         id: env.FORGE_APP_ID,
-        installationId: "ari:cloud:ecosystem::installation/test-installation",
+        installation: {
+          id: "ari:cloud:ecosystem::installation/test-installation",
+          contexts: [{ name: "jira", cloudId: "test-cloud", apiBaseUrl: "https://api.atlassian.com/ex/jira/test-cloud" }],
+        },
         apiBaseUrl: "https://api.atlassian.com/ex/jira/test-cloud",
       },
       context: { cloudId: "test-cloud" },
