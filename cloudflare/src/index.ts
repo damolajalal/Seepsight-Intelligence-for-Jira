@@ -403,15 +403,19 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       const orderIds = Array.isArray(finding.po_ids)
         ? finding.po_ids.filter((value) => typeof value === "string").slice(0, 20).join(", ")
         : "";
+      const supplierNames = Array.isArray(finding.supplier_names)
+        ? finding.supplier_names.filter((value) => typeof value === "string").slice(0, 10).join(", ")
+        : "";
       const evidence = typeof finding.evidence === "string" ? finding.evidence.slice(0, 1200) : "No evidence text was supplied.";
       const dates = [finding.first_seen, finding.last_seen].filter((value) => typeof value === "string").join(" to ");
       return [
         `- ${String(finding.finding_id || "Finding")}: ${String(finding.finding_type || "Procurement finding")} — ${String(finding.entity || "Entity not specified")}`,
         `  Severity: ${String(finding.severity || "not supplied")}; affected orders: ${String(finding.affected_orders ?? "not supplied")}${amountText}`,
+        supplierNames ? `  Suppliers: ${supplierNames}` : "",
         orderIds ? `  Purchase orders: ${orderIds}` : "",
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
-        `  Matched terms: ${item.matched.join(", ")}`,
+        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : "overview selection"}`,
       ].filter(Boolean).join("\n");
     }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
