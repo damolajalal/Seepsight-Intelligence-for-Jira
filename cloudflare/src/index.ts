@@ -293,10 +293,15 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
     const clean: Record<string, unknown> = {};
     for (const key of ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held", "currency", "first_seen", "last_seen", "po_ids", "supplier_count", "supplier_names", "evidence"]) {
       const value = row[key];
-      if (typeof value === "string") clean[key] = value.slice(0, 2000);
+      if (typeof value === "string") clean[key] = value.slice(0, key === "evidence" ? 900 : 180);
       else if (typeof value === "number" && Number.isFinite(value)) clean[key] = value;
       else if (typeof value === "boolean" || value === null) clean[key] = value;
-      else if (Array.isArray(value)) clean[key] = value.slice(0, 50).map((v) => typeof v === "string" ? v.slice(0, 300) : typeof v === "number" ? v : null);
+      else if (Array.isArray(value)) {
+        const limit = key === "po_ids" ? 20 : key === "supplier_names" ? 10 : 10;
+        clean[key] = value.slice(0, limit).map((v) =>
+          typeof v === "string" ? v.slice(0, 120) : typeof v === "number" && Number.isFinite(v) ? v : null
+        );
+      }
     }
     return clean;
   });
