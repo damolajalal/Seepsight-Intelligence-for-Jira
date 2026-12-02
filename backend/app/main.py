@@ -42,9 +42,9 @@ def _firebase_app():
     try:
         return firebase_admin.get_app()
     except ValueError:
-        # AWS Lambda can read a Firebase service-account JSON secret through
-        # its execution role. Local development and Cloud Run continue to use
-        # Application Default Credentials. Never place credentials in source.
+        # AWS Lambda can use keyless Google Workload Identity Federation.
+        # Local development and Cloud Run continue to use Application Default
+        # Credentials. Never place credentials in source.
         from .firebase_credentials import firebase_credential
 
         credential = firebase_credential()
