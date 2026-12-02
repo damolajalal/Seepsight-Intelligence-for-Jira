@@ -9,7 +9,7 @@ This is the deployment route for the Jira/Rovo backend. It is separate from the 
 - Use the default `workers.dev` hostname.
 - Workers and D1 Free quotas are hard limits. If a limit is reached, pause and wait for reset; do not upgrade.
 - Creating a Cloudflare account and following these commands must not require activating a paid plan. If Cloudflare asks for payment or an upgrade, stop and report the screen.
-- The Forge manifest enables customer-managed remote configuration so a Jira admin can approve the Worker URL in the app. Atlassian documents that enabling customer-managed egress in a production environment cannot later be disabled. Customer-managed remotes are not eligible for Atlassian data residency or the Runs on Atlassian designation. Do not deploy this manifest to production until the architecture and Marketplace implications have been reviewed.
+- The Forge manifest uses a static remote because all Seepsight customers use the same backend. The current base URL is an explicit placeholder and must be replaced with the real Worker URL before Forge deployment.
 
 ## Published Free-plan limits to observe
 
