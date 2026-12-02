@@ -1,7 +1,7 @@
 import pytest
 from types import SimpleNamespace
 
-from app.pairing import PairingError, pairing_code_hash
+from app.pairing import PairingError, issue_pairing_code, pairing_code_hash
 
 
 def test_pairing_code_is_hashed_and_never_returned_as_document_key():
@@ -263,3 +263,83 @@ def test_revoke_jira_link_is_idempotent_for_already_revoked_link(monkeypatch):
     assert pairing.revoke_jira_link(
         db, "jira-cloud", "jira-account", "jira-installation"
     ) is False
+
+
+
+def test_pairing_code_issuance_is_admin_only_hashed_and_expires(monkeypatch):
+    from datetime import datetime, timezone
+    import app.pairing as pairing
+
+    code = "a-secure-random-pairing-code-with-enough-entropy"
+    monkeypatch.setattr(pairing.secrets, "token_urlsafe", lambda size: code)
+    db = FakeDB({
+        "users": {
+            "firebase-user": {
+                "uid": "firebase-user",
+                "email": "owner@example.com",
+                "company_id": "company-1",
+            }
+        },
+        "companies": {
+            "company-1": {
+                "status": "active",
+                "name": "Verified Workspace",
+                "_collections": {
+                    "members": {
+                        "firebase-user": {
+                            "uid": "firebase-user",
+                            "email": "owner@example.com",
+                            "status": "active",
+                            "role": "admin",
+                        }
+                    }
+                },
+            }
+        },
+        "_jira_pairing_codes": {},
+    })
+
+    result = issue_pairing_code(db, FakeFirebaseAuth(), "firebase-user")
+
+    digest = pairing_code_hash(code)
+    saved = db.collections["_jira_pairing_codes"][digest]
+    assert result["code"] == code
+    assert result["company_name"] == "Verified Workspace"
+    assert saved["status"] == "pending"
+    assert saved["firebase_uid"] == "firebase-user"
+    assert saved["company_id"] == "company-1"
+    assert saved["expires_at"] > saved["created_at"]
+    assert (saved["expires_at"] - saved["created_at"]).total_seconds() == 600
+    assert code not in str(db.collections["_jira_pairing_codes"])
+    audit = db.collections["companies"]["company-1"]["_collections"]["audit_events"]
+    assert next(iter(audit.values()))["event_type"] == "jira_pairing_code_issued"
+
+
+def test_pairing_code_issuance_rejects_non_admin_member():
+    db = FakeDB({
+        "users": {
+            "firebase-user": {
+                "uid": "firebase-user",
+                "email": "owner@example.com",
+                "company_id": "company-1",
+            }
+        },
+        "companies": {
+            "company-1": {
+                "status": "active",
+                "_collections": {
+                    "members": {
+                        "firebase-user": {
+                            "uid": "firebase-user",
+                            "email": "owner@example.com",
+                            "status": "active",
+                            "role": "member",
+                        }
+                    }
+                },
+            }
+        },
+    })
+
+    with pytest.raises(PairingError, match="Only a company owner or administrator"):
+        issue_pairing_code(db, FakeFirebaseAuth(), "firebase-user")
