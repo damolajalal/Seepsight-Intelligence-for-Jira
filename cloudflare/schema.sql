@@ -3,6 +3,7 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY,
   display_name TEXT NOT NULL,
+  external_company_id TEXT NOT NULL UNIQUE,
   status TEXT NOT NULL CHECK (status IN ('active','suspended')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
