@@ -72,6 +72,7 @@ def test_task_document_scope_isolated_by_tenant_user_and_installation():
     assert base != scoped_task_document_id("site-a", "user-b", "install-a", "task-1")
     assert base != scoped_task_document_id("site-a", "user-a", "install-b", "task-1")
 
+
 def test_new_assignment_creates_independent_context_and_task():
     from app.rovo_agent import make_completed_task
 
@@ -117,3 +118,54 @@ def test_verified_findings_response_discloses_snapshot_scope_and_request():
     assert "Check whether the supplier has repeated short deliveries." in response
     assert "F-100" in response
     assert "not, by itself, confirmed loss" in response
+
+
+def test_keyword_selection_matches_supplier_and_po_and_excludes_unrelated_findings():
+    from app.rovo_agent import select_relevant_findings
+
+    message = {"parts": [{"text": "Investigate Cedarline PO-1005 overcharge"}]}
+    findings = [
+        {"finding_id": "F-1", "finding_type": "Price increase", "entity": "Cedarline", "po_ids": ["PO-1005"]},
+        {"finding_id": "F-2", "finding_type": "Late delivery", "entity": "Northstar", "po_ids": ["PO-2001"]},
+    ]
+
+    result = select_relevant_findings(message, findings)
+
+    assert result["matched_count"] == 1
+    assert result["findings"][0]["finding_id"] == "F-1"
+    assert "cedarline" in result["matched_terms"]
+    assert "po-1005" in result["matched_terms"]
+
+
+def test_keyword_selection_does_not_return_unmatched_findings():
+    from app.rovo_agent import select_relevant_findings
+
+    result = select_relevant_findings(
+        {"parts": [{"text": "Check Cedarline supplier"}]},
+        [{"finding_id": "F-2", "finding_type": "Late delivery", "entity": "Northstar"}],
+    )
+
+    assert result["findings"] == []
+    assert result["matched_count"] == 0
+    assert result["source_count"] == 1
+
+
+def test_verified_response_discloses_no_keyword_match():
+    from app.rovo_agent import build_verified_findings_message
+
+    response = build_verified_findings_message(
+        {"parts": [{"text": "Investigate Cedarline PO-1005"}]},
+        {"company_name": "Example Workspace"},
+        {
+            "analysis_id": "analysis-2026-12",
+            "returned_count": 1,
+            "findings": [{
+                "finding_id": "F-2",
+                "finding_type": "Late delivery",
+                "entity": "Northstar",
+            }],
+        },
+    )
+
+    assert "No exact keyword match was found" in response
+    assert "does not establish that the issue is clear" in response
