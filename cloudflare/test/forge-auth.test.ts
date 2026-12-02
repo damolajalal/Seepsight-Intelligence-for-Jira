@@ -85,7 +85,7 @@ describe("Forge Invocation Token validation", () => {
       const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
       let binary = "";
       bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-      return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     };
     const now = Math.floor(Date.now() / 1000);
     const header = encode(JSON.stringify({ alg: "RS256", kid: "staging-key" }));
