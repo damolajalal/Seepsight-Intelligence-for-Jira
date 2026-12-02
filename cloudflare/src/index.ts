@@ -374,12 +374,22 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const query = (instruction + " " + String(fields.summary || "") + " " + String(fields.description || "")).toLowerCase();
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
     const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our"]);
+    const wantsOverview = /\\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\\b/i.test(instruction);
     const selected = allFindings.map((finding) => {
       const haystack = Object.values(finding).flatMap((v) => Array.isArray(v) ? v : [v]).filter((v) => typeof v === "string" || typeof v === "number").join(" ").toLowerCase();
       const terms = new Set(haystack.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
       const matched = [...words].filter((word) => word.length > 1 && !stop.has(word) && terms.has(word));
       return { finding, matched };
-    }).filter((item) => item.matched.length).sort((a,b) => b.matched.length-a.matched.length).slice(0,10);
+    }).filter((item) => wantsOverview || item.matched.length)
+      .sort((a, b) => {
+        if (wantsOverview) {
+          const rank = (value: unknown) => value === "High" ? 3 : value === "Medium" ? 2 : value === "Low" ? 1 : 0;
+          const severityDifference = rank(b.finding.severity) - rank(a.finding.severity);
+          if (severityDifference) return severityDifference;
+          return Number(b.finding.leakage || 0) - Number(a.finding.leakage || 0);
+        }
+        return b.matched.length - a.matched.length;
+      }).slice(0, wantsOverview ? 10 : 10);
     const rendered = selected.length ? selected.map((item) => {
       const finding = item.finding;
       const currency = typeof finding.currency === "string" ? finding.currency : "";
