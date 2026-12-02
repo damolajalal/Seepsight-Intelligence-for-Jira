@@ -47,8 +47,16 @@ jobs:
       - name: Run Chromium UI interaction tests
         run: npm run test:browser
 
+      - name: Validate Forge manifest structure offline
+        run: node --test test/manifest.test.mjs
+
       - name: Disable Forge CLI analytics in CI
+        if: ${{ secrets.FORGE_EMAIL != '' && secrets.FORGE_API_TOKEN != '' }}
         run: npx forge settings set usage-analytics false --non-interactive
 
-      - name: Validate Forge manifest and module configuration
+      - name: Validate Forge manifest and module configuration with Atlassian
+        if: ${{ secrets.FORGE_EMAIL != '' && secrets.FORGE_API_TOKEN != '' }}
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
         run: npx forge lint
