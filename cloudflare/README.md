@@ -51,7 +51,7 @@ Cloudflare D1 is external to Atlassian; procurement findings stored there are go
 - Verify the exact Forge FIT and Rovo A2A payloads with live Atlassian test invocations.
 - Add the real D1 database ID to `wrangler.toml` only after the user creates the database on the Free plan.
 - Set `BOOTSTRAP_TOKEN` and `HUB_INGESTION_PEPPER` using Wrangler secrets; never commit values.
-- Deploy only after all tests pass, then configure the customer-managed Forge remote with the actual Worker URL and run live pairing/agent tests.
+- Deploy only after all tests pass, replace the fixed remote's example baseUrl with the actual Worker URL, and run live pairing/agent tests.
 
 ## Behavioural limitation
 
