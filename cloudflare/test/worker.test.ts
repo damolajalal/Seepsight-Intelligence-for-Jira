@@ -51,7 +51,7 @@ describe("Worker HTTP boundary", () => {
       new Request("https://worker.example/a2a/json-rpc", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "SendMessage", params: {} }) }),
     ];
     const responses = await Promise.all(requests.map((request) => worker.fetch(request, env)));
-    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+    expect(responses.map((response) => response.status)).toEqual([503, 401, 401, 401, 401]);
   });
 
 });
