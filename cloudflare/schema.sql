@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS hub_credentials (
   role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','ingest')),
   status TEXT NOT NULL CHECK (status IN ('active','revoked')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  revoked_at TEXT
+  revoked_at TEXT,
+  expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_hub_credentials_tenant ON hub_credentials(tenant_id, status);
 
