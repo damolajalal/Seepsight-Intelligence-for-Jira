@@ -4,7 +4,8 @@ import { build } from 'esbuild';
 
 const resources = [
   { name: 'dashboard', directory: 'static/dashboard' },
-  { name: 'issue-panel', directory: 'static/issue-panel' }
+  { name: 'issue-panel', directory: 'static/issue-panel' },
+  { name: 'config', directory: 'static/config' }
 ];
 
 for (const resource of resources) {
