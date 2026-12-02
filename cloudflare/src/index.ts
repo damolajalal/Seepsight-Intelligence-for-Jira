@@ -26,6 +26,10 @@ function withCors(response: Response, request: Request): Response {
 class RequestBodyError extends Error {}
 
 async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    throw new RequestBodyError("Content-Type must be application/json.");
+  }
   const rawLength = request.headers.get("content-length");
   if (rawLength && (!/^\d+$/.test(rawLength) || Number(rawLength) > maxBytes)) {
     throw new RequestBodyError("Request body is too large or has an invalid length.");
