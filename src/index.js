@@ -107,8 +107,7 @@ resolver.define('createFollowUpTask', async ({ context }) => {
       version: 1,
       content: [
         { type: 'paragraph', content: [{ type: 'text', text: `Follow-up created from procurement review of Jira issue ${issueKey}.` }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Reconcile the purchase order quantity (1,000 units) against the illustrative delivery and goods-received quantities (800 units). Verify signed source documents, approved partial deliveries, adjustments and quality holds before confirming any loss.' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Demo references only: SAMPLE-PO-0142, SAMPLE-DN-8821, SAMPLE-GRN-4418. These are fictional and are not attached evidence.' }] }
+        { type: 'paragraph', content: [{ type: 'text', text: 'Review the procurement concern recorded in the source Jira issue. Compare the relevant purchase order, invoice, delivery confirmation, goods-received note, approval trail and supplier correspondence. Record only quantities, amounts, currencies, units and dates supported by the available records. Identify missing or conflicting evidence, and distinguish potential exposure from confirmed loss. Do not assume that illustrative sample records are evidence for this case.' }] }
       ]
     };
     const createResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
