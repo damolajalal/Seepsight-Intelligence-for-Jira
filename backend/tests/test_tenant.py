@@ -118,3 +118,36 @@ def test_rejects_inactive_member():
     ))
     with pytest.raises(TenantAccessError):
         resolve_active_membership(db, auth, "jira-cloud", "jira-account")
+
+
+def test_rejects_disabled_firebase_account():
+    auth = FakeAuth(SimpleNamespace(
+        disabled=True,
+        email_verified=True,
+        email="owner@example.com",
+    ))
+    with pytest.raises(TenantAccessError):
+        resolve_active_membership(valid_db(), auth, "jira-cloud", "jira-account")
+
+
+def test_rejects_unverified_firebase_email():
+    auth = FakeAuth(SimpleNamespace(
+        disabled=False,
+        email_verified=False,
+        email="owner@example.com",
+    ))
+    with pytest.raises(TenantAccessError):
+        resolve_active_membership(valid_db(), auth, "jira-cloud", "jira-account")
+
+
+def test_rejects_company_member_email_mismatch():
+    db = valid_db()
+    company = db.docs["companies"]["firebase-uid"]
+    company.children["members"].documents["firebase-uid"].value["email"] = "other@example.com"
+    auth = FakeAuth(SimpleNamespace(
+        disabled=False,
+        email_verified=True,
+        email="owner@example.com",
+    ))
+    with pytest.raises(TenantAccessError):
+        resolve_active_membership(db, auth, "jira-cloud", "jira-account")
