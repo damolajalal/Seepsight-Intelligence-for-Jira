@@ -47,3 +47,14 @@ export async function invoke(resolverName, payload = {}) {
   }
   return null;
 }
+
+export const permissions = {
+  remote: {
+    async set() { return { success: true }; },
+    async get() { return { remotes: [] }; }
+  }
+};
+
+export async function invokeRemote() {
+  return { status: 200, body: { linked: true, company_name: 'Demo Company' } };
+}
