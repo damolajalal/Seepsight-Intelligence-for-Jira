@@ -1,4 +1,4 @@
-import type { Env } from "./types";
+import type { Env, ForgeIdentity } from "./types";
 import { error, json, safeEqual, sha256Hex } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
 
