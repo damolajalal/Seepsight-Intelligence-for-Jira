@@ -402,8 +402,8 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
         `  Matched terms: ${item.matched.join(", ")}`,
-      ].filter(Boolean).join("\\n");
-    }).join("\\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
+      ].filter(Boolean).join("\n");
+    }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
     const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: literal keyword overlap only; not semantic reasoning.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
