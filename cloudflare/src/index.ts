@@ -579,7 +579,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     // LLM use is doubly opt-in. The default Wrangler config has no AI binding
     // and no REASONING_ENABLED flag, so no inference request can be made.
     if (env.REASONING_ENABLED === "true" && env.AI && selected.length > 0) {
-      const provider = createCloudflareWorkersAIProvider(env.AI, env.REASONING_MODEL || "@cf/meta/llama-3.1-8b-instruct");
+      const provider = createCloudflareWorkersAIProvider(env.AI, env.REASONING_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8-fast");
       const outcome = await runGroundedReasoning(provider, {
         question: instruction || "Summarise the selected procurement findings.",
         workspaceLabel: link.display_name,
