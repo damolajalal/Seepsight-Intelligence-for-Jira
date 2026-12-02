@@ -1,24 +1,77 @@
-import { invokeRemote } from '@forge/bridge';
+import { invokeRemote, permissions } from '@forge/bridge';
 
+const workerInput = document.getElementById('worker-url');
+const configureButton = document.getElementById('configure-remote');
+const remoteStatus = document.getElementById('remote-status');
 const codeInput = document.getElementById('pairing-code');
 const connectButton = document.getElementById('connect');
 const status = document.getElementById('status');
 
-function setStatus(message, state = 'info') {
-  status.textContent = message;
-  status.dataset.state = state;
+function setStatus(target, message, state = 'info') {
+  target.textContent = message;
+  target.dataset.state = state;
 }
+
+function parseWorkerEndpoint(value) {
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error('Enter the full HTTPS workers.dev address from Wrangler.');
+  }
+  if (
+    url.protocol !== 'https:' ||
+    !url.hostname.endsWith('.workers.dev') ||
+    url.hostname.split('.').length < 3 ||
+    (url.pathname !== '/' && url.pathname !== '') ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error('Only the HTTPS root address of your Cloudflare workers.dev service is allowed.');
+  }
+  return url.origin;
+}
+
+configureButton.addEventListener('click', async () => {
+  let endpoint;
+  try {
+    endpoint = parseWorkerEndpoint(workerInput.value);
+  } catch (error) {
+    setStatus(remoteStatus, error instanceof Error ? error.message : 'Invalid Worker address.', 'error');
+    workerInput.focus();
+    return;
+  }
+  configureButton.disabled = true;
+  configureButton.textContent = 'Saving…';
+  setStatus(remoteStatus, 'Requesting Jira administrator approval for the Cloudflare connection…');
+  try {
+    await permissions.remote.set({
+      remotes: [{
+        key: 'seepsight-cloudflare',
+        configured: { endpoint }
+      }]
+    });
+    setStatus(remoteStatus, 'Cloudflare Worker address saved. You can now pair this Jira site with your Seepsight workspace.', 'success');
+  } catch (error) {
+    setStatus(remoteStatus, error instanceof Error ? error.message : 'The Worker address could not be saved. Confirm you are a Jira administrator.', 'error');
+  } finally {
+    configureButton.disabled = false;
+    configureButton.textContent = 'Save Worker address';
+  }
+});
 
 connectButton.addEventListener('click', async () => {
   const code = codeInput.value.trim();
   if (!/^[A-Za-z0-9_-]{24,128}$/.test(code)) {
-    setStatus('Enter the complete one-time pairing code from Seepsight.', 'error');
+    setStatus(status, 'Enter the complete one-time pairing code from Seepsight.', 'error');
     codeInput.focus();
     return;
   }
   connectButton.disabled = true;
   connectButton.textContent = 'Connecting…';
-  setStatus('Verifying this Jira account and pairing code…');
+  setStatus(status, 'Verifying this Jira account and pairing code…');
   try {
     const response = await invokeRemote({
       path: '/api/v1/jira/pair',
@@ -31,9 +84,9 @@ connectButton.addEventListener('click', async () => {
       throw new Error(message);
     }
     codeInput.value = '';
-    setStatus(`Connected to ${response.body.company_name || 'your Seepsight workspace'}. You can now use the Seepsight Procurement agent in Jira.`, 'success');
+    setStatus(status, `Connected to ${response.body.company_name || 'your Seepsight workspace'}. You can now use the Seepsight Procurement agent in Jira.`, 'success');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Connection failed. Please try again.', 'error');
+    setStatus(status, error instanceof Error ? error.message : 'Connection failed. Please try again.', 'error');
   } finally {
     connectButton.disabled = false;
     connectButton.textContent = 'Connect workspace';
