@@ -55,7 +55,7 @@ Cloudflare D1 is external to Atlassian; procurement findings stored there are go
 
 ## Behavioural limitation
 
-The current agent performs literal keyword overlap against the latest synced findings. It is evidence-bound and read-only, but it is not semantic search and does not call an LLM. It must not claim to perform generative reasoning.
+The current agent uses a small deterministic procurement concept vocabulary plus meaningful keyword overlap against the latest synced findings. This is semantic retrieval v1, not vector-embedding search. It remains evidence-bound and read-only, and it does not yet call an LLM or generate explanations. It must not claim to perform generative reasoning.
 
 ## Local checks
 
