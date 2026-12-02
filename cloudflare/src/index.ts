@@ -38,7 +38,7 @@ function randomToken(bytes = 32): string {
   const raw = crypto.getRandomValues(new Uint8Array(bytes));
   let binary = "";
   raw.forEach((value) => { binary += String.fromCharCode(value); });
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 async function provisionTenant(request: Request, env: Env): Promise<Response> {
