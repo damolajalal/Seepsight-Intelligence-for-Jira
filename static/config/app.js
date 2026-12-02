@@ -47,6 +47,7 @@ function parseWorkerEndpoint(value) {
     (url.pathname !== '/' && url.pathname !== '') ||
     url.search ||
     url.hash ||
+    url.port ||
     url.username ||
     url.password
   ) {
