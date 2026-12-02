@@ -319,6 +319,35 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
 }
 
 
+
+async function revokeAllJiraLinks(request: Request, env: Env): Promise<Response> {
+  const tenantId = request.headers.get("x-seepsight-tenant") || "";
+  const authorization = request.headers.get("authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9._~-]{32,200})$/.exec(authorization);
+  if (!tenantId || tenantId.length > 128 || !match ||
+      !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) {
+    return error("Valid Hub administrator credentials are required.", 401);
+  }
+  const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
+  const credential = await env.DB.prepare(
+    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+  ).bind(secretHash).first<{ tenant_id: string }>();
+  if (!credential || credential.tenant_id !== tenantId) return error("Hub administrator credentials are invalid.", 401);
+  const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'")
+    .bind(tenantId).first();
+  if (!tenant) return error("Workspace is unavailable.", 403);
+
+  const result = await env.DB.prepare(
+    "UPDATE jira_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND status = 'active'",
+  ).bind(tenantId).run();
+  const revokedCount = Number(result.meta.changes || 0);
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'jira.all_accounts_revoked', ?)",
+  ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ revoked_count: revokedCount })).run();
+  await pruneTenantData(env, tenantId);
+  return json({ revoked: true, revoked_count: revokedCount });
+}
+
 async function hubStatus(request: Request, env: Env): Promise<Response> {
   const tenantId = request.headers.get("x-seepsight-tenant") || "";
   const authorization = request.headers.get("authorization") || "";
@@ -586,6 +615,7 @@ export default {
       else if (url.pathname === "/api/v1/admin/tenants" && request.method === "POST") response = await provisionTenant(request, env);
       else if (url.pathname === "/api/v1/hub/pairing-codes" && request.method === "POST") response = await issuePairingCode(request, env);
       else if (url.pathname === "/api/v1/hub/status" && request.method === "GET") response = await hubStatus(request, env);
+      else if (url.pathname === "/api/v1/hub/revoke-all" && request.method === "POST") response = await revokeAllJiraLinks(request, env);
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
       else if (url.pathname === "/api/v1/jira/pair" && request.method === "POST") response = await pairJiraAccount(request, env);
       else if (url.pathname === "/api/v1/jira/context" && request.method === "GET") response = await jiraContext(request, env);
