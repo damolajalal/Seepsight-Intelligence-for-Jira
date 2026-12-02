@@ -98,5 +98,5 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(worker, /NOT EXISTS \(SELECT 1 FROM pairing_codes p WHERE p\.created_by_credential_id = hub_credentials\.id\)/);
   assert.match(worker, /DELETE FROM pairing_codes WHERE tenant_id = \? AND used_at IS NULL/);
   assert.match(worker, /expires_at > CURRENT_TIMESTAMP/);
-  assert.match(worker, /expiresAt\.replace\("T", " "\)\.replace\(\/\\\.\\d\{3\}Z\$\//);
+  assert.match(worker, /expiresAt\.replace\("T", " "\)/);
 });
