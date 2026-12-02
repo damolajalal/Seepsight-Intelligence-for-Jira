@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 
 from app.pairing import PairingError, pairing_code_hash
 
