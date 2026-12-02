@@ -71,3 +71,24 @@ def test_task_document_scope_isolated_by_tenant_user_and_installation():
     assert base != scoped_task_document_id("site-b", "user-a", "install-a", "task-1")
     assert base != scoped_task_document_id("site-a", "user-b", "install-a", "task-1")
     assert base != scoped_task_document_id("site-a", "user-a", "install-b", "task-1")
+
+def test_new_assignment_creates_independent_context_and_task():
+    from app.rovo_agent import make_completed_task
+
+    message = {"parts": [{"text": "Review the procurement issue."}]}
+    first = make_completed_task(message)
+    second = make_completed_task(message)
+
+    assert first["id"] != second["id"]
+    assert first["contextId"] != second["contextId"]
+
+
+def test_retry_in_same_context_uses_a_new_task_id():
+    from app.rovo_agent import make_completed_task
+
+    message = {"parts": [{"text": "Please retry the review."}]}
+    first = make_completed_task(message, "jira-chat-context-42")
+    retry = make_completed_task(message, "jira-chat-context-42")
+
+    assert first["contextId"] == retry["contextId"]
+    assert first["id"] != retry["id"]
