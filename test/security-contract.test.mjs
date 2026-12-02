@@ -102,6 +102,15 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(http, /replace\("T", " "\)/);
 });
 
+test('Rovo A2A validates JSON-RPC request IDs and the Jira user message envelope', async () => {
+  const worker = await read('../cloudflare/src/index.ts');
+  assert.match(worker, /payload\.id === undefined \|\| payload\.id === null/);
+  assert.match(worker, /Number\.isFinite\(payload\.id\)/);
+  assert.match(worker, /message\.role !== "ROLE_USER"/);
+  assert.match(worker, /typeof message\.messageId !== "string"/);
+  assert.match(worker, /A valid A2A user message is required/);
+});
+
 test('Hub credentials expire quickly without invalidating concurrent admin actions', async () => {
   const worker = await read('../cloudflare/src/index.ts');
   const schema = await read('../cloudflare/schema.sql');
