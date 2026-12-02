@@ -70,9 +70,6 @@ app:
     jira:
       required: true
 permissions:
-  external:
-    configurable:
-      enabled: true
   scopes:
     - read:jira-work
     - read:jira-user
@@ -81,11 +78,7 @@ permissions:
     - storage:app
 remotes:
   - key: seepsight-cloudflare
-    configurable:
-      name: Seepsight Cloudflare service
-      description: Secure connection to the Seepsight Procurement Intelligence service.
-      supportedPatterns:
-        - "*.workers.dev"
+    baseUrl: https://seepsight-rovo-api.example.workers.dev
     operations:
       - compute
       - storage
