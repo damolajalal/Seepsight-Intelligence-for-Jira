@@ -41,3 +41,29 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(dashboard, /illustrative sample data, not live procurement findings/);
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
+
+test('Rovo connector uses a customer-managed Cloudflare remote and user-scoped A2A auth', async () => {
+  const manifest = await read('../manifest.yml');
+  assert.match(manifest, /rovo:agentConnector:/);
+  assert.match(manifest, /name: Seepsight Procurement/);
+  assert.match(manifest, /version: '1\.0'/);
+  assert.match(manifest, /jsonRpcTransport:\s*\n\s+endpoint: seepsight-a2a-endpoint/);
+  assert.match(manifest, /key: seepsight-a2a-endpoint[\s\S]*?auth:\s*\n\s+appUserToken:\s*\n\s+enabled: true/);
+  assert.match(manifest, /configurable:[\s\S]*?supportedPatterns:\s*\n\s+- "\*\.workers\.dev"/);
+  assert.match(manifest, /storage:\s*\n\s+inScopeEUD: true/);
+});
+
+test('Jira configuration page consumes a one-time code through Forge Remote', async () => {
+  const [manifest, page, build] = await Promise.all([
+    read('../manifest.yml'),
+    read('../static/config/app.js'),
+    read('../scripts/build-ui.mjs')
+  ]);
+  assert.match(manifest, /jira:adminPage:/);
+  assert.match(manifest, /useAsConfig: true/);
+  assert.match(manifest, /endpoint: seepsight-pair-endpoint/);
+  assert.match(page, /invokeRemote/);
+  assert.match(page, /\/api\/v1\/jira\/pair/);
+  assert.match(page, /body: \{ code \}/);
+  assert.match(build, /name: 'config', directory: 'static\/config'/);
+});
