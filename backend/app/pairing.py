@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from google.cloud import firestore
@@ -215,3 +216,73 @@ def revoke_jira_link(
         return True
 
     return _revoke(transaction)
+
+
+def issue_pairing_code(
+    db: Any,
+    firebase_auth: Any,
+    firebase_uid: str,
+) -> dict:
+    """Issue a short-lived one-time code for a verified company owner/admin."""
+    if not isinstance(firebase_uid, str) or not firebase_uid.strip():
+        raise PairingError("A verified Seepsight account is required.")
+
+    try:
+        firebase_user = firebase_auth.get_user(firebase_uid)
+    except Exception as exc:
+        raise PairingError("The Seepsight account could not be verified.") from exc
+
+    if getattr(firebase_user, "disabled", False) or not getattr(firebase_user, "email_verified", False):
+        raise PairingError("The Seepsight account must be active with a verified email.")
+
+    email = str(getattr(firebase_user, "email", "") or "").strip().lower()
+    if not email:
+        raise PairingError("The Seepsight account email could not be verified.")
+
+    user_snapshot = db.collection("users").document(firebase_uid).get()
+    user = user_snapshot.to_dict() if user_snapshot.exists else {}
+    if user.get("uid") != firebase_uid or str(user.get("email") or "").strip().lower() != email:
+        raise PairingError("The Seepsight account profile could not be verified.")
+
+    company_id = user.get("company_id")
+    if not isinstance(company_id, str) or not company_id.strip():
+        raise PairingError("The Seepsight account has no active company workspace.")
+
+    company_ref = db.collection("companies").document(company_id)
+    company_snapshot = company_ref.get()
+    company = company_snapshot.to_dict() if company_snapshot.exists else {}
+    member_snapshot = company_ref.collection("members").document(firebase_uid).get()
+    member = member_snapshot.to_dict() if member_snapshot.exists else {}
+
+    if company.get("status") != "active" or member.get("status") != "active":
+        raise PairingError("The company workspace or membership is inactive.")
+    if member.get("uid") != firebase_uid or str(member.get("email") or "").strip().lower() != email:
+        raise PairingError("The company membership could not be verified.")
+    role = str(member.get("role") or "").strip().lower()
+    if role not in {"owner", "admin"}:
+        raise PairingError("Only a company owner or administrator can connect Jira.")
+
+    code = secrets.token_urlsafe(32)
+    code_hash = pairing_code_hash(code)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=10)
+    db.collection("_jira_pairing_codes").document(code_hash).set({
+        "firebase_uid": firebase_uid,
+        "company_id": company_id,
+        "email": email,
+        "status": "pending",
+        "created_at": now,
+        "expires_at": expires_at,
+    })
+    company_ref.collection("audit_events").document().set({
+        "event_type": "jira_pairing_code_issued",
+        "actor_uid": firebase_uid,
+        "actor_email": email,
+        "created_at": now,
+        "expires_at": expires_at,
+    })
+    return {
+        "code": code,
+        "expires_at": expires_at.isoformat(),
+        "company_name": company.get("name") or "Company",
+    }
