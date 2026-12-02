@@ -1,12 +1,22 @@
 # Seepsight Rovo Worker (Cloudflare Free)
 
-This directory is a separate deployment target. It does not replace or delete the existing AWS Lambda template or Python backend.
+This directory contains the external A2A backend for the Forge-registered **Seepsight Procurement** agent. It is separate from the retained AWS Lambda template and does not require Google Cloud Run or Workload Identity Federation.
 
 ## Current endpoints
 
 - `GET /healthz`: liveness only.
-- `POST /api/v1/hub/findings`: accepts a completed, bounded, allowlisted findings snapshot after verifying a tenant-specific Hub credential.
+- `POST /api/v1/admin/tenants`: bootstrap-token protected tenant creation/credential rotation, bound to a verified Seepsight company ID supplied by the authenticated Hub server.
+- `POST /api/v1/hub/pairing-codes`: tenant-admin protected, one-time 10-minute Jira pairing code.
+- `POST /api/v1/jira/pair`: FIT-verified, signed-in Jira account pairing; verifies the Forge user token against Jira `/myself`.
+- `GET /api/v1/jira/context`: current linked workspace status.
+- `POST /api/v1/hub/findings`: accepts only a completed, bounded, allowlisted findings snapshot after verifying a tenant-specific Hub credential.
 - `POST /a2a/json-rpc`: verifies the Atlassian Forge Invocation Token, resolves the actual Jira user through Atlassian's API using the Forge user token, checks the explicit tenant/Jira link, and handles A2A `SendMessage`, `GetTask`, and `CancelTask`.
+
+## Forge registration
+
+The Forge manifest now registers `rovo:agentConnector` as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, and includes a Jira admin configuration page for one-time pairing.
+
+The remote is customer-managed, with no placeholder URL committed. Jira administrators must set its base URL to the real HTTPS Cloudflare `workers.dev` URL after deployment. The manifest restricts accepted hosts to `*.workers.dev`. The remote declares compute and storage use, including in-scope end-user data storage.
 
 ## Free-plan guardrails
 
@@ -17,25 +27,32 @@ This directory is a separate deployment target. It does not replace or delete th
 - Free-plan hard limits may reject work until the quota resets. Do not upgrade to resolve a limit.
 - Do not deploy until the pairing and tenant-provisioning workflow is complete and tests pass.
 
-## Implemented in the initial scaffold
+## Implemented
 
-- Bootstrap-protected tenant provisioning (`POST /api/v1/admin/tenants`).
-- Tenant-admin credential issuance and one-time pairing code generation (`POST /api/v1/hub/pairing-codes`).
-- One-time Jira pairing (`POST /api/v1/jira/pair`) after FIT verification and live Jira user resolution.
-- Linked-account status (`GET /api/v1/jira/context`).
-- Tenant-scoped completed findings ingestion (`POST /api/v1/hub/findings`).
-- A2A `SendMessage`, `GetTask`, and `CancelTask` handlers with tenant and installation checks.
-- D1 tables for tenants, credentials, pairing codes, Jira links, findings, audit events, and A2A tasks, with bounded per-tenant retention (latest findings snapshot, 100 tasks, 500 audit events).
-- Unit tests for Worker HTTP boundaries, CORS, and malformed/unsupported FITs.
+- Bootstrap-protected, idempotent tenant provisioning and Hub credential rotation.
+- One-time Jira pairing codes and server-side Jira user verification.
+- Tenant-scoped findings ingestion from the Hub's latest saved completed analysis.
+- D1 tenant, credential, pairing, Jira link, findings, audit and task tables.
+- A2A request authentication and synchronous `SendMessage`, `GetTask`, and `CancelTask` handling.
+- A2A task response objects aligned to the Jira A2A 1.0 task shape.
+- Tenant and installation checks, including protection against concurrent cross-tenant Jira link transfer.
+- Bounded per-tenant retention: latest findings snapshot, 100 tasks and 500 audit events.
+- Worker HTTP/auth tests, D1 schema validation, type-checking and dependency audit.
+- Jira admin pairing UI and Forge manifest connector registration.
+- Seepsight Hub Integrations page that provisions a company tenant, generates pairing codes and syncs only allowlisted findings.
 
 ## Remaining implementation gates
 
-- Complete the Seepsight Hub integration so authenticated company administrators can provision/link their tenant, generate a pairing code, and publish the latest completed analysis to the Worker.
-- Add D1 integration tests for one-time code redemption, concurrent redemption, tenant isolation, revoked links, and A2A task access.
-- Verify the exact Forge FIT and Rovo A2A payloads against live Atlassian test invocations before enabling the connector.
-- Add the actual D1 database ID to `wrangler.toml` only after the user creates the database on the Free plan.
+- Confirm the latest Forge CI result after the manifest, pairing UI and bridge dependency updates.
+- Add D1 integration tests for concurrent code redemption, tenant isolation, revoked links, credential rotation and task access.
+- Verify the exact Forge FIT and Rovo A2A payloads with live Atlassian test invocations.
+- Add the real D1 database ID to `wrangler.toml` only after the user creates the database on the Free plan.
 - Set `BOOTSTRAP_TOKEN` and `HUB_INGESTION_PEPPER` using Wrangler secrets; never commit values.
-- Register the real Worker URL in Forge only after deployment.
+- Deploy only after all tests pass, then configure the customer-managed Forge remote with the actual Worker URL and run live pairing/agent tests.
+
+## Behavioural limitation
+
+The current agent performs literal keyword overlap against the latest synced findings. It is evidence-bound and read-only, but it is not semantic search and does not call an LLM. It must not claim to perform generative reasoning.
 
 ## Local checks
 
