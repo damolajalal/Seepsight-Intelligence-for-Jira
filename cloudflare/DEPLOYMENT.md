@@ -88,11 +88,15 @@ The Hub's Integrations page will then provision/rotate a D1 tenant credential fo
 ## After Worker deployment
 
 1. Confirm the health endpoint.
-2. Configure the Streamlit secrets above.
-3. Open Seepsight → Integrations as a company owner/admin.
-4. Generate a one-time pairing code; the Hub provisions/rotates the tenant credential as part of this action.
-5. Add the actual Worker URL as a Forge Remote and permitted egress host.
-6. Add the Forge resolver UI for pairing and the `rovo:agentConnector` manifest module using that real endpoint.
-7. Install the updated Forge app in the development Jira site and test pairing, Rovo assignment, @mentions, Rovo Chat, and findings retrieval.
+2. Add the Cloudflare Worker URL and bootstrap token to the Streamlit Hub's server-side Secrets.
+3. Replace the example `baseUrl` for `seepsight-cloudflare` in the Forge `manifest.yml` with the exact HTTPS `workers.dev` URL printed by Wrangler. Do not use a custom domain.
+4. Run `npx forge lint` and the repository checks again. Confirm the manifest no longer contains `example.workers.dev`.
+5. Use `npm run deploy:dev`. This guarded command blocks deployment if the Worker URL or D1 database ID is still a placeholder, and it always deploys to the Forge development environment.
+6. Install/upgrade the app in the development Jira site. The development site must have Rovo enabled, and the user testing the agent must be an app contributor.
+7. Open Seepsight → Integrations as a company owner/admin, generate a one-time pairing code, then enter it in Jira → Manage Apps → Seepsight Procurement configuration.
+8. Return to Seepsight → Integrations and sync the latest saved completed findings.
+9. Test agent assignment, @mentions, Rovo Chat, task polling, findings retrieval, unlinking and tenant isolation.
 
-Do not register a placeholder URL in Forge. Do not claim Rovo is live until the actual A2A endpoint has passed these tests.
+The Rovo connector changes the app system user's mentionability: the app system user is no longer mentionable and the Rovo agent identity becomes mentionable. Review and accept this expected behaviour change when the Forge CLI prompts during development deployment.
+
+Do not deploy to production at this stage. Do not claim Rovo is live until the actual A2A endpoint has passed these live Jira tests.
