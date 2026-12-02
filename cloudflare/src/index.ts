@@ -240,6 +240,24 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   return json({ accepted: true, analysis_id: analysisId, finding_count: allowed.length });
 }
 
+function completedTask(taskId: string, contextId: string, text: string) {
+  return {
+    id: taskId,
+    contextId,
+    status: {
+      state: "TASK_STATE_COMPLETED",
+      message: {
+        role: "ROLE_AGENT",
+        parts: [{ text }],
+        messageId: crypto.randomUUID(),
+        taskId,
+        contextId,
+      },
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
+
 async function a2a(request: Request, env: Env): Promise<Response> {
   const bearer = request.headers.get("authorization") || "";
   const userToken = request.headers.get("x-forge-oauth-user") || "";
@@ -255,7 +273,9 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   let payload: Record<string, unknown>;
   try { payload = await bodyJson(request, 128_000); } catch (e) { return error(e instanceof Error ? e.message : "Invalid request."); }
   const requestId = payload.id ?? null;
-  const fail = (code: number, message: string) => json({ jsonrpc: "2.0", id: requestId, error: { code, message } });
+  const fail = (code: number, message: string, data?: unknown) => json({
+    jsonrpc: "2.0", id: requestId, error: { code, message, ...(data === undefined ? {} : { data }) },
+  });
   if (payload.jsonrpc !== "2.0" || typeof payload.method !== "string") return fail(-32600, "Invalid JSON-RPC request.");
   const params = payload.params;
   if (!params || typeof params !== "object" || Array.isArray(params)) return fail(-32602, "Invalid method parameters.");
@@ -263,7 +283,20 @@ async function a2a(request: Request, env: Env): Promise<Response> {
 
   if (payload.method === "SendMessage") {
     const message = p.message as Record<string, unknown> | undefined;
-    if (!message || !Array.isArray(message.parts)) return fail(-32602, "A valid A2A message is required.");
+    if (!message || !Array.isArray(message.parts) || message.parts.length < 1 || message.parts.length > 8) {
+      return fail(-32602, "A valid A2A message is required.");
+    }
+    const invocationData = message.parts
+      .filter((part) => part && typeof part === "object")
+      .map((part) => (part as Record<string, unknown>).data)
+      .find((data) => data && typeof data === "object") as Record<string, unknown> | undefined;
+    if (typeof invocationData?.userAccountId === "string" && invocationData.userAccountId !== accountId) {
+      return fail(-32000, "The invoking Jira user does not match the authenticated user.");
+    }
+    if (message.contextId !== undefined &&
+        (typeof message.contextId !== "string" || message.contextId.length > 128)) {
+      return fail(-32602, "Invalid A2A context ID.");
+    }
     const link = await env.DB.prepare(
       "SELECT l.tenant_id, t.display_name FROM jira_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.cloud_id = ? AND l.account_id = ? AND l.installation_id = ? AND l.status = 'active' AND t.status = 'active' LIMIT 1",
     ).bind(identity.cloudId, accountId, identity.installationId).first<{ tenant_id: string; display_name: string }>();
@@ -271,7 +304,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       const taskId = crypto.randomUUID();
       const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
       const text = "This Jira account is not linked to an active Seepsight workspace. No company findings were accessed. Ask a Seepsight workspace administrator to complete account pairing. No Jira issue was changed.";
-      const task = { id: taskId, contextId, status: { state: "TASK_STATE_COMPLETED", message: { role: "ROLE_AGENT", taskId, contextId, parts: [{ type: "text", text }] } } };
+      const task = completedTask(taskId, contextId, text);
       return json({ jsonrpc: "2.0", id: requestId, result: { task } });
     }
     const snapshot = await env.DB.prepare(
@@ -295,7 +328,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
     const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: literal keyword overlap only; not semantic reasoning.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
-    const task = { id: taskId, contextId, status: { state: "TASK_STATE_COMPLETED", message: { role: "ROLE_AGENT", taskId, contextId, parts: [{ type: "text", text: responseText }] } } };
+    const task = completedTask(taskId, contextId, responseText);
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
     await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
     await pruneTenantData(env, link.tenant_id);
@@ -306,8 +339,18 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const taskId = p.id;
     if (typeof taskId !== "string" || !taskId || taskId.length > 128) return fail(-32602, "A valid task ID is required.");
     const row = await env.DB.prepare("SELECT t.task_json FROM a2a_tasks t JOIN jira_links l ON l.tenant_id = t.tenant_id AND l.cloud_id = t.cloud_id AND l.account_id = t.account_id AND l.installation_id = t.installation_id WHERE t.id = ? AND t.cloud_id = ? AND t.account_id = ? AND t.installation_id = ? AND l.status = 'active' LIMIT 1").bind(taskId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
-    if (!row) return fail(-32001, "Task not found");
-    if (payload.method === "CancelTask") return fail(-32002, "Task is not cancelable");
+    if (!row) return fail(-32001, "Task not found", [{
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      reason: "TASK_NOT_FOUND",
+      domain: "a2a-protocol.org",
+      metadata: { taskId },
+    }]);
+    if (payload.method === "CancelTask") return fail(-32002, "Task is not cancelable", [{
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      reason: "TASK_NOT_CANCELABLE",
+      domain: "a2a-protocol.org",
+      metadata: { taskId },
+    }]);
     return json({ jsonrpc: "2.0", id: requestId, result: JSON.parse(row.task_json) });
   }
   return fail(-32601, "Method not found.");
