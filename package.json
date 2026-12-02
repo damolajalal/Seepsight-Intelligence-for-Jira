@@ -21,7 +21,8 @@
   "devDependencies": {
     "@forge/cli": "latest",
     "esbuild": "latest",
-    "@playwright/test": "^1.56.1"
+    "@playwright/test": "^1.56.1",
+    "yaml": "^2.8.1"
   },
   "overrides": {
     "linkify-it": "5.0.2",
