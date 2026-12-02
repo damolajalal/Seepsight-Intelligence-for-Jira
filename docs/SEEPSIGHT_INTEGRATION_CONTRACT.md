@@ -98,3 +98,10 @@ The API and pairing code issuer exist in source, but no API hostname, Forge remo
 ## Forge-to-API authentication decision
 
 The selected implementation direction is Atlassian Forge Remote with signed Forge Invocation Token (FIT) verification, rather than a custom shared HMAC credential. The full decision, including trusted resolver context, JWKS validation, tenant checks, Cloud Run notes, and single-use Firebase account pairing, is recorded in [FORGE_REMOTE_AUTH_DECISION.md](FORGE_REMOTE_AUTH_DECISION.md). The FIT validator and requestRemote-compatible CORS policy exist in source; the Forge remote hostname and manifest configuration remain pending Cloud Run deployment.
+
+
+## Findings endpoint implementation note (2026-12-02)
+
+The first read-only findings endpoint is now implemented in the FastAPI source. It derives the company only from the server-verified Jira-to-Firebase membership, follows the company's `latest_analysis_id`, requires the analysis to be complete, and returns at most 50 findings. The response projects only the currently verified detector fields (`finding_id`, `finding_type`, `entity`, `severity`, `affected_orders`, `leakage`, `orders_held`, dates, supplier/PO references and concise evidence text). Internal fields and arbitrary raw payload keys are excluded. Each read writes a company audit event.
+
+This is an API foundation for Rovo's read-only evidence retrieval, not yet an active Rovo tool call. The A2A handler still returns a transparent sample-stage response until the agent's retrieval and reasoning path is implemented and tested. The endpoint is not deployed; no production findings are being sent to Jira.
