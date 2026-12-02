@@ -9,7 +9,7 @@ export interface Env {
 export interface ForgeIdentity {
   appId: string;
   cloudId: string;
-  accountId: string;
+  accountId?: string;
   installationId: string;
   apiBaseUrl: string;
 }
