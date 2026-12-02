@@ -93,7 +93,7 @@ The Hub's Integrations page will then provision/rotate a D1 tenant credential fo
 4. Run `npx forge lint` and the repository checks again. Confirm the manifest no longer contains `example.workers.dev`.
 5. Use `npm run deploy:dev`. This guarded command blocks deployment if the Worker URL or D1 database ID is still a placeholder, and it always deploys to the Forge development environment.
 6. Install/upgrade the app in the development Jira site. The development site must have Rovo enabled, and the user testing the agent must be an app contributor.
-7. Open Seepsight → Integrations as a company owner/admin, generate a one-time pairing code, then enter it in Jira → Manage Apps → Seepsight Procurement configuration.
+7. Open Seepsight → Integrations as a company owner/admin, generate a one-time pairing code, then enter it in the Jira project → Connect Seepsight page. Jira administrators can also use Manage Apps → Seepsight Procurement configuration.
 8. Return to Seepsight → Integrations and sync the latest saved completed findings.
 9. Test agent assignment, @mentions, Rovo Chat, task polling, findings retrieval, unlinking and tenant isolation.
 
