@@ -420,7 +420,11 @@ def rovo_a2a_json_rpc(
     identity: ForgeIdentity = Depends(_rovo_identity),
 ):
     """Handle Jira's authenticated A2A 1.0 JSON-RPC requests."""
-    from .rovo_agent import make_completed_task, build_verified_findings_message
+    from .rovo_agent import (
+        build_invocation_context,
+        build_verified_findings_message,
+        make_completed_task,
+    )
 
     request_id = payload.get("id")
     if payload.get("jsonrpc") != "2.0" or not isinstance(payload.get("method"), str):
@@ -450,17 +454,28 @@ def rovo_a2a_json_rpc(
                 identity.account_id,
             )
         except TenantAccessError:
+            # Preserve the Jira issue reference in the reply, but do not expose
+            # workspace metadata or findings until identity pairing succeeds.
+            issue = build_invocation_context(message)["jira_issue"]
+            unlinked_lines = [
+                "Seepsight Procurement Intelligence received your request."
+            ]
+            if issue:
+                if issue.get("key"):
+                    unlinked_lines.append(f"Jira issue: {issue['key']}")
+                if issue.get("summary"):
+                    unlinked_lines.append(f"Summary: {issue['summary']}")
+            unlinked_lines.extend([
+                "",
+                "This Jira account is not linked to an active Seepsight company workspace.",
+                "No company findings were accessed.",
+                "An authorised Seepsight administrator must complete the account-linking process before Rovo can retrieve procurement evidence.",
+                "No Jira issue or workflow data was changed.",
+            ])
             task = make_completed_task(
                 message,
                 context_id,
-                response_text=(
-                    "Seepsight Procurement Intelligence received your request, "
-                    "but this Jira account is not linked to an active Seepsight "
-                    "company workspace. No company findings were accessed. "
-                    "An authorised Seepsight administrator must complete the "
-                    "account-linking process before Rovo can retrieve procurement evidence. "
-                    "No Jira issue or workflow data was changed."
-                ),
+                response_text=chr(10).join(unlinked_lines),
             )
         except Exception:
             return _a2a_error(request_id, -32603, "The Seepsight workspace could not be verified. Please retry.")
