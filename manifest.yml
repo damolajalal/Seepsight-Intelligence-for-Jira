@@ -23,7 +23,7 @@ resources:
   - key: issue-panel
     path: static/issue-panel/build
 app:
-  id: "<your app id>"
+  id: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
   runtime:
     name: nodejs24.x
     memoryMB: 256
