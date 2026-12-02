@@ -28,6 +28,8 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
+      - name: Audit Worker toolchain dependencies
+        run: npm audit --audit-level=high
       - name: Type-check Worker
         run: npm run typecheck
       - name: Run unit tests
