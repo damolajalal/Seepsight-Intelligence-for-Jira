@@ -96,7 +96,9 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(worker, /NOT EXISTS \(SELECT 1 FROM pairing_codes p WHERE p\.created_by_credential_id = hub_credentials\.id\)/);
   assert.match(worker, /DELETE FROM pairing_codes WHERE tenant_id = \? AND used_at IS NULL/);
   assert.match(worker, /expires_at > CURRENT_TIMESTAMP/);
-  assert.match(worker, /expiresAt\.replace\("T", " "\)/);
+  assert.match(worker, /sqliteTimestamp\(expiresAtDate\)/);
+  const http = await read('../cloudflare/src/http.ts');
+  assert.match(http, /replace\("T", " "\)/);
 });
 
 test('Forge deployment is blocked until the real Worker and D1 are configured', async () => {
@@ -106,7 +108,7 @@ test('Forge deployment is blocked until the real Worker and D1 are configured', 
   ]);
   assert.match(script, /example\.workers\.dev/);
   assert.match(script, /REPLACE_AFTER_CREATING_D1/);
-  assert.match(script, /healthz/);
+  assert.match(script, /readyz/);
   assert.match(script, /AbortSignal\.timeout/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
