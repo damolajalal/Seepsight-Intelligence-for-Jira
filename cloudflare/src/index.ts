@@ -120,8 +120,15 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
   } catch (e) {
     return error(e instanceof Error ? e.message : "Forge identity verification failed.", 401);
   }
-  const accountId = identity.accountId;
-  if (!accountId) return error("A signed-in Jira user is required to pair this account.", 401);
+  const userToken = request.headers.get("x-forge-oauth-user") || "";
+  if (!userToken) return error("A signed-in Jira user token is required.", 401);
+  let accountId: string;
+  try {
+    accountId = await resolveJiraUser(userToken, identity);
+  } catch {
+    return error("The signed-in Jira account could not be verified.", 401);
+  }
+  if (identity.accountId && identity.accountId !== accountId) return error("Jira account context does not match the signed-in user.", 401);
   if (!env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Pairing service is not configured.", 503);
   const payload = await bodyJson(request, 4000);
   const code = payload.code;
