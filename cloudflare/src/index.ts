@@ -255,7 +255,7 @@ async function pruneTenantData(env: Env, tenantId: string): Promise<void> {
     env.DB.prepare("DELETE FROM a2a_tasks WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM a2a_tasks WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100)").bind(tenantId, tenantId),
     env.DB.prepare("DELETE FROM audit_events WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500)").bind(tenantId, tenantId),
     env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND created_at < datetime('now', '-1 day')").bind(tenantId),
-    env.DB.prepare("DELETE FROM hub_credentials WHERE tenant_id = ? AND status = 'revoked'").bind(tenantId),
+    env.DB.prepare("DELETE FROM hub_credentials WHERE tenant_id = ? AND status = 'revoked' AND NOT EXISTS (SELECT 1 FROM pairing_codes p WHERE p.created_by_credential_id = hub_credentials.id)").bind(tenantId),
   ]);
 }
 
