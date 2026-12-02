@@ -396,8 +396,8 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     let previousFindingIds: string[] = [];
     if (typeof message.contextId === "string") {
       const previousTask = await env.DB.prepare(
-        "SELECT task_json FROM a2a_tasks WHERE context_id = ? AND cloud_id = ? AND account_id = ? AND installation_id = ? ORDER BY created_at DESC LIMIT 1",
-      ).bind(message.contextId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
+        "SELECT task_json FROM a2a_tasks WHERE context_id = ? AND tenant_id = ? AND cloud_id = ? AND account_id = ? AND installation_id = ? ORDER BY created_at DESC LIMIT 1",
+      ).bind(message.contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
       if (previousTask) {
         try {
           const prior = JSON.parse(previousTask.task_json) as Record<string, unknown>;
