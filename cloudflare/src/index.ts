@@ -316,6 +316,48 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   return json({ accepted: true, analysis_id: analysisId, finding_count: allowed.length });
 }
 
+
+async function hubStatus(request: Request, env: Env): Promise<Response> {
+  const tenantId = request.headers.get("x-seepsight-tenant") || "";
+  const authorization = request.headers.get("authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9._~-]{32,200})$/.exec(authorization);
+  if (!tenantId || tenantId.length > 128 || !match ||
+      !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) {
+    return error("Valid Hub credentials are required.", 401);
+  }
+  const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
+  const credential = await env.DB.prepare(
+    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+  ).bind(secretHash).first<{ tenant_id: string }>();
+  if (!credential || credential.tenant_id !== tenantId) return error("Hub credentials are invalid.", 401);
+
+  const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'")
+    .bind(tenantId).first();
+  if (!tenant) return error("Workspace is unavailable.", 403);
+
+  const [links, snapshot] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM jira_links WHERE tenant_id = ? AND status = 'active'")
+      .bind(tenantId).first<{ count: number }>(),
+    env.DB.prepare("SELECT analysis_id, received_at, payload_json FROM findings_snapshots WHERE tenant_id = ? ORDER BY received_at DESC LIMIT 1")
+      .bind(tenantId).first<{ analysis_id: string; received_at: string; payload_json: string }>(),
+  ]);
+  let findingCount = 0;
+  if (snapshot) {
+    try {
+      const payload = JSON.parse(snapshot.payload_json) as { findings?: unknown[] };
+      findingCount = Array.isArray(payload.findings) ? payload.findings.length : 0;
+    } catch {
+      return error("The latest findings snapshot could not be read.", 500);
+    }
+  }
+  return json({
+    linked_jira_accounts: Number(links?.count || 0),
+    latest_analysis_id: snapshot?.analysis_id || null,
+    latest_sync_at: snapshot?.received_at || null,
+    finding_count: findingCount,
+  });
+}
+
 function completedTask(taskId: string, contextId: string, text: string) {
   return {
     id: taskId,
@@ -541,6 +583,7 @@ export default {
       else if (url.pathname === "/readyz" && request.method === "GET") response = await readiness(env);
       else if (url.pathname === "/api/v1/admin/tenants" && request.method === "POST") response = await provisionTenant(request, env);
       else if (url.pathname === "/api/v1/hub/pairing-codes" && request.method === "POST") response = await issuePairingCode(request, env);
+      else if (url.pathname === "/api/v1/hub/status" && request.method === "GET") response = await hubStatus(request, env);
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
       else if (url.pathname === "/api/v1/jira/pair" && request.method === "POST") response = await pairJiraAccount(request, env);
       else if (url.pathname === "/api/v1/jira/context" && request.method === "GET") response = await jiraContext(request, env);
