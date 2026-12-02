@@ -194,8 +194,8 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
       "INSERT INTO jira_links (id, tenant_id, cloud_id, account_id, installation_id, status) SELECT ?, tenant_id, ?, ?, ?, 'active' FROM pairing_codes WHERE code_hash = ? AND redemption_id = ? ON CONFLICT(cloud_id, account_id, installation_id) DO UPDATE SET tenant_id = excluded.tenant_id, status = 'active', linked_at = CURRENT_TIMESTAMP, revoked_at = NULL WHERE jira_links.tenant_id = excluded.tenant_id OR jira_links.status = 'revoked'",
     ).bind(crypto.randomUUID(), identity.cloudId, accountId, identity.installationId, codeHash, redemptionId),
     env.DB.prepare(
-      "INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) SELECT ?, tenant_id, ?, ?, 'jira.account_paired', ? FROM pairing_codes WHERE code_hash = ? AND redemption_id = ?",
-    ).bind(crypto.randomUUID(), pairing.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId }), codeHash, redemptionId),
+      "INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) SELECT ?, ?, ?, ?, 'jira.account_paired', ? WHERE EXISTS (SELECT 1 FROM jira_links WHERE cloud_id = ? AND account_id = ? AND installation_id = ? AND tenant_id = ? AND status = 'active')",
+    ).bind(crypto.randomUUID(), pairing.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId }), identity.cloudId, accountId, identity.installationId, pairing.tenant_id),
   ]);
   if (!results[0]?.meta?.changes) return error("Pairing code has already been used or expired.", 409);
   if (!results[1]?.meta?.changes) return error("This Jira account is already linked to another active Seepsight workspace.", 409);
