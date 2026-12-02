@@ -216,11 +216,37 @@ def test_revoke_jira_link_revokes_only_current_account_and_audits(monkeypatch):
     assert revoked is True
     assert db.collections["_jira_account_links"][own_key]["status"] == "revoked"
     assert db.collections["_jira_account_links"][own_key]["revoked_by_account_id"] == "jira-account"
+    assert db.collections["_jira_account_links"][own_key]["revoked_by_actor_account_id"] == "jira-account"
     assert db.collections["_jira_account_links"][other_key]["status"] == "active"
     audit = db.collections["companies"]["company-1"]["_collections"]["audit_events"]
     event = next(iter(audit.values()))
     assert event["event_type"] == "jira_account_link_revoked"
     assert event["actor_uid"] == "firebase-user"
+    assert event["atlassian_actor_account_id"] == "jira-account"
+
+
+def test_revoke_jira_link_rejects_a_different_installation(monkeypatch):
+    import app.pairing as pairing
+
+    monkeypatch.setattr(pairing.firestore, "transactional", lambda fn: fn)
+    key = pairing.link_document_id("jira-cloud", "jira-account")
+    db = FakeDB({
+        "_jira_account_links": {
+            key: {
+                "firebase_uid": "firebase-user",
+                "company_id": "company-1",
+                "installation_id": "original-installation",
+                "status": "active",
+            }
+        }
+    })
+
+    with pytest.raises(PairingError, match="different app installation"):
+        pairing.revoke_jira_link(
+            db, "jira-cloud", "jira-account", "another-installation"
+        )
+
+    assert db.collections["_jira_account_links"][key]["status"] == "active"
 
 
 def test_revoke_jira_link_is_idempotent_for_already_revoked_link(monkeypatch):
