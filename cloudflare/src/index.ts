@@ -605,10 +605,10 @@ async function a2a(request: Request, env: Env): Promise<Response> {
           rendered,
           "",
           "These are risk indicators, not confirmed losses. Verify source records before taking action. No Jira issue or workflow data was changed.",
-        ].join("\\n");
+        ].join("\n");
       }
     }
-        const task = completedTask(taskId, contextId, responseText);
+    const task = completedTask(taskId, contextId, responseText);
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
     await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
     await pruneTenantData(env, link.tenant_id);
