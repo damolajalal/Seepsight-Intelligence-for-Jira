@@ -26,6 +26,13 @@ describe("Worker HTTP boundary", () => {
     expect(await response.json()).toEqual({ error: "Service configuration is incomplete." });
   });
 
+  it("returns a harmless JSON response for the Forge remote resolver bootstrap", async () => {
+    const response = await worker.fetch(new Request("https://worker.example/", { method: "POST" }), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ status: "ok", service: "seepsight-rovo-api" });
+  });
+
   it("returns 404 for unknown routes", async () => {
     const response = await worker.fetch(new Request("https://worker.example/not-a-route"), env);
     expect(response.status).toBe(404);
