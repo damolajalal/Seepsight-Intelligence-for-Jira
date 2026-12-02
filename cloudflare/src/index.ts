@@ -98,15 +98,15 @@ async function provisionTenant(request: Request, env: Env): Promise<Response> {
   const credentialId = crypto.randomUUID();
   const ingestionSecret = randomToken(32);
   const pepperedHash = await sha256Hex(ingestionSecret + env.HUB_INGESTION_PEPPER);
+  const credentialExpiresAt = sqliteTimestamp(new Date(Date.now() + 15 * 60 * 1000));
   const statements = existing ? [
     env.DB.prepare("UPDATE tenants SET display_name = ? WHERE id = ? AND status = 'active'").bind(displayName.trim(), tenantId),
-    env.DB.prepare("UPDATE hub_credentials SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND role = 'admin' AND status = 'active'").bind(tenantId),
-    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')").bind(credentialId, tenantId, pepperedHash),
-    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.admin_credential_rotated', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
+    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status, expires_at) VALUES (?, ?, ?, 'admin', 'active', ?)").bind(credentialId, tenantId, pepperedHash, credentialExpiresAt),
+    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.admin_credential_issued', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId, expires_at: credentialExpiresAt })),
   ] : [
     env.DB.prepare("INSERT INTO tenants (id, display_name, external_company_id, status) VALUES (?, ?, ?, 'active')").bind(tenantId, displayName.trim(), externalCompanyId.trim()),
-    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')").bind(credentialId, tenantId, pepperedHash),
-    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.provisioned', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
+    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status, expires_at) VALUES (?, ?, ?, 'admin', 'active', ?)").bind(credentialId, tenantId, pepperedHash, credentialExpiresAt),
+    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.provisioned', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId, expires_at: credentialExpiresAt })),
   ];
   await env.DB.batch(statements);
   await pruneTenantData(env, tenantId);
@@ -126,7 +126,7 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
   if (!tenantId || !match || !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Valid workspace administrator credentials are required.", 401);
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
-    "SELECT id, tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+    "SELECT id, tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' AND expires_at > CURRENT_TIMESTAMP LIMIT 1",
   ).bind(secretHash).first<{ id: string; tenant_id: string }>();
   if (!credential || credential.tenant_id !== tenantId) return error("Workspace administrator credentials are invalid.", 401);
   const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'").bind(tenantId).first();
@@ -263,7 +263,7 @@ async function pruneTenantData(env: Env, tenantId: string): Promise<void> {
     env.DB.prepare("DELETE FROM a2a_tasks WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM a2a_tasks WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100)").bind(tenantId, tenantId),
     env.DB.prepare("DELETE FROM audit_events WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500)").bind(tenantId, tenantId),
     env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND created_at < datetime('now', '-1 day')").bind(tenantId),
-    env.DB.prepare("DELETE FROM hub_credentials WHERE tenant_id = ? AND status = 'revoked' AND NOT EXISTS (SELECT 1 FROM pairing_codes p WHERE p.created_by_credential_id = hub_credentials.id)").bind(tenantId),
+    env.DB.prepare("DELETE FROM hub_credentials WHERE tenant_id = ? AND (status = 'revoked' OR expires_at <= CURRENT_TIMESTAMP) AND NOT EXISTS (SELECT 1 FROM pairing_codes p WHERE p.created_by_credential_id = hub_credentials.id)").bind(tenantId),
   ]);
 }
 
@@ -274,7 +274,7 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   if (!tenantId || tenantId.length > 128 || !match || !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Valid Hub credentials are required.", 401);
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
-    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND status = 'active' LIMIT 1",
+    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND status = 'active' AND expires_at > CURRENT_TIMESTAMP LIMIT 1",
   ).bind(secretHash).first<{ tenant_id: string }>();
   if (!credential || credential.tenant_id !== tenantId) return error("Hub credentials are invalid.", 401);
   const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'").bind(tenantId).first();
