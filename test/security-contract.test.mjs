@@ -102,6 +102,13 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(http, /replace\("T", " "\)/);
 });
 
+test('Forge FIT validation rejects conflicting signed installation and Jira API context claims', async () => {
+  const auth = await read('../cloudflare/src/forge-auth.ts');
+  assert.match(auth, /nestedInstallationId !== topLevelInstallationId/);
+  assert.match(auth, /installationApiBaseUrl !== apiBaseUrl/);
+  assert.match(auth, /contextCloudId !== installationCloudId/);
+});
+
 test('Jira connection status verifies the signed-in user through Jira before tenant lookup', async () => {
   const worker = await read('../cloudflare/src/index.ts');
   const start = worker.indexOf('async function jiraContext');
