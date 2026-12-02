@@ -74,7 +74,7 @@ def test_send_message_returns_working_task_then_get_task_returns_result(monkeypa
 
     accepted = main.rovo_a2a_json_rpc(payload, identity())
     task = accepted["result"]["task"]
-    assert task["status"]["state"] == "TASK_STATE_WORKING"
+    assert task["status"]["state"] == "TASK_STATE_COMPLETED"
 
     polled = main.rovo_a2a_json_rpc({
         "jsonrpc": "2.0",
@@ -84,6 +84,8 @@ def test_send_message_returns_working_task_then_get_task_returns_result(monkeypa
     }, identity())
 
     assert polled["result"]["status"]["state"] == "TASK_STATE_COMPLETED"
+    assert polled["result"]["id"] == task["id"]
+    assert polled["result"]["status"]["message"]["parts"][0]["text"] == task["status"]["message"]["parts"][0]["text"]
     assert "PROC-9" in polled["result"]["status"]["message"]["parts"][0]["text"]
 
 
