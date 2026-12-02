@@ -84,7 +84,7 @@ async function provisionTenant(request: Request, env: Env): Promise<Response> {
     tenant_id: tenantId,
     display_name: displayName.trim(),
     hub_ingestion_secret: ingestionSecret,
-    warning: "Save this secret in the company's encrypted integration record now. It is shown only once; never put it in browser code or source control.",
+    warning: "Use this secret immediately on the server for the requested Hub operation. It is shown only once; never put it in browser code or source control.",
   }, 201);
 }
 
@@ -107,6 +107,7 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
   await env.DB.prepare(
     "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'jira.pairing_code_issued', ?)",
   ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ expires_at: expiresAt })).run();
+  await pruneTenantData(env, tenantId);
   return json({ pairing_code: code, expires_at: expiresAt, expires_in_seconds: 600 });
 }
 
@@ -151,6 +152,7 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
     ).bind(crypto.randomUUID(), pairing.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId }), codeHash, usedAt),
   ]);
   if (!results[0]?.meta?.changes) return error("Pairing code has already been used or expired.", 409);
+  await pruneTenantData(env, pairing.tenant_id);
   const tenant = await env.DB.prepare("SELECT display_name FROM tenants WHERE id = ? AND status = 'active'").bind(pairing.tenant_id).first<{ display_name: string }>();
   if (!tenant) return error("Workspace is unavailable.", 403);
   return json({ linked: true, company_name: tenant.display_name, role: "linked_member" });
@@ -227,6 +229,7 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   await env.DB.prepare(
     "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'hub.findings_synced', ?)",
   ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ analysis_id: analysisId, finding_count: allowed.length })).run();
+  await pruneTenantData(env, tenantId);
   return json({ accepted: true, analysis_id: analysisId, finding_count: allowed.length });
 }
 
