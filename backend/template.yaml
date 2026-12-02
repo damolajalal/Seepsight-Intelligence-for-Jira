@@ -8,9 +8,14 @@ Parameters:
     Default: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
     AllowedPattern: "^ari:cloud:ecosystem::app/[0-9a-fA-F-]{36}$"
     Description: Confirmed Seepsight Intelligence Forge app ARI.
-  FirebaseServiceAccountSecretArn:
+  GoogleWorkloadIdentityProvider:
     Type: String
-    Description: ARN of the pre-created Firebase service-account JSON secret in AWS Secrets Manager.
+    Default: ""
+    Description: Full Google Workload Identity provider resource name; configure after Google billing and IAM prerequisites are resolved.
+  GoogleWifServiceAccount:
+    Type: String
+    Default: ""
+    Description: Google service account email permitted for keyless impersonation.
 
 Globals:
   Function:
@@ -30,11 +35,9 @@ Resources:
       Environment:
         Variables:
           FORGE_APP_ID: !Ref ForgeAppId
-          FIREBASE_SERVICE_ACCOUNT_SECRET_ARN: !Ref FirebaseServiceAccountSecretArn
           FIREBASE_PROJECT_ID: seepsight-hybrid-ai
-      Policies:
-        - AWSSecretsManagerGetSecretValuePolicy:
-            SecretArn: !Ref FirebaseServiceAccountSecretArn
+          GOOGLE_WORKLOAD_IDENTITY_PROVIDER: !Ref GoogleWorkloadIdentityProvider
+          GOOGLE_WIF_SERVICE_ACCOUNT: !Ref GoogleWifServiceAccount
       Events:
         Api:
           Type: HttpApi
