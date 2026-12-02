@@ -15,3 +15,6 @@ ENVIRONMENT = "development"
 # Keep both BOOTSTRAP_TOKEN and HUB_INGESTION_PEPPER out of this file.
 # Set them as independent Wrangler secrets after generating strong random values.
 # Never configure a paid Cloudflare plan or paid add-ons.
+
+[ai]
+binding = "AI"

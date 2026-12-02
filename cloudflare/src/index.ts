@@ -1,6 +1,7 @@
 import type { Env, ForgeIdentity } from "./types";
 import { error, json, safeEqual, sha256Hex, sqliteTimestamp } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
+import { rankFindingsSemantically } from "./semantic";
 
 const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net|[a-zA-Z0-9-]+\.jira-dev\.com)$/;
 
@@ -529,12 +530,27 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       const haystack = Object.values(finding).flatMap((v) => Array.isArray(v) ? v : [v]).filter((v) => typeof v === "string" || typeof v === "number").join(" ").toLowerCase();
       const terms = new Set(haystack.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
       const matched = [...words].filter((word) => word.length > 1 && !stop.has(word) && terms.has(word));
-      return { finding, matched };
+      return { finding, matched, semanticScore: 0 };
     });
-    const exactMatches = candidates.filter((item) => item.matched.length);
+    let matchingMode = "literal_keyword_fallback";
+    if (env.AI && allFindings.length) {
+      try {
+        const semantic = await rankFindingsSemantically(env.AI, query, allFindings);
+        const byId = new Map(semantic.map((item) => [String(item.finding.finding_id || ""), item.score]));
+        for (const candidate of candidates) {
+          candidate.semanticScore = byId.get(String(candidate.finding.finding_id || "")) ?? 0;
+        }
+        candidates.sort((a, b) => b.semanticScore - a.semanticScore || b.matched.length - a.matched.length);
+        matchingMode = "embedding_semantic";
+      } catch {
+        // AI quota, availability, or model errors must never block evidence access.
+        // The bounded literal matcher remains the safe fallback; no paid upgrade is attempted.
+      }
+    }
+    const exactMatches = candidates.filter((item) => item.matched.length > 0 || item.semanticScore >= 0.35);
     const useConversationContext = !wantsOverview && exactMatches.length === 0 && contextFindingIds.length > 0;
     const selected = candidates.filter((item) =>
-      wantsOverview || item.matched.length > 0 ||
+      wantsOverview || item.semanticScore >= 0.35 || item.matched.length > 0 ||
       (useConversationContext && contextFindingIds.includes(String(item.finding.finding_id)))
     ).sort((a, b) => {
       if (wantsOverview) {
@@ -544,7 +560,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         return Number(b.finding.leakage || 0) - Number(a.finding.leakage || 0);
       }
       if (useConversationContext) return contextFindingIds.indexOf(String(a.finding.finding_id)) - contextFindingIds.indexOf(String(b.finding.finding_id));
-      return b.matched.length - a.matched.length;
+      return b.semanticScore - a.semanticScore || b.matched.length - a.matched.length;
     }).slice(0, 10);
     const rendered = selected.length ? selected.map((item) => {
       const finding = item.finding;
@@ -571,15 +587,15 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         orderIds ? `  Purchase orders: ${orderIds}` : "",
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
-        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
+        `  Match basis: ${item.matched.length ? item.matched.join(", ") : item.semanticScore >= 0.35 ? `semantic similarity ${item.semanticScore.toFixed(2)}` : useConversationContext ? "previous conversation reference" : "overview selection"}`,
       ].filter(Boolean).join("\n");
     }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
-    const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: literal keyword overlap only; not semantic reasoning.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
+    const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: ${matchingMode === "embedding_semantic" ? "BGE embedding semantic retrieval" : "literal keyword fallback"}; no LLM-generated assessment was used.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
     const task = completedTask(taskId, contextId, responseText);
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
-    await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
+    await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length, matching_mode: matchingMode })).run();
     await pruneTenantData(env, link.tenant_id);
     return json({ jsonrpc: "2.0", id: requestId, result: { task } });
   }
