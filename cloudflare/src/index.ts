@@ -428,7 +428,8 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   const fail = (code: number, message: string, data?: unknown) => json({
     jsonrpc: "2.0", id: requestId, error: { code, message, ...(data === undefined ? {} : { data }) },
   });
-  if ((payload.id !== undefined && payload.id !== null && typeof payload.id !== "string" && typeof payload.id !== "number") ||
+  if (payload.id === undefined || payload.id === null ||
+      (typeof payload.id !== "string" && (typeof payload.id !== "number" || !Number.isFinite(payload.id))) ||
       payload.jsonrpc !== "2.0" || typeof payload.method !== "string") {
     return fail(-32600, "Invalid JSON-RPC request.");
   }
@@ -438,8 +439,13 @@ async function a2a(request: Request, env: Env): Promise<Response> {
 
   if (payload.method === "SendMessage") {
     const message = p.message as Record<string, unknown> | undefined;
-    if (!message || !Array.isArray(message.parts) || message.parts.length < 1 || message.parts.length > 8) {
-      return fail(-32602, "A valid A2A message is required.");
+    if (!message || message.role !== "ROLE_USER" ||
+        typeof message.messageId !== "string" || !message.messageId || message.messageId.length > 128 ||
+        !Array.isArray(message.parts) || message.parts.length < 1 || message.parts.length > 8 ||
+        !message.parts.some((part) => part && typeof part === "object" &&
+          (typeof (part as Record<string, unknown>).text === "string" ||
+           ((part as Record<string, unknown>).data && typeof (part as Record<string, unknown>).data === "object")))) {
+      return fail(-32602, "A valid A2A user message is required.");
     }
     const invocationData = message.parts
       .filter((part) => part && typeof part === "object")
