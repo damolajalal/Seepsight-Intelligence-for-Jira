@@ -173,3 +173,67 @@ def test_pairing_redemption_rejects_reuse_of_consumed_code(monkeypatch):
             db, FakeFirebaseAuth(), "jira-cloud", "jira-account",
             "jira-installation", code,
         )
+
+
+def test_revoke_jira_link_revokes_only_current_account_and_audits(monkeypatch):
+    import app.pairing as pairing
+
+    monkeypatch.setattr(pairing.firestore, "transactional", lambda fn: fn)
+    own_key = pairing.link_document_id("jira-cloud", "jira-account")
+    other_key = pairing.link_document_id("jira-cloud", "another-account")
+    db = FakeDB({
+        "_jira_account_links": {
+            own_key: {
+                "firebase_uid": "firebase-user",
+                "company_id": "company-1",
+                "cloud_id": "jira-cloud",
+                "account_id": "jira-account",
+                "installation_id": "jira-installation",
+                "status": "active",
+            },
+            other_key: {
+                "firebase_uid": "another-user",
+                "company_id": "company-1",
+                "status": "active",
+            },
+        },
+        "users": {
+            "firebase-user": {
+                "uid": "firebase-user",
+                "company_id": "company-1",
+            }
+        },
+        "companies": {
+            "company-1": {"status": "active"}
+        },
+    })
+
+    revoked = pairing.revoke_jira_link(
+        db, "jira-cloud", "jira-account", "jira-installation",
+        actor_account_id="jira-account",
+    )
+
+    assert revoked is True
+    assert db.collections["_jira_account_links"][own_key]["status"] == "revoked"
+    assert db.collections["_jira_account_links"][own_key]["revoked_by_account_id"] == "jira-account"
+    assert db.collections["_jira_account_links"][other_key]["status"] == "active"
+    audit = db.collections["companies"]["company-1"]["_collections"]["audit_events"]
+    event = next(iter(audit.values()))
+    assert event["event_type"] == "jira_account_link_revoked"
+    assert event["actor_uid"] == "firebase-user"
+
+
+def test_revoke_jira_link_is_idempotent_for_already_revoked_link(monkeypatch):
+    import app.pairing as pairing
+
+    monkeypatch.setattr(pairing.firestore, "transactional", lambda fn: fn)
+    key = pairing.link_document_id("jira-cloud", "jira-account")
+    db = FakeDB({
+        "_jira_account_links": {
+            key: {"status": "revoked"}
+        }
+    })
+
+    assert pairing.revoke_jira_link(
+        db, "jira-cloud", "jira-account", "jira-installation"
+    ) is False
