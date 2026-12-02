@@ -115,3 +115,32 @@ The A2A route is source code only at this stage; it is not deployed or reachable
 Rovo A2A requests must not assume the FIT `principal` claim exists: Atlassian documents that claim as UI-module context. The A2A endpoint therefore validates the FIT for app/site/installation, then uses the signed `app.apiBaseUrl` claim and the `x-forge-oauth-user` token to call Jira `GET /rest/api/3/myself`. The returned `accountId` is used to scope the private task record.
 
 When the connector is added to `manifest.yml`, its A2A endpoint must enable `auth.appUserToken` and the manifest must request Forge scope `read:app-user-token` plus Jira scope `read:jira-user`. The lifecycle endpoints must not request an end-user token because installation/upgrade events have no user session. The remote must never log or persist the bearer token. Do not use the app system token for user-owned issue reads.
+
+
+## Cloudflare migration decision (2026-12-02)
+
+This section supersedes the earlier deployment assumption that the Rovo backend must read Firestore directly or use AWS-to-Google Workload Identity Federation.
+
+- **Primary Rovo hosting route:** Cloudflare Workers Free + Cloudflare D1 Free.
+- **AWS:** the existing Lambda/API Gateway/IAM/CloudWatch template and Python backend are retained in the repository as a paused alternative. No AWS resources have been created.
+- **Google Cloud:** Cloud Run and Workload Identity Federation are not part of this deployment route. Do not enable Google Cloud billing for this work.
+- **Hub boundary:** the existing Streamlit Hub publishes only a saved, completed, allowlisted findings snapshot to the Worker when a company administrator explicitly clicks Sync. The Hub's current Firebase Authentication and Firestore company/workspace store remain in place for now; they are not used by the new Rovo Worker or D1 task store. Removing Firebase from the Hub itself would be a separate migration.
+- **Cloudflare D1:** stores tenant mappings, hashed Hub credentials, one-time Jira pairing codes, active Jira links, latest findings snapshots, audit events, and A2A tasks.
+- **Pairing:** the Hub integration page provisions a D1 tenant per verified company, encrypts that company's Hub credential in its existing private company integration record, and issues a 10-minute one-time pairing code. The Forge pairing endpoint accepts only a verified signed FIT with a user principal.
+- **Agent identity:** the Worker verifies Atlassian FIT signatures against Atlassian JWKS. For Rovo messages, it resolves the actual Jira account using the supplied user token and Jira `/myself` endpoint. It fails closed if the user is not explicitly paired to a Seepsight tenant.
+- **Evidence scope:** the Hub sync contains finding summaries only, not raw procurement source documents. Rovo uses literal keyword overlap against the latest synced snapshot; this is not semantic search or an LLM.
+- **Current implementation:** Worker, D1 schema, bootstrap tenant provisioning, credential rotation, one-time pairing, findings ingestion, Jira link status, A2A handlers, initial unit tests, deployment runbook, and Hub Integrations page changes have been committed. The latest Worker CI run is still being checked.
+- **Still not live:** no Cloudflare account resources or database have been created, no Worker URL exists, the Forge remote and Rovo connector manifest modules are not registered, and live Jira/Rovo tests have not been run.
+
+### Deployment readiness gates
+
+1. Confirm Cloudflare Worker CI and Forge CI results.
+2. Finish D1 integration tests for concurrent one-time pairing, tenant isolation, revoked links, and A2A task access.
+3. Confirm the Streamlit Hub's Python tests and the integration page's secret handling.
+4. User signs into Cloudflare Free and creates the D1 database; do not select a paid plan or add paid products.
+5. Deploy the Worker and set its two server-side secrets.
+6. Add the resulting Worker URL to Streamlit server-side secrets and test tenant provisioning, pairing-code generation, and findings sync.
+7. Add the real Worker URL as the Forge remote/egress destination and register `rovo:agentConnector`; never use a placeholder URL.
+8. Install and test assignment, @mention, Rovo Chat, findings retrieval, task polling, and tenant isolation in the development Jira site.
+
+Do not call this complete or live until all deployment gates and live Jira tests pass.
