@@ -441,6 +441,7 @@ def rovo_a2a_json_rpc(
 
         # Resolve the invoking Jira user to an explicitly paired Seepsight
         # membership. Never infer a company from the Jira site or issue content.
+        task = None
         try:
             membership = resolve_active_membership(
                 _firestore_client(),
@@ -464,7 +465,7 @@ def rovo_a2a_json_rpc(
         except Exception:
             return _a2a_error(request_id, -32603, "The Seepsight workspace could not be verified. Please retry.")
 
-        if "task" not in locals():
+        if task is None:
             try:
                 findings_result = list_latest_findings(
                     _firestore_client(), membership, identity, limit=10
