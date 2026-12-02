@@ -170,7 +170,7 @@ test('mobile navigation has an explicit, keyboard-operable toggle and controlled
   ]);
   assert.match(html, /id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-navigation"/);
   assert.match(html, /<nav class="nav" id="main-navigation" aria-label="Main navigation">/);
-  assert.match(app, /menuToggle\\.addEventListener\\('click'/);
+  assert.match(app, /menuToggle\.addEventListener\('click'/);
   assert.match(app, /event\\.key === 'Escape'/);
   assert.match(app, /closeMobileNavigation\\(\\);/);
   assert.match(css, /\\.sidebar\\.mobile-nav-open \\.nav\\{display:grid/);
