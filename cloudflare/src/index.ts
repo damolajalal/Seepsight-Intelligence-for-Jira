@@ -112,6 +112,8 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
     "SELECT tenant_id FROM pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? LIMIT 1",
   ).bind(codeHash, new Date().toISOString()).first<{ tenant_id: string }>();
   if (!pairing) return error("Pairing code is invalid, expired, or already used.", 400);
+  const activeTenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'").bind(pairing.tenant_id).first();
+  if (!activeTenant) return error("This Seepsight workspace is unavailable.", 403);
   const existing = await env.DB.prepare(
     "SELECT tenant_id, status FROM jira_links WHERE cloud_id = ? AND account_id = ? AND installation_id = ? LIMIT 1",
   ).bind(identity.cloudId, accountId, identity.installationId).first<{ tenant_id: string; status: string }>();
