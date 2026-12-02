@@ -2,3 +2,8 @@
 
 button.secondary{background:#e9f2ff;color:#0747a6;margin-bottom:12px}
 .separator{height:1px;background:#dfe1e6;margin:18px 0}
+
+button.danger{background:#fbeaea;color:#ae2e24;margin-top:12px}
+#remote-status,#disconnect-status{font-size:13px;line-height:1.5;color:#44546f;margin:14px 0 0}
+#remote-status[data-state=success],#disconnect-status[data-state=success]{color:#216e4e}
+#remote-status[data-state=error],#disconnect-status[data-state=error]{color:#ae2e24}
