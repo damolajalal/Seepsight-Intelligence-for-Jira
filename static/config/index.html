@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect Seepsight Procurement</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell">
+    <p class="eyebrow">SEEPSIGHT INTELLIGENCE</p>
+    <h1>Connect your Seepsight workspace</h1>
+    <p class="intro">Pair this Jira site with your company's Seepsight workspace. A workspace administrator generates a one-time code from the Seepsight Hub Integrations page.</p>
+    <section class="panel">
+      <label for="pairing-code">One-time pairing code</label>
+      <input id="pairing-code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="128" placeholder="Paste the code from Seepsight">
+      <button id="connect" type="button">Connect workspace</button>
+      <p id="status" role="status" aria-live="polite">The code expires after 10 minutes and can only be used once.</p>
+    </section>
+    <p class="footnote">Only the Jira site and signed-in account are linked. No raw purchase orders, invoices or receipts are copied during pairing.</p>
+  </main>
+  <script src="app.bundle.js"></script>
+</body>
+</html>
