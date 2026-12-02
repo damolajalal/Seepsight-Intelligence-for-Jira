@@ -42,9 +42,15 @@ def _firebase_app():
     try:
         return firebase_admin.get_app()
     except ValueError:
-        # On Cloud Run, use the attached service identity / ADC. Do not ship
-        # service-account JSON keys in the container or source repository.
-        return firebase_admin.initialize_app()
+        # AWS Lambda can read a Firebase service-account JSON secret through
+        # its execution role. Local development and Cloud Run continue to use
+        # Application Default Credentials. Never place credentials in source.
+        from .firebase_credentials import firebase_credential
+
+        credential = firebase_credential()
+        if credential is None:
+            return firebase_admin.initialize_app()
+        return firebase_admin.initialize_app(credential)
 
 
 def _firestore_client():
