@@ -124,7 +124,7 @@ def test_linked_send_message_uses_only_verified_membership_findings(monkeypatch)
         "jsonrpc": "2.0",
         "id": "request-linked",
         "method": "SendMessage",
-        "params": {"message": {"parts": [{"text": "Review this."}]}},
+        "params": {"message": {"parts": [{"text": "Review Supplier A."}]}},
     }, identity())
 
     task_id = result["result"]["task"]["id"]
