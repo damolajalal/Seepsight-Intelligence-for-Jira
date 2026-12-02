@@ -53,9 +53,11 @@ Cloudflare D1 is external to Atlassian; procurement findings stored there are go
 - Set `BOOTSTRAP_TOKEN` and `HUB_INGESTION_PEPPER` using Wrangler secrets; never commit values.
 - Deploy only after all tests pass, replace the fixed remote's example baseUrl with the actual Worker URL, and run live pairing/agent tests.
 
-## Behavioural limitation
+## Intelligence and reasoning status
 
-The current agent uses deterministic procurement-domain concept expansion and weighted lexical retrieval against the latest synced findings. It can match common business-language variants (for example, under-delivery with short delivery, or overcharging with invoice price variance). Results remain evidence-bound and read-only. This is an explainable semantic-retrieval baseline, not an embedding model or LLM, and it must not claim generative reasoning.
+The active agent uses deterministic procurement-domain concept expansion and weighted lexical retrieval against the latest synced findings. This is an explainable semantic-retrieval baseline, not an embedding model or LLM.
+
+A provider-independent LLM contract now exists in `src/reasoning.ts`. It accepts only the already-authorised evidence set, validates every cited finding ID against that set, bounds response sizes, and fails closed so the deterministic retrieval path remains available. No model provider, API key, outbound model request, or paid service is configured. Generative reasoning remains inactive until a genuinely free provider and its terms/limits are verified and explicitly approved. Never send evidence to an external model without tenant authorisation and an explicit privacy review.
 
 ## Local checks
 
