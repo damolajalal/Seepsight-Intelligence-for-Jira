@@ -2,6 +2,8 @@ import type { Env, ForgeIdentity } from "./types";
 import { error, json, safeEqual, sha256Hex, sqliteTimestamp } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
 import { retrieveFindings } from "./semantic";
+import { createCloudflareWorkersAIProvider } from "./cloudflare-ai-provider";
+import { runGroundedReasoning } from "./reasoning";
 
 const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net|[a-zA-Z0-9-]+\.jira-dev\.com)$/;
 
@@ -573,8 +575,40 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     }).join("\n") : "No sufficiently relevant match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
-    const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: deterministic procurement-concept and term retrieval; not an LLM assessment.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
-    const task = completedTask(taskId, contextId, responseText);
+    let responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: deterministic procurement-concept and term retrieval; not an LLM assessment.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
+    // LLM use is doubly opt-in. The default Wrangler config has no AI binding
+    // and no REASONING_ENABLED flag, so no inference request can be made.
+    if (env.REASONING_ENABLED === "true" && env.AI && selected.length > 0) {
+      const provider = createCloudflareWorkersAIProvider(env.AI, env.REASONING_MODEL || "@cf/meta/llama-3.1-8b-instruct");
+      const outcome = await runGroundedReasoning(provider, {
+        question: instruction || "Summarise the selected procurement findings.",
+        workspaceLabel: link.display_name,
+        evidence: selected.map((item) => ({
+          findingId: String(item.finding.finding_id || ""),
+          findingType: String(item.finding.finding_type || "Procurement finding"),
+          severity: String(item.finding.severity || "not supplied"),
+          evidence: typeof item.finding.evidence === "string" ? item.finding.evidence.slice(0, 1200) : "No evidence text was supplied.",
+          sourceAnalysisId: String(snapshot?.analysis_id || ""),
+        })).filter((item) => item.findingId.length > 0),
+      });
+      if (outcome.status === "accepted") {
+        responseText = [
+          "Seepsight Procurement Intelligence",
+          `Workspace: ${link.display_name}`,
+          `Source analysis: ${snapshot?.analysis_id || "(none synced)"}`,
+          "Reasoning: Cloudflare Workers AI; answer validated against the selected findings below.",
+          "",
+          outcome.result.answer,
+          `Cited findings: ${outcome.result.citedFindingIds.join(", ")}`,
+          `Uncertainty: ${outcome.result.uncertainty || "Not specified by the model."}`,
+          "",
+          rendered,
+          "",
+          "These are risk indicators, not confirmed losses. Verify source records before taking action. No Jira issue or workflow data was changed.",
+        ].join("\\n");
+      }
+    }
+        const task = completedTask(taskId, contextId, responseText);
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
     await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
     await pruneTenantData(env, link.tenant_id);
