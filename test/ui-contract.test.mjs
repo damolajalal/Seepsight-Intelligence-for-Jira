@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('dashboard exposes labelled navigation and current-page state', async () => {
   const html = await read('../static/dashboard/index.html');
-  assert.match(html, /<nav class="nav" aria-label="Main navigation">/);
+  assert.match(html, /<nav class="nav" id="main-navigation" aria-label="Main navigation">/);
   assert.match(html, /data-view="overview" aria-current="page"/);
   for (const view of ['investigations', 'findings', 'suppliers', 'actions']) {
     assert.match(html, new RegExp(`data-view="${view}"`));
@@ -78,7 +78,7 @@ test('dashboard provides keyboard skip navigation and a main landmark target', a
 
 test('dashboard navigation glyphs are hidden from assistive technology', async () => {
   const html = await read('../static/dashboard/index.html');
-  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 5);
+  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 6);
 });
 
 test('dashboard record dialog describes its content and focuses a clear close control', async () => {
