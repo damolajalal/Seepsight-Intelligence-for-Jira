@@ -9,6 +9,7 @@ This directory contains the external A2A backend for the Forge-registered **Seep
 - `POST /api/v1/hub/pairing-codes`: tenant-admin protected, one-time 10-minute Jira pairing code.
 - `POST /api/v1/jira/pair`: FIT-verified, signed-in Jira account pairing; verifies the Forge user token against Jira `/myself`.
 - `GET /api/v1/jira/context`: current linked workspace status.
+- `POST /api/v1/jira/unlink`: authenticated self-service revocation of the current Jira account link.
 - `POST /api/v1/hub/findings`: accepts only a completed, bounded, allowlisted findings snapshot after verifying a tenant-specific Hub credential.
 - `POST /a2a/json-rpc`: verifies the Atlassian Forge Invocation Token, resolves the actual Jira user through Atlassian's API using the Forge user token, checks the explicit tenant/Jira link, and handles A2A `SendMessage`, `GetTask`, and `CancelTask`.
 
