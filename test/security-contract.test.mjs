@@ -73,3 +73,26 @@ test('Jira configuration page consumes a one-time code through Forge Remote', as
   assert.match(page, /permissions\.remote\.set/);
   assert.match(build, /name: 'config', directory: 'static\/config'/);
 });
+
+test('D1 schema enforces company, Jira identity and task isolation', async () => {
+  const schema = await read('../cloudflare/schema.sql');
+  assert.match(schema, /external_company_id TEXT NOT NULL UNIQUE/);
+  assert.match(schema, /secret_hash TEXT NOT NULL UNIQUE/);
+  assert.doesNotMatch(schema, /hub_secret TEXT|plaintext_secret TEXT|api_token TEXT/i);
+  assert.match(schema, /code_hash TEXT PRIMARY KEY/);
+  assert.match(schema, /expires_at TEXT NOT NULL/);
+  assert.match(schema, /used_at TEXT/);
+  assert.match(schema, /UNIQUE\(cloud_id, account_id, installation_id\)/);
+  assert.match(schema, /PRIMARY KEY\(id, cloud_id, account_id, installation_id\)/);
+  assert.match(schema, /UNIQUE\(tenant_id, analysis_id\)/);
+  assert.match(schema, /idx_a2a_tasks_scope\(cloud_id, account_id, installation_id/);
+});
+
+test('Worker scopes Jira reads and task lookups to the authenticated installation and user', async () => {
+  const worker = await read('../cloudflare/src/index.ts');
+  assert.match(worker, /WHERE cloud_id = \? AND account_id = \? AND installation_id = \?/);
+  assert.match(worker, /l\.status = 'active'/);
+  assert.match(worker, /WHERE id = \? AND cloud_id = \? AND account_id = \? AND installation_id = \?/);
+  assert.match(worker, /tenant_id = \?/);
+  assert.match(worker, /jira\.account_unlinked/);
+});
