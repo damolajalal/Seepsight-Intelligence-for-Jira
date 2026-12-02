@@ -98,3 +98,15 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(worker, /expires_at > CURRENT_TIMESTAMP/);
   assert.match(worker, /expiresAt\.replace\("T", " "\)/);
 });
+
+test('Forge deployment is blocked until the real Worker and D1 are configured', async () => {
+  const [script, packageJson] = await Promise.all([
+    read('../scripts/deploy-dev.mjs'),
+    read('../package.json')
+  ]);
+  assert.match(script, /example\.workers\.dev/);
+  assert.match(script, /REPLACE_AFTER_CREATING_D1/);
+  assert.match(script, /forge', 'deploy', '-e', 'development'/);
+  assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
+  assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
+});
