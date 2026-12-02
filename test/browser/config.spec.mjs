@@ -34,7 +34,7 @@ test('Jira pairing UI validates codes, connects and disconnects the signed-in ac
   await expect(connection).toContainText('not linked');
 });
 
-test('Jira pairing page handles a remote connection failure without exposing internals', async ({ page }) => {
+test('Jira pairing page shows an unlinked state and a safe disconnect control', async ({ page }) => {
   await page.goto(configUrl);
   await expect(page.locator('#connection-status')).toContainText('not linked');
   await expect(page.locator('#disconnect')).toBeVisible();
