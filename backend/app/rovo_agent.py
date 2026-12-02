@@ -146,16 +146,16 @@ def build_invocation_context(message: dict) -> dict:
             "description": description,
             "source": "Jira invocation payload",
         } if any((issue_key, summary, description)) else None,
-        "live_hub_connected": False,
+        "seepsight_findings_in_jira_payload": False,
         "data_boundary": (
-            "No live Seepsight Hub findings or Firestore evidence were supplied. "
-            "Do not claim that procurement records have been checked."
+            "This extracted Jira payload does not itself contain Seepsight findings or Firestore evidence. "
+            "The A2A request handler may retrieve company findings separately only after verifying the Jira user's active company membership."
         ),
     }
 
 
 def build_initial_task_message(message: dict) -> str:
-    """Return a transparent first-stage response; no model or live Hub call is made."""
+    """Return a transparent response when no authorised findings were retrieved."""
     context = build_invocation_context(message)
     issue = context["jira_issue"]
     lines = [
@@ -176,7 +176,7 @@ def build_initial_task_message(message: dict) -> str:
         lines.append("I received your message, but no structured Jira issue details were included.")
     lines.extend([
         "",
-        "**Live Seepsight Hub:** Not connected yet. I cannot retrieve company findings, supplier records, detector results, or source documents at this stage.",
+        "**Verified Seepsight findings:** No company findings were supplied for this response. The Jira issue text alone is not proof of procurement records or source documents.",
         "",
         "**To complete a verified review:** connect the Seepsight Hub data source, then provide or link the purchase order, invoice, delivery note, goods-received note, approval trail, and any supplier correspondence relevant to this case.",
         "",
