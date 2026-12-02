@@ -85,7 +85,7 @@ test('D1 schema enforces company, Jira identity and task isolation', async () =>
   assert.match(schema, /UNIQUE\(cloud_id, account_id, installation_id\)/);
   assert.match(schema, /PRIMARY KEY\(id, cloud_id, account_id, installation_id\)/);
   assert.match(schema, /UNIQUE\(tenant_id, analysis_id\)/);
-  assert.match(schema, /idx_a2a_tasks_scope\(cloud_id, account_id, installation_id/);
+  assert.match(schema, /idx_a2a_tasks_scope ON a2a_tasks\(cloud_id, account_id, installation_id/);
 });
 
 test('Worker scopes Jira reads and task lookups to the authenticated installation and user', async () => {
