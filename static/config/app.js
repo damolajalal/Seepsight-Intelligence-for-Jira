@@ -1,5 +1,26 @@
 import { invokeRemote, permissions } from '@forge/bridge';
 
+
+const connectionStatus = document.getElementById('connection-status');
+
+async function loadConnectionStatus() {
+  try {
+    const response = await invokeRemote({
+      path: '/api/v1/jira/context',
+      method: 'GET'
+    });
+    if (response.body?.linked === true) {
+      setStatus(connectionStatus, `Connected to ${response.body.company_name || 'a Seepsight workspace'} for this Jira account.`, 'success');
+    } else {
+      setStatus(connectionStatus, 'This Jira account is not linked to a Seepsight workspace yet.');
+    }
+  } catch {
+    setStatus(connectionStatus, 'Configure the Cloudflare Worker address above to check the connection.');
+  }
+}
+
+void loadConnectionStatus();
+
 const workerInput = document.getElementById('worker-url');
 const configureButton = document.getElementById('configure-remote');
 const remoteStatus = document.getElementById('remote-status');
@@ -54,6 +75,7 @@ configureButton.addEventListener('click', async () => {
       }]
     });
     setStatus(remoteStatus, 'Cloudflare Worker address saved. You can now pair this Jira site with your Seepsight workspace.', 'success');
+    await loadConnectionStatus();
   } catch (error) {
     setStatus(remoteStatus, error instanceof Error ? error.message : 'The Worker address could not be saved. Confirm you are a Jira administrator.', 'error');
   } finally {
@@ -125,6 +147,7 @@ disconnectButton.addEventListener('click', async () => {
       response.body?.revoked ? 'This Jira account is now disconnected from Seepsight.' : 'This Jira account has no active Seepsight link.',
       'success'
     );
+    await loadConnectionStatus();
   } catch (error) {
     disconnectArmed = false;
     disconnectButton.textContent = 'Disconnect this Jira account';
