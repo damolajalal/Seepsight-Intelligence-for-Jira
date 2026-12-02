@@ -133,8 +133,9 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
   if (!tenant) return error("Workspace is unavailable.", 403);
   const code = randomToken(24);
   const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  const expiresAtDb = expiresAt.replace("T", " ").replace(/\.\d{3}Z$/, "");
+  const expiresAtDate = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = expiresAtDate.toISOString();
+  const expiresAtDb = sqliteTimestamp(expiresAtDate);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND used_at IS NULL").bind(tenantId),
     env.DB.prepare(
