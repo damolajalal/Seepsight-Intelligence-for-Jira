@@ -393,21 +393,55 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
     const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our"]);
     const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
-    const selected = allFindings.map((finding) => {
+    let previousFindingIds: string[] = [];
+    if (typeof message.contextId === "string") {
+      const previousTask = await env.DB.prepare(
+        "SELECT task_json FROM a2a_tasks WHERE context_id = ? AND cloud_id = ? AND account_id = ? AND installation_id = ? ORDER BY created_at DESC LIMIT 1",
+      ).bind(message.contextId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
+      if (previousTask) {
+        try {
+          const prior = JSON.parse(previousTask.task_json) as Record<string, unknown>;
+          const priorStatus = prior.status as Record<string, unknown> | undefined;
+          const priorMessage = priorStatus?.message as Record<string, unknown> | undefined;
+          const priorParts = Array.isArray(priorMessage?.parts) ? priorMessage.parts : [];
+          const priorText = priorParts.map((part) => part && typeof part === "object" && typeof (part as Record<string, unknown>).text === "string" ? String((part as Record<string, unknown>).text) : "").join("\n");
+          previousFindingIds = Array.from(priorText.matchAll(/^- ([A-Za-z0-9_-]+):/gm), (match) => match[1]).slice(0, 10);
+        } catch {
+          previousFindingIds = [];
+        }
+      }
+    }
+    const followupRequested = /\b(more|explain|details|detail|evidence|first|1st|second|2nd|third|3rd|fourth|4th|last|that|those|above|previous)\b/i.test(instruction);
+    let contextFindingIds: string[] = [];
+    if (!wantsOverview && followupRequested && previousFindingIds.length) {
+      if (/\b(second|2nd)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(1, 2);
+      else if (/\b(third|3rd)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(2, 3);
+      else if (/\b(fourth|4th)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(3, 4);
+      else if (/\blast\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(-1);
+      else if (/\b(those|above|previous)\b/i.test(instruction)) contextFindingIds = previousFindingIds;
+      else contextFindingIds = previousFindingIds.slice(0, 1);
+    }
+    const candidates = allFindings.map((finding) => {
       const haystack = Object.values(finding).flatMap((v) => Array.isArray(v) ? v : [v]).filter((v) => typeof v === "string" || typeof v === "number").join(" ").toLowerCase();
       const terms = new Set(haystack.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
       const matched = [...words].filter((word) => word.length > 1 && !stop.has(word) && terms.has(word));
       return { finding, matched };
-    }).filter((item) => wantsOverview || item.matched.length)
-      .sort((a, b) => {
-        if (wantsOverview) {
-          const rank = (value: unknown) => value === "High" ? 3 : value === "Medium" ? 2 : value === "Low" ? 1 : 0;
-          const severityDifference = rank(b.finding.severity) - rank(a.finding.severity);
-          if (severityDifference) return severityDifference;
-          return Number(b.finding.leakage || 0) - Number(a.finding.leakage || 0);
-        }
-        return b.matched.length - a.matched.length;
-      }).slice(0, wantsOverview ? 10 : 10);
+    });
+    const exactMatches = candidates.filter((item) => item.matched.length);
+    const useConversationContext = !wantsOverview && exactMatches.length === 0 && contextFindingIds.length > 0;
+    const selected = candidates.filter((item) =>
+      wantsOverview || item.matched.length > 0 ||
+      (useConversationContext && contextFindingIds.includes(String(item.finding.finding_id)))
+    ).sort((a, b) => {
+      if (wantsOverview) {
+        const rank = (value: unknown) => value === "High" ? 3 : value === "Medium" ? 2 : value === "Low" ? 1 : 0;
+        const severityDifference = rank(b.finding.severity) - rank(a.finding.severity);
+        if (severityDifference) return severityDifference;
+        return Number(b.finding.leakage || 0) - Number(a.finding.leakage || 0);
+      }
+      if (useConversationContext) return contextFindingIds.indexOf(String(a.finding.finding_id)) - contextFindingIds.indexOf(String(b.finding.finding_id));
+      return b.matched.length - a.matched.length;
+    }).slice(0, 10);
     const rendered = selected.length ? selected.map((item) => {
       const finding = item.finding;
       const currency = typeof finding.currency === "string" ? finding.currency : "";
@@ -433,7 +467,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         orderIds ? `  Purchase orders: ${orderIds}` : "",
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
-        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : "overview selection"}`,
+        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
       ].filter(Boolean).join("\n");
     }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
