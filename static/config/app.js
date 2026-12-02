@@ -92,3 +92,44 @@ connectButton.addEventListener('click', async () => {
     connectButton.textContent = 'Connect workspace';
   }
 });
+
+
+const disconnectButton = document.getElementById('disconnect');
+const disconnectStatus = document.getElementById('disconnect-status');
+let disconnectArmed = false;
+
+disconnectButton.addEventListener('click', async () => {
+  if (!disconnectArmed) {
+    disconnectArmed = true;
+    disconnectButton.textContent = 'Confirm disconnect';
+    setStatus(disconnectStatus, 'Select Confirm disconnect again to revoke this Jira account link.');
+    return;
+  }
+  disconnectButton.disabled = true;
+  disconnectButton.textContent = 'Disconnecting…';
+  setStatus(disconnectStatus, 'Revoking this Jira account link…');
+  try {
+    const response = await invokeRemote({
+      path: '/api/v1/jira/unlink',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: {}
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(response.body?.error || 'The Jira account could not be disconnected.');
+    }
+    disconnectArmed = false;
+    disconnectButton.textContent = 'Disconnect this Jira account';
+    setStatus(
+      disconnectStatus,
+      response.body?.revoked ? 'This Jira account is now disconnected from Seepsight.' : 'This Jira account has no active Seepsight link.',
+      'success'
+    );
+  } catch (error) {
+    disconnectArmed = false;
+    disconnectButton.textContent = 'Disconnect this Jira account';
+    setStatus(disconnectStatus, error instanceof Error ? error.message : 'Disconnection failed. Please try again.', 'error');
+  } finally {
+    disconnectButton.disabled = false;
+  }
+});
