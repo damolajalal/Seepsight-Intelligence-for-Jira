@@ -12,6 +12,6 @@ database_id = "REPLACE_AFTER_CREATING_D1"
 FORGE_APP_ID = "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
 ENVIRONMENT = "development"
 
-# Keep secrets out of this file. Set HUB_INGESTION_PEPPER using
-# Wrangler secrets only after generating a strong random value.
+# Keep both BOOTSTRAP_TOKEN and HUB_INGESTION_PEPPER out of this file.
+# Set them as independent Wrangler secrets after generating strong random values.
 # Never configure a paid Cloudflare plan or paid add-ons.
