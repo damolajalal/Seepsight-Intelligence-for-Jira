@@ -533,7 +533,10 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     });
     const exactMatches = candidates.filter((item) => item.matched.length);
     const useConversationContext = !wantsOverview && exactMatches.length === 0 && contextFindingIds.length > 0;
-    const selected = candidates.filter((item) =>
+    const selectionPool = wantsOverview || useConversationContext
+      ? allFindings.map((finding) => ({ finding, score: 0, matched: [] as string[], matchedConcepts: [] as string[] }))
+      : candidates;
+    const selected = selectionPool.filter((item) =>
       wantsOverview || item.score > 0 ||
       (useConversationContext && contextFindingIds.includes(String(item.finding.finding_id)))
     ).sort((a, b) => {
