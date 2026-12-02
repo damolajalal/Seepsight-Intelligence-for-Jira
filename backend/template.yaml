@@ -42,6 +42,13 @@ Resources:
       ManagedPolicyArns:
         - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 
+  SeepsightApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: /aws/lambda/seepsight-jira-api
+      RetentionInDays: 7
+
   SeepsightJiraApi:
     Type: AWS::Serverless::Function
     Properties:
