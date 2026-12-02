@@ -20,15 +20,15 @@ def test_extracts_only_jira_issue_context():
     assert result["jira_issue"]["key"] == "PROC-12"
     assert result["jira_issue"]["summary"] == "Check short delivery"
     assert "50" in result["jira_issue"]["description"]
-    assert result["live_hub_connected"] is False
-    assert "No live Seepsight Hub findings" in result["data_boundary"]
+    assert result["seepsight_findings_in_jira_payload"] is False
+    assert "may retrieve company findings separately" in result["data_boundary"]
 
 
 def test_does_not_invent_missing_issue_fields():
     result = build_invocation_context({"parts": [{"text": "Investigate this."}]})
 
     assert result["jira_issue"] is None
-    assert result["live_hub_connected"] is False
+    assert result["seepsight_findings_in_jira_payload"] is False
     assert "Never invent suppliers" in AGENT_INSTRUCTIONS
 
 
@@ -61,7 +61,7 @@ def test_completed_task_has_jira_a2a_shape_and_reuses_context():
     assert message["taskId"] == task["id"]
     assert message["contextId"] == task["contextId"]
     assert "PROC-7" in message["parts"][0]["text"]
-    assert "Not connected yet" in message["parts"][0]["text"]
+    assert "No company findings were supplied" in message["parts"][0]["text"]
 
 
 def test_task_document_scope_isolated_by_tenant_user_and_installation():
