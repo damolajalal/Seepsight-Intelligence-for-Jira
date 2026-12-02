@@ -10,23 +10,18 @@
   <main class="shell">
     <p class="eyebrow">SEEPSIGHT INTELLIGENCE</p>
     <h1>Connect your Seepsight workspace</h1>
-    <p class="intro">Pair this Jira site with your company's Seepsight workspace. A workspace administrator generates a one-time code from the Seepsight Hub Integrations page.</p>
+    <p class="intro">Pair this Jira site with your company's Seepsight workspace. A company owner or administrator generates a one-time code from the Seepsight Hub Integrations page.</p>
     <section class="panel">
-      <label for="worker-url">Cloudflare Worker address</label>
-      <input id="worker-url" type="url" inputmode="url" autocomplete="url" placeholder="https://your-worker.your-account.workers.dev">
-      <button id="configure-remote" type="button" class="secondary">Save Worker address</button>
-      <p id="remote-status" role="status" aria-live="polite">Use the HTTPS workers.dev address printed after Cloudflare deployment. Jira will ask you to approve this connection.</p>
-      <div class="separator"></div>
       <p id="connection-status" role="status" aria-live="polite">Checking the current Jira account connection…</p>
       <label for="pairing-code">One-time pairing code</label>
       <input id="pairing-code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="128" placeholder="Paste the code from Seepsight">
       <button id="connect" type="button">Connect workspace</button>
-      <p id="status" role="status" aria-live="polite">The code expires after 10 minutes and can only be used once.</p>
+      <p id="status" role="status" aria-live="polite">The code expires after 10 minutes and can only be used once. Generating a new code invalidates any previous unused code.</p>
       <div class="separator"></div>
       <button id="disconnect" type="button" class="danger">Disconnect this Jira account</button>
       <p id="disconnect-status" role="status" aria-live="polite">Unlinking prevents this Jira account from accessing the paired Seepsight findings.</p>
     </section>
-    <p class="footnote">Only the Jira site and signed-in account are linked. No raw purchase orders, invoices or receipts are copied during pairing.</p>
+    <p class="footnote">Only allowlisted finding summaries are shared with Jira. Raw purchase orders, invoices, receipts and complete source datasets are not copied.</p>
   </main>
   <script src="app.bundle.js"></script>
 </body>
