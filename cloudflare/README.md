@@ -59,6 +59,10 @@ The active agent uses deterministic procurement-domain concept expansion and wei
 
 A provider-independent LLM contract exists in `src/reasoning.ts`, with an optional Cloudflare Workers AI adapter in `src/cloudflare-ai-provider.ts`. The adapter sends only the selected, already-authorised findings and validates model citations against those findings. It fails closed on malformed output or provider errors. The default candidate is `@cf/meta/llama-3.1-8b-instruct-fp8-fast`, selected from Cloudflare's current model pricing catalogue. Older non-fast Llama 3.1 8B model IDs are deprecated. Free-plan inference is limited by the shared 10,000-Neuron daily allocation, so the model remains opt-in and must fall back safely when quota is exhausted. Cloudflare documents a 10,000-Neuron daily free allocation for Workers AI; requests beyond that fail on Workers Free rather than requiring an automatic upgrade. Some models require paid billing and must not be selected. The AI binding is deliberately NOT present in `wrangler.toml`, so no model can be called by the deployed Worker yet. No API key, model binding, paid service, or outbound model request is configured. Before activation, explicitly review Cloudflare's data handling, model terms, account eligibility, and current model availability; do not send customer procurement data externally without customer authorisation.
 
+## AI data handling
+
+Cloudflare states that standard Workers AI inference has zero data retention after processing and that customer content is not used to train its models. This does not remove the need for customer authorisation, model-license review, and careful control of logs or any separately enabled stateful features.
+
 ## Local checks
 
 ```sh
