@@ -5,7 +5,49 @@ Description: Seepsight Jira Integration API on AWS Lambda.
 Parameters:
   ForgeAppId:
     Type: String
-    Description: Registered Atlassian Forge app ID. Do not use a placeholder.
+    Default: ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a
+    AllowedPattern: '^ari:cloud:ecosystem::app/[0-9a-fA-F-]{36}
+  FirebaseServiceAccountSecretArn:
+    Type: String
+    Description: ARN of the pre-created Firebase service-account JSON secret in AWS Secrets Manager.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    MemorySize: 512
+    Timeout: 30
+    Architectures:
+      - arm64
+
+Resources:
+  SeepsightJiraApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: seepsight-jira-api
+      CodeUri: .
+      Handler: app.lambda_handler.handler
+      Environment:
+        Variables:
+          FORGE_APP_ID: !Ref ForgeAppId
+          FIREBASE_SERVICE_ACCOUNT_SECRET_ARN: !Ref FirebaseServiceAccountSecretArn
+          FIREBASE_PROJECT_ID: seepsight-hybrid-ai
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy:
+            SecretArn: !Ref FirebaseServiceAccountSecretArn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            PayloadFormatVersion: "2.0"
+            Path: /{proxy+}
+            Method: ANY
+
+Outputs:
+  ApiUrl:
+    Description: HTTPS base URL for the Seepsight Jira API.
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+
+    Description: Confirmed Seepsight Intelligence Forge app ARI.
   FirebaseServiceAccountSecretArn:
     Type: String
     Description: ARN of the pre-created Firebase service-account JSON secret in AWS Secrets Manager.
