@@ -516,6 +516,21 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   return fail(-32601, "Method not found.");
 }
 
+
+async function readiness(env: Env): Promise<Response> {
+  if (!env.FORGE_APP_ID || !env.BOOTSTRAP_TOKEN || env.BOOTSTRAP_TOKEN.length < 32 ||
+      !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) {
+    return error("Service configuration is incomplete.", 503);
+  }
+  try {
+    await env.DB.prepare("SELECT 1 FROM tenants LIMIT 1").first();
+    await env.DB.prepare("SELECT 1 FROM a2a_tasks LIMIT 1").first();
+    return json({ status: "ready", service: "seepsight-rovo-api" });
+  } catch {
+    return error("The database is not ready. Apply the D1 schema and retry.", 503);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -523,6 +538,7 @@ export default {
     let response: Response;
     try {
       if (url.pathname === "/healthz" && request.method === "GET") response = json({ status: "ok", service: "seepsight-rovo-api" });
+      else if (url.pathname === "/readyz" && request.method === "GET") response = await readiness(env);
       else if (url.pathname === "/api/v1/admin/tenants" && request.method === "POST") response = await provisionTenant(request, env);
       else if (url.pathname === "/api/v1/hub/pairing-codes" && request.method === "POST") response = await issuePairingCode(request, env);
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
