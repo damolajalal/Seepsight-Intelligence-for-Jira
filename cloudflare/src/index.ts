@@ -391,7 +391,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const fields = issueData.fields && typeof issueData.fields === "object" ? issueData.fields as Record<string, unknown> : {};
     const query = (instruction + " " + String(fields.summary || "").slice(0, 2000) + " " + String(fields.description || "").slice(0, 4000)).slice(0, 8000).toLowerCase();
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
-    const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our"]);
+    const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our","more","explain","details","detail","evidence","first","1st","second","2nd","third","3rd","fourth","4th","last","those","above","previous"]);
     const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
     let previousFindingIds: string[] = [];
     if (typeof message.contextId === "string") {
