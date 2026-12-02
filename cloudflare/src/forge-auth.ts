@@ -1,0 +1,69 @@
+import type { Env, ForgeIdentity } from "./types";
+
+const JWKS_URL = "https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json";
+const ISSUER = "forge/invocation-token";
+
+type JwtHeader = { alg?: string; kid?: string; typ?: string };
+type JwkSet = { keys?: JsonWebKey[] & Array<{ kid?: string; alg?: string; use?: string }> };
+
+function decodePart(part: string): Record<string, unknown> {
+  const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return JSON.parse(atob(padded));
+}
+
+export async function verifyForgeToken(token: string, env: Env): Promise<ForgeIdentity> {
+  if (!token || token.length > 16000) throw new Error("Invalid Forge token.");
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Invalid Forge token.");
+  const header = decodePart(parts[0]) as JwtHeader;
+  const claims = decodePart(parts[1]);
+  if (header.alg !== "RS256" || !header.kid) throw new Error("Unsupported Forge token.");
+  const response = await fetch(JWKS_URL, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error("Atlassian signing keys are temporarily unavailable.");
+  const jwks = await response.json() as JwkSet;
+  const jwk = jwks.keys?.find((key) => key.kid === header.kid);
+  if (!jwk) throw new Error("Unknown Forge signing key.");
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signature = Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signed);
+  if (!valid) throw new Error("Forge token signature is invalid.");
+
+  const now = Math.floor(Date.now() / 1000);
+  const aud = claims.aud;
+  const app = claims.app as Record<string, unknown> | undefined;
+  const context = claims.context as Record<string, unknown> | undefined;
+  const cloudId = context?.cloudId;
+  const accountId = claims.principal;
+  const installationId = app?.installationId;
+  const apiBaseUrl = app?.apiBaseUrl;
+  const audienceOk = aud === env.FORGE_APP_ID || (Array.isArray(aud) && aud.includes(env.FORGE_APP_ID));
+
+  if (claims.iss !== ISSUER || !audienceOk || app?.id !== env.FORGE_APP_ID ||
+      typeof claims.exp !== "number" || claims.exp <= now ||
+      typeof claims.nbf !== "number" || claims.nbf > now ||
+      typeof claims.iat !== "number" || claims.iat > now + 60 ||
+      typeof cloudId !== "string" || typeof accountId !== "string" ||
+      typeof installationId !== "string" || typeof apiBaseUrl !== "string") {
+    throw new Error("Forge identity claims are incomplete or invalid.");
+  }
+  const url = new URL(apiBaseUrl);
+  if (url.protocol !== "https:" || url.hostname !== "api.atlassian.com" ||
+      url.pathname !== `/ex/jira/${cloudId}` || url.search || url.hash) {
+    throw new Error("Signed Jira API context is invalid.");
+  }
+  return { appId: env.FORGE_APP_ID, cloudId, accountId, installationId, apiBaseUrl };
+}
+
+export async function resolveJiraUser(token: string, identity: ForgeIdentity): Promise<string> {
+  if (!token || token.length > 16000) throw new Error("Jira user token is required.");
+  const response = await fetch(`${identity.apiBaseUrl}/rest/api/3/myself`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("Jira user could not be verified.");
+  const body = await response.json() as { accountId?: unknown };
+  if (typeof body.accountId !== "string" || !body.accountId) throw new Error("Jira user identity is missing.");
+  return body.accountId;
+}
