@@ -2,7 +2,7 @@ import type { Env, ForgeIdentity } from "./types";
 import { error, json, safeEqual, sha256Hex } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
 
-const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net)$/;
+const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net|[a-zA-Z0-9-]+\.jira-dev\.com)$/;
 
 function corsHeaders(request: Request): Headers {
   const headers = new Headers();
