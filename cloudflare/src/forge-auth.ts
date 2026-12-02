@@ -36,9 +36,19 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const aud = claims.aud;
   const app = claims.app as Record<string, unknown> | undefined;
   const context = claims.context as Record<string, unknown> | undefined;
-  const cloudId = context?.cloudId;
+  const installation = app?.installation as Record<string, unknown> | undefined;
+  const installationId = installation?.id;
+  const installationContexts = Array.isArray(installation?.contexts)
+    ? installation.contexts as Array<Record<string, unknown>>
+    : [];
+  const contextCloudId = context?.cloudId;
+  const installationCloudIds = installationContexts
+    .map((item) => item.cloudId)
+    .filter((value): value is string => typeof value === "string");
+  const cloudId = typeof contextCloudId === "string"
+    ? contextCloudId
+    : installationCloudIds.length === 1 ? installationCloudIds[0] : undefined;
   const accountId = claims.principal;
-  const installationId = app?.installationId;
   const apiBaseUrl = app?.apiBaseUrl;
   const audienceOk = aud === env.FORGE_APP_ID || (Array.isArray(aud) && aud.includes(env.FORGE_APP_ID));
 
