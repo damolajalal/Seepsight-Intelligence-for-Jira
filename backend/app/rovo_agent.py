@@ -132,7 +132,7 @@ def build_verified_findings_message(message: dict, membership: dict, findings_re
     analysis_id = findings_result.get("analysis_id")
     if not analysis_id:
         lines.extend(["", "No completed analysis is currently available in this workspace."])
-        return "\\n".join(lines)
+        return "\n".join(lines)
     lines.extend([
         "",
         f"**Analysis reference:** {analysis_id}",
@@ -167,7 +167,7 @@ def build_verified_findings_message(message: dict, membership: dict, findings_re
     ])
     if findings_result.get("has_more"):
         lines.append("More findings are available in the Seepsight workspace; this response is limited to the first page.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def scoped_task_document_id(cloud_id: str, account_id: str, installation_id: str, task_id: str) -> str:
     """Make task lookup private to one Jira tenant, user, app installation and task."""
