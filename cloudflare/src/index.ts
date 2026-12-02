@@ -95,16 +95,15 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
 
 async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
   const bearer = request.headers.get("authorization") || "";
-  const userToken = request.headers.get("x-forge-oauth-user") || "";
-  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge identity is required.", 401);
+  if (!bearer.startsWith("Bearer ")) return error("Forge identity is required.", 401);
   let identity;
-  let accountId: string;
   try {
     identity = await verifyForgeToken(bearer.slice(7), env);
-    accountId = await resolveJiraUser(userToken, identity);
   } catch (e) {
     return error(e instanceof Error ? e.message : "Forge identity verification failed.", 401);
   }
+  const accountId = identity.accountId;
+  if (!accountId) return error("A signed-in Jira user is required to pair this account.", 401);
   const payload = await bodyJson(request, 4000);
   const code = payload.code;
   if (typeof code !== "string" || code.length < 24 || code.length > 128) return error("A valid one-time pairing code is required.");
@@ -139,11 +138,11 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
 
 async function jiraContext(request: Request, env: Env): Promise<Response> {
   const bearer = request.headers.get("authorization") || "";
-  const userToken = request.headers.get("x-forge-oauth-user") || "";
-  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge identity is required.", 401);
+  if (!bearer.startsWith("Bearer ")) return error("Forge identity is required.", 401);
   try {
     const identity = await verifyForgeToken(bearer.slice(7), env);
-    const accountId = await resolveJiraUser(userToken, identity);
+    const accountId = identity.accountId;
+    if (!accountId) return error("A signed-in Jira user is required.", 401);
     const row = await env.DB.prepare(
       "SELECT t.display_name FROM jira_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.cloud_id = ? AND l.account_id = ? AND l.installation_id = ? AND l.status = 'active' AND t.status = 'active' LIMIT 1",
     ).bind(identity.cloudId, accountId, identity.installationId).first<{ display_name: string }>();
