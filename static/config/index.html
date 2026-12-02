@@ -12,6 +12,11 @@
     <h1>Connect your Seepsight workspace</h1>
     <p class="intro">Pair this Jira site with your company's Seepsight workspace. A workspace administrator generates a one-time code from the Seepsight Hub Integrations page.</p>
     <section class="panel">
+      <label for="worker-url">Cloudflare Worker address</label>
+      <input id="worker-url" type="url" inputmode="url" autocomplete="url" placeholder="https://your-worker.your-account.workers.dev">
+      <button id="configure-remote" type="button" class="secondary">Save Worker address</button>
+      <p id="remote-status" role="status" aria-live="polite">Use the HTTPS workers.dev address printed after Cloudflare deployment. Jira will ask you to approve this connection.</p>
+      <div class="separator"></div>
       <label for="pairing-code">One-time pairing code</label>
       <input id="pairing-code" type="text" inputmode="text" autocomplete="one-time-code" maxlength="128" placeholder="Paste the code from Seepsight">
       <button id="connect" type="button">Connect workspace</button>
