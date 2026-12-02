@@ -37,4 +37,9 @@ def firebase_credential():
     if not required.issubset(service_account_info):
         raise RuntimeError("Firebase credential secret is missing required service-account fields.")
 
+    expected_project = os.getenv("FIREBASE_PROJECT_ID", "").strip()
+    actual_project = service_account_info.get("project_id", "").strip()
+    if expected_project and actual_project != expected_project:
+        raise RuntimeError("Firebase credential secret belongs to an unexpected Firebase project.")
+
     return credentials.Certificate(service_account_info)
