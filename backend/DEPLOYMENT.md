@@ -1,69 +1,44 @@
-# Cloud Run deployment runbook
+# AWS Lambda deployment preparation
 
-Status: instructions only. No Cloud Run service has been deployed.
+Status: deployment configuration prepared only. **No AWS resources have been created or deployed.**
 
-## Before deployment
+## Architecture
 
-1. Register the Forge app exactly once and replace the placeholder app ID in `manifest.yml`.
-2. Confirm the Firebase project that owns the current Seepsight Firestore database. Do not assume it is the same project used by another Seepsight service.
-3. Confirm the Firestore database location and choose a Cloud Run region close to it, subject to your organisation's data-residency requirements.
-4. Create a dedicated Cloud Run runtime service account. Grant only the permissions needed to read/write the Seepsight Firestore collections and look up Firebase Authentication users.
-5. Enable Cloud Run, Cloud Build, Artifact Registry, Firestore, and Firebase Authentication APIs for the selected Google Cloud project.
-6. Deploy the composite Firestore index in the repository root (`firestore.indexes.json`) for completed-analysis listing.
-7. Configure a Firestore TTL policy for pairing-code documents (see below).
+The existing FastAPI application remains the API. `app/lambda_handler.py` adapts it to AWS Lambda using Mangum, and `template.yaml` describes a Lambda function exposed through an API Gateway HTTP API.
 
-## Build and deploy
+This keeps the API routes and Forge FIT validation in the existing application. API Gateway is transport only; it does not replace the authentication checks in FastAPI.
 
-Run these commands from the repository root in an authenticated Google Cloud SDK environment. Replace the uppercase placeholders; do not paste credentials into source control.
+## Important prerequisites — do not deploy until these are complete
 
-```bash
-gcloud config set project YOUR_FIREBASE_PROJECT_ID
+1. Confirm the AWS Free plan and credit eligibility for every resource in the proposed stack. Free-plan service availability and promotional-credit coverage are separate checks. Review estimated charges in AWS before deployment.
+2. Register the Forge app and replace its manifest placeholder with the real app ID. Supply that same real ID as the `ForgeAppId` deployment parameter.
+3. Confirm the Firebase project and Firestore database used by Seepsight.
+4. Configure a dedicated AWS Lambda execution role with least-privilege access to the selected AWS secret, if Secrets Manager is chosen.
+5. Implement and test AWS-to-Firebase authentication. The current Firebase Admin initialization uses Google Application Default Credentials, which are not automatically available inside AWS Lambda. Do not deploy expecting Firestore or Firebase Auth calls to work until this is addressed.
+6. Configure Firestore indexes and pairing-code TTL as described in the existing project setup.
+7. Confirm the API Gateway URL, then configure the Forge remote to that exact HTTPS host and restrict CORS to the actual Forge/Jira origins.
 
-gcloud run deploy seepsight-jira-api \
-  --source backend \
-  --region YOUR_CLOUD_RUN_REGION \
-  --service-account YOUR_RUNTIME_SERVICE_ACCOUNT \
-  --allow-unauthenticated \
-  --set-env-vars FORGE_APP_ID=YOUR_REGISTERED_FORGE_APP_ID
-```
+## Build and validate locally
 
-The service is network-reachable because Forge Remote sends an Atlassian FIT rather than a Google Cloud Run IAM identity token. This is intentional only because every protected API route validates the signed FIT against Atlassian's JWKS, issuer, expected audience, and trusted app ID. Keep `/healthz` non-sensitive. Never add a protected route without FIT validation.
+From the repository `backend/` directory, install `requirements.txt` and run the existing test suite. For a local adapter smoke test, import `app.lambda_handler.handler`; do not expose a local server publicly.
 
-After deployment:
+## Deployment template
 
-1. Copy the HTTPS service URL from the successful `gcloud run deploy` output.
-2. Verify `GET /healthz` returns only the static liveness response.
-3. Verify protected routes reject requests without a valid FIT.
-4. Configure monitoring, error alerts, request limits, and log redaction. Never log bearer tokens, pairing codes, Firebase tokens, or raw procurement evidence.
-5. Update the Forge `remotes` base URL to the verified HTTPS hostname and deploy the Forge app.
-6. Test pairing with a non-production Seepsight account and a Jira development site before using production data.
+The SAM template in this directory creates one Python 3.12 Lambda function using the existing FastAPI app and one API Gateway HTTP API with a catch-all proxy route.
 
-## Firestore analysis index
+The template intentionally does not create a Firebase service-account key, Secrets Manager secret, IAM role, Firestore resource, or Forge configuration. Those require a separate reviewed security and cost decision.
 
-The `GET /api/v1/jira/analyses` endpoint queries the company-scoped `analyses` collection by `results_status == complete` and descending `updated_at`. Deploy the composite index in the repository root (`firestore.indexes.json`) to the same Firebase project before using this endpoint. You can deploy it through your existing Firebase CLI configuration or create the matching composite index in the Firestore console.
+When prerequisites are satisfied, deploy from this directory using AWS SAM with an explicitly supplied registered Forge app ID. Review the change set and estimated costs before approving deployment. Do not use a placeholder app ID.
 
-## Firestore pairing-code expiry cleanup
+## Post-deployment verification
 
-Pairing redemption rejects expired codes even if their documents still exist. To remove expired documents automatically, enable Firestore TTL on the `expires_at` field for the `_jira_pairing_codes` collection group:
+1. Confirm the API Gateway HTTPS URL is returned by the stack.
+2. Verify `GET /healthz` returns the static liveness response.
+3. Verify protected routes reject requests without a valid Forge Invocation Token.
+4. Verify Firebase identity and Firestore access using a non-production test workspace.
+5. Configure log redaction and alarms. Never log bearer tokens, pairing codes, Firebase tokens, or raw procurement evidence.
+6. Only then update the Forge remote and test pairing using a development Jira site.
 
-```bash
-gcloud firestore fields ttls update expires_at \
-  --collection-group=_jira_pairing_codes \
-  --enable-ttl \
-  --project=YOUR_FIREBASE_PROJECT_ID
-```
+## Existing Google Cloud path
 
-TTL deletion is asynchronous. Application code must continue to check `expires_at`; TTL is storage cleanup, not an authorization control.
-
-## Forge Remote transport
-
-The current design uses `requestRemote` from Custom UI. Add a Forge `remotes` entry with the deployed HTTPS hostname and the appropriate egress operation. The frontend must call the configured remote key. Keep the CORS allowlist limited to the Jira tenant and Forge app iframe origins actually observed in the development site.
-
-If a future feature requires Atlassian REST API calls from the remote, reassess the design and use the documented `invokeRemote` endpoint flow with explicitly scoped app-user/app-system tokens. Do not enable OAuth token forwarding unless it is required.
-
-## Rollback
-
-- Disable the Forge remote calls or uninstall the development app to stop new invocations.
-- Revoke active account links through the authenticated Jira disconnect endpoint or mark the link records revoked through a controlled administrative process.
-- Do not delete pairing-code or audit collections as a rollback shortcut.
-- Preserve audit events and review outstanding links before removing the Cloud Run service.
+The original Cloud Run deployment runbook can be restored if Google Cloud billing is resolved. Choosing AWS does not require changing Firestore or abandoning Google services.
