@@ -81,7 +81,7 @@ base_url = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
 bootstrap_token = "THE_SAME_BOOTSTRAP_TOKEN_SET_ON_THE_WORKER"
 ```
 
-The Hub's Integrations page will then provision/rotate a D1 tenant credential for the currently authenticated company, use it immediately to generate a one-time Jira pairing code or publish the latest saved findings, and discard the plaintext credential after the request. D1 stores only the credential hash. No additional Firestore integration-secret record is created.
+The Hub's Integrations page will then provision/rotate a D1 tenant credential for the currently authenticated company, use it immediately to generate a one-time Jira pairing code or publish the latest saved findings, and discard the plaintext credential after the request. D1 stores only the credential hash. Server-issued Hub administrator credentials expire after 15 minutes and overlap briefly to support concurrent Hub actions. Each server-issued Hub administrator credential expires after 15 minutes; overlapping credentials remain valid during that short window so simultaneous Hub actions do not invalidate one another. No plaintext credential is persisted, and no additional Firestore integration-secret record is created.
 
 **Existing Hub dependency note:** the Streamlit Hub currently uses Firebase Authentication and Firestore for company sign-in and workspace persistence. This migration removes Google Cloud Run, Google Workload Identity Federation, and Firestore from the new Jira/Rovo backend; it does not yet rewrite the existing Hub's identity and workspace database. No new Google Cloud billing is needed for this integration. If the goal changes to remove Firebase itself, that is a separate, larger migration.
 
