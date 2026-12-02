@@ -69,5 +69,7 @@ test('Jira configuration page consumes a one-time code through Forge Remote', as
   assert.match(page, /invokeRemote/);
   assert.match(page, /\/api\/v1\/jira\/pair/);
   assert.match(page, /body: \{ code \}/);
+  assert.match(page, /\/api\/v1\/jira\/unlink/);
+  assert.match(page, /permissions\.remote\.set/);
   assert.match(build, /name: 'config', directory: 'static\/config'/);
 });
