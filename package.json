@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@forge/api": "latest",
-    "@forge/bridge": "latest",
+    "@forge/bridge": "5.8.0",
     "@forge/resolver": "latest",
     "@forge/kvs": "latest"
   },
