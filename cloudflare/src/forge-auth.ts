@@ -2,6 +2,7 @@ import type { Env, ForgeIdentity } from "./types";
 
 const JWKS_URL = "https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json";
 const ISSUER = "forge/invocation-token";
+const CLOCK_SKEW_SECONDS = 10;
 
 type JwtHeader = { alg?: string; kid?: string; typ?: string };
 type JwkSet = { keys?: Array<JsonWebKey & { kid?: string; alg?: string; use?: string }> };
@@ -53,9 +54,9 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const audienceOk = aud === env.FORGE_APP_ID || (Array.isArray(aud) && aud.includes(env.FORGE_APP_ID));
 
   if (claims.iss !== ISSUER || !audienceOk || app?.id !== env.FORGE_APP_ID ||
-      typeof claims.exp !== "number" || claims.exp <= now ||
-      typeof claims.nbf !== "number" || claims.nbf > now ||
-      typeof claims.iat !== "number" || claims.iat > now + 60 ||
+      typeof claims.exp !== "number" || claims.exp <= now - CLOCK_SKEW_SECONDS ||
+      typeof claims.nbf !== "number" || claims.nbf > now + CLOCK_SKEW_SECONDS ||
+      typeof claims.iat !== "number" || claims.iat > now + CLOCK_SKEW_SECONDS ||
       typeof cloudId !== "string" || (accountId !== undefined && typeof accountId !== "string") ||
       typeof installationId !== "string" || typeof apiBaseUrl !== "string") {
     throw new Error("Forge identity claims are incomplete or invalid.");
