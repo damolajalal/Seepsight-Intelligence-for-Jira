@@ -385,10 +385,20 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       "SELECT analysis_id, payload_json FROM findings_snapshots WHERE tenant_id = ? ORDER BY received_at DESC LIMIT 1",
     ).bind(link.tenant_id).first<{ analysis_id: string; payload_json: string }>();
     const allFindings = snapshot ? (JSON.parse(snapshot.payload_json).findings as Record<string, unknown>[]) : [];
-    const instruction = message.parts.map((part) => part && typeof part === "object" && typeof (part as Record<string, unknown>).text === "string" ? (part as Record<string, string>).text : "").join(" ").slice(0, 4000);
-    const issue = message.parts.map((part) => part && typeof part === "object" ? (part as Record<string, unknown>).data : null).find((data) => data && typeof data === "object" && (data as Record<string, unknown>).issue);
-    const issueData = issue && typeof issue === "object" ? (issue as Record<string, unknown>).issue as Record<string, unknown> : {};
-    const fields = issueData.fields && typeof issueData.fields === "object" ? issueData.fields as Record<string, unknown> : {};
+    const dataParts = message.parts
+      .filter((part) => part && typeof part === "object")
+      .map((part) => (part as Record<string, unknown>).data)
+      .filter((data) => data && typeof data === "object") as Array<Record<string, unknown>>;
+    const issueData = dataParts.find((data) => data.issue)?.issue as Record<string, unknown> | undefined;
+    const issue = issueData || {};
+    const fields = issue.fields && typeof issue.fields === "object" ? issue.fields as Record<string, unknown> : {};
+    const comment = dataParts.find((data) => data.comment)?.comment as Record<string, unknown> | undefined;
+    const automation = dataParts.find((data) => data.automation)?.automation as Record<string, unknown> | undefined;
+    const instruction = [
+      ...message.parts.map((part) => part && typeof part === "object" && typeof (part as Record<string, unknown>).text === "string" ? (part as Record<string, string>).text : ""),
+      typeof comment?.body === "string" ? comment.body : "",
+      typeof automation?.prompt === "string" ? automation.prompt : "",
+    ].filter(Boolean).join(" ").slice(0, 4000);
     const query = (instruction + " " + String(fields.summary || "").slice(0, 2000) + " " + String(fields.description || "").slice(0, 4000)).slice(0, 8000).toLowerCase();
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
     const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our","more","explain","details","detail","evidence","first","1st","second","2nd","third","3rd","fourth","4th","last","those","above","previous"]);
