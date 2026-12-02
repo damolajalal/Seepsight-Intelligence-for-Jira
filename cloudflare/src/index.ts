@@ -152,13 +152,14 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
       "UPDATE pairing_codes SET used_at = ?, redeemed_cloud_id = ?, redeemed_account_id = ? WHERE code_hash = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?",
     ).bind(usedAt, identity.cloudId, accountId, codeHash, pairing.tenant_id, usedAt),
     env.DB.prepare(
-      "INSERT INTO jira_links (id, tenant_id, cloud_id, account_id, installation_id, status) SELECT ?, tenant_id, ?, ?, ?, 'active' FROM pairing_codes WHERE code_hash = ? AND used_at = ? ON CONFLICT(cloud_id, account_id, installation_id) DO UPDATE SET tenant_id = excluded.tenant_id, status = 'active', linked_at = CURRENT_TIMESTAMP, revoked_at = NULL",
+      "INSERT INTO jira_links (id, tenant_id, cloud_id, account_id, installation_id, status) SELECT ?, tenant_id, ?, ?, ?, 'active' FROM pairing_codes WHERE code_hash = ? AND used_at = ? ON CONFLICT(cloud_id, account_id, installation_id) DO UPDATE SET tenant_id = excluded.tenant_id, status = 'active', linked_at = CURRENT_TIMESTAMP, revoked_at = NULL WHERE jira_links.tenant_id = excluded.tenant_id OR jira_links.status = 'revoked'",
     ).bind(crypto.randomUUID(), identity.cloudId, accountId, identity.installationId, codeHash, usedAt),
     env.DB.prepare(
       "INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) SELECT ?, tenant_id, ?, ?, 'jira.account_paired', ? FROM pairing_codes WHERE code_hash = ? AND used_at = ?",
     ).bind(crypto.randomUUID(), pairing.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId }), codeHash, usedAt),
   ]);
   if (!results[0]?.meta?.changes) return error("Pairing code has already been used or expired.", 409);
+  if (!results[1]?.meta?.changes) return error("This Jira account is already linked to another active Seepsight workspace.", 409);
   await pruneTenantData(env, pairing.tenant_id);
   const tenant = await env.DB.prepare("SELECT display_name FROM tenants WHERE id = ? AND status = 'active'").bind(pairing.tenant_id).first<{ display_name: string }>();
   if (!tenant) return error("Workspace is unavailable.", 403);
