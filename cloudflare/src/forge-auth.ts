@@ -38,7 +38,7 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const app = claims.app as Record<string, unknown> | undefined;
   const context = claims.context as Record<string, unknown> | undefined;
   const installation = app?.installation as Record<string, unknown> | undefined;
-  const installationId = installation?.id;
+  const installationId = installation?.id ?? app?.installationId;
   const installationContexts = Array.isArray(installation?.contexts)
     ? installation.contexts as Array<Record<string, unknown>>
     : [];
