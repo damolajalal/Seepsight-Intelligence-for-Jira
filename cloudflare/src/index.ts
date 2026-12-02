@@ -374,7 +374,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const query = (instruction + " " + String(fields.summary || "") + " " + String(fields.description || "")).toLowerCase();
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
     const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our"]);
-    const wantsOverview = /\\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\\b/i.test(instruction);
+    const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
     const selected = allFindings.map((finding) => {
       const haystack = Object.values(finding).flatMap((v) => Array.isArray(v) ? v : [v]).filter((v) => typeof v === "string" || typeof v === "number").join(" ").toLowerCase();
       const terms = new Set(haystack.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
