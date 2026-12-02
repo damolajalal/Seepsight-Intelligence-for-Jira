@@ -17,6 +17,15 @@ describe("Worker HTTP boundary", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("keeps readiness separate from liveness and fails closed without secrets", async () => {
+    const response = await worker.fetch(new Request("https://worker.example/readyz"), {
+      ...env,
+      BOOTSTRAP_TOKEN: "",
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Service configuration is incomplete." });
+  });
+
   it("returns 404 for unknown routes", async () => {
     const response = await worker.fetch(new Request("https://worker.example/not-a-route"), env);
     expect(response.status).toBe(404);
