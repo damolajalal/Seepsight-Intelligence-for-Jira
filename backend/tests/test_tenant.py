@@ -110,7 +110,7 @@ def test_rejects_missing_link():
 def test_rejects_inactive_member():
     db = valid_db()
     company = db.docs["companies"]["firebase-uid"]
-    company.children["members"].documents["firebase-uid"].value["status"] = "disabled"
+    company.children["members"]["firebase-uid"].value["status"] = "disabled"
     auth = FakeAuth(SimpleNamespace(
         disabled=False,
         email_verified=True,
@@ -143,7 +143,7 @@ def test_rejects_unverified_firebase_email():
 def test_rejects_company_member_email_mismatch():
     db = valid_db()
     company = db.docs["companies"]["firebase-uid"]
-    company.children["members"].documents["firebase-uid"].value["email"] = "other@example.com"
+    company.children["members"]["firebase-uid"].value["email"] = "other@example.com"
     auth = FakeAuth(SimpleNamespace(
         disabled=False,
         email_verified=True,
