@@ -132,7 +132,7 @@ def test_linked_send_message_uses_only_verified_membership_findings(monkeypatch)
     reply = saved["status"]["message"]["parts"][0]["text"]
     assert seen["identity"] == ("site-1", "user-1")
     assert seen["membership"] is verified_membership
-    assert seen["limit"] == 10
+    assert seen["limit"] == 50
     assert "Verified Workspace" in reply
     assert "analysis-verified" in reply
     assert "F-verified" in reply
