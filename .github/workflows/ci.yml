@@ -57,4 +57,5 @@ jobs:
         run: npx forge settings set usage-analytics false
 
       - name: Validate Forge manifest and module configuration with Forge CLI
+        if: ${{ env.FORGE_EMAIL != '' && env.FORGE_API_TOKEN != '' }}
         run: npx forge lint
