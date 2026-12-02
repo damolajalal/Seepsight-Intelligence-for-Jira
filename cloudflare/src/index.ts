@@ -1,5 +1,5 @@
 import type { Env } from "./types";
-import { error, json, sha256Hex } from "./http";
+import { error, json, safeEqual, sha256Hex } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
 
 const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net)$/;
@@ -31,6 +31,126 @@ async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<st
   const value = JSON.parse(text);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("A JSON object is required.");
   return value as Record<string, unknown>;
+}
+
+
+function randomToken(bytes = 32): string {
+  const raw = crypto.getRandomValues(new Uint8Array(bytes));
+  let binary = "";
+  raw.forEach((value) => { binary += String.fromCharCode(value); });
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+async function provisionTenant(request: Request, env: Env): Promise<Response> {
+  const auth = request.headers.get("authorization") || "";
+  const supplied = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!env.BOOTSTRAP_TOKEN || !supplied || supplied.length > 256 || !safeEqual(supplied, env.BOOTSTRAP_TOKEN)) {
+    return error("Administrator bootstrap authentication is required.", 401);
+  }
+  const payload = await bodyJson(request, 8000);
+  const displayName = payload.display_name;
+  if (typeof displayName !== "string" || !displayName.trim() || displayName.length > 120) {
+    return error("A workspace display name of up to 120 characters is required.");
+  }
+  const tenantId = crypto.randomUUID();
+  const credentialId = crypto.randomUUID();
+  const ingestionSecret = randomToken(32);
+  const pepperedHash = await sha256Hex(ingestionSecret + env.HUB_INGESTION_PEPPER);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO tenants (id, display_name, status) VALUES (?, ?, 'active')").bind(tenantId, displayName.trim()),
+    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')").bind(credentialId, tenantId, pepperedHash),
+    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.provisioned', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
+  ]);
+  return json({
+    created: true,
+    tenant_id: tenantId,
+    display_name: displayName.trim(),
+    hub_ingestion_secret: ingestionSecret,
+    warning: "Save this secret in a server-side secret store now. It is shown only once; never put it in browser code or source control.",
+  }, 201);
+}
+
+async function issuePairingCode(request: Request, env: Env): Promise<Response> {
+  const tenantId = request.headers.get("x-seepsight-tenant") || "";
+  const authorization = request.headers.get("authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(authorization);
+  if (!tenantId || !match || !env.HUB_INGESTION_PEPPER) return error("Valid workspace administrator credentials are required.", 401);
+  const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
+  const credential = await env.DB.prepare(
+    "SELECT id, tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+  ).bind(secretHash).first<{ id: string; tenant_id: string }>();
+  if (!credential || credential.tenant_id !== tenantId) return error("Workspace administrator credentials are invalid.", 401);
+  const code = randomToken(24);
+  const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO pairing_codes (code_hash, tenant_id, created_by_credential_id, expires_at) VALUES (?, ?, ?, ?)",
+  ).bind(codeHash, tenantId, credential.id, expiresAt).run();
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'jira.pairing_code_issued', ?)",
+  ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ expires_at: expiresAt })).run();
+  return json({ pairing_code: code, expires_at: expiresAt, expires_in_seconds: 600 });
+}
+
+async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
+  const bearer = request.headers.get("authorization") || "";
+  const userToken = request.headers.get("x-forge-oauth-user") || "";
+  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge identity is required.", 401);
+  let identity;
+  let accountId: string;
+  try {
+    identity = await verifyForgeToken(bearer.slice(7), env);
+    accountId = await resolveJiraUser(userToken, identity);
+  } catch (e) {
+    return error(e instanceof Error ? e.message : "Forge identity verification failed.", 401);
+  }
+  const payload = await bodyJson(request, 4000);
+  const code = payload.code;
+  if (typeof code !== "string" || code.length < 24 || code.length > 128) return error("A valid one-time pairing code is required.");
+  const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
+  const pairing = await env.DB.prepare(
+    "SELECT tenant_id FROM pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? LIMIT 1",
+  ).bind(codeHash, new Date().toISOString()).first<{ tenant_id: string }>();
+  if (!pairing) return error("Pairing code is invalid, expired, or already used.", 400);
+  const existing = await env.DB.prepare(
+    "SELECT tenant_id, status FROM jira_links WHERE cloud_id = ? AND account_id = ? AND installation_id = ? LIMIT 1",
+  ).bind(identity.cloudId, accountId, identity.installationId).first<{ tenant_id: string; status: string }>();
+  if (existing?.status === "active" && existing.tenant_id !== pairing.tenant_id) {
+    return error("This Jira account is already linked to another Seepsight workspace. Disconnect it first.", 409);
+  }
+  const usedAt = new Date().toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE pairing_codes SET used_at = ?, redeemed_cloud_id = ?, redeemed_account_id = ? WHERE code_hash = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?",
+    ).bind(usedAt, identity.cloudId, accountId, codeHash, pairing.tenant_id, usedAt),
+    env.DB.prepare(
+      "INSERT INTO jira_links (id, tenant_id, cloud_id, account_id, installation_id, status) SELECT ?, tenant_id, ?, ?, ?, 'active' FROM pairing_codes WHERE code_hash = ? AND used_at = ? ON CONFLICT(cloud_id, account_id, installation_id) DO UPDATE SET tenant_id = excluded.tenant_id, status = 'active', linked_at = CURRENT_TIMESTAMP, revoked_at = NULL",
+    ).bind(crypto.randomUUID(), identity.cloudId, accountId, identity.installationId, codeHash, usedAt),
+    env.DB.prepare(
+      "INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) SELECT ?, tenant_id, ?, ?, 'jira.account_paired', ? FROM pairing_codes WHERE code_hash = ? AND used_at = ?",
+    ).bind(crypto.randomUUID(), pairing.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId }), codeHash, usedAt),
+  ]);
+  if (!results[0]?.meta?.changes) return error("Pairing code has already been used or expired.", 409);
+  const tenant = await env.DB.prepare("SELECT display_name FROM tenants WHERE id = ? AND status = 'active'").bind(pairing.tenant_id).first<{ display_name: string }>();
+  if (!tenant) return error("Workspace is unavailable.", 403);
+  return json({ linked: true, company_name: tenant.display_name, role: "linked_member" });
+}
+
+async function jiraContext(request: Request, env: Env): Promise<Response> {
+  const bearer = request.headers.get("authorization") || "";
+  const userToken = request.headers.get("x-forge-oauth-user") || "";
+  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge identity is required.", 401);
+  try {
+    const identity = await verifyForgeToken(bearer.slice(7), env);
+    const accountId = await resolveJiraUser(userToken, identity);
+    const row = await env.DB.prepare(
+      "SELECT t.display_name FROM jira_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.cloud_id = ? AND l.account_id = ? AND l.installation_id = ? AND l.status = 'active' AND t.status = 'active' LIMIT 1",
+    ).bind(identity.cloudId, accountId, identity.installationId).first<{ display_name: string }>();
+    if (!row) return json({ linked: false });
+    return json({ linked: true, company_name: row.display_name });
+  } catch (e) {
+    return error(e instanceof Error ? e.message : "Jira identity could not be verified.", 401);
+  }
 }
 
 async function hubIngest(request: Request, env: Env): Promise<Response> {
@@ -155,7 +275,11 @@ export default {
     let response: Response;
     try {
       if (url.pathname === "/healthz" && request.method === "GET") response = json({ status: "ok", service: "seepsight-rovo-api" });
+      else if (url.pathname === "/api/v1/admin/tenants" && request.method === "POST") response = await provisionTenant(request, env);
+      else if (url.pathname === "/api/v1/hub/pairing-codes" && request.method === "POST") response = await issuePairingCode(request, env);
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
+      else if (url.pathname === "/api/v1/jira/pair" && request.method === "POST") response = await pairJiraAccount(request, env);
+      else if (url.pathname === "/api/v1/jira/context" && request.method === "GET") response = await jiraContext(request, env);
       else if (url.pathname === "/a2a/json-rpc" && request.method === "POST") response = await a2a(request, env);
       else response = error("Not found.", 404);
     } catch (e) {
