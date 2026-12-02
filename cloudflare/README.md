@@ -6,7 +6,7 @@ This directory contains the external A2A backend for the Forge-registered **Seep
 
 - `GET /healthz`: liveness only.\n- `GET /readyz`: readiness; checks required secrets and D1 schema tables without revealing configuration.
 - `POST /api/v1/admin/tenants`: bootstrap-token protected tenant creation/credential rotation, bound to a verified Seepsight company ID supplied by the authenticated Hub server.
-- `POST /api/v1/hub/pairing-codes`: tenant-admin protected, one-time 10-minute Jira pairing code.
+- `POST /api/v1/hub/pairing-codes`: tenant-admin protected, one-time 10-minute Jira pairing code.\n- `GET /api/v1/hub/status`: tenant-admin protected count of paired Jira accounts and latest findings sync metadata.
 - `POST /api/v1/jira/pair`: FIT-verified, signed-in Jira account pairing; verifies the Forge user token against Jira `/myself`.
 - `GET /api/v1/jira/context`: current linked workspace status.
 - `POST /api/v1/jira/unlink`: authenticated self-service revocation of the current Jira account link.
@@ -34,7 +34,7 @@ Cloudflare D1 is external to Atlassian; procurement findings stored there are go
 
 - Bootstrap-protected, idempotent tenant provisioning and Hub credential rotation.
 - One-time Jira pairing codes and server-side Jira user verification.
-- Tenant-scoped findings ingestion from the Hub's latest saved completed analysis.
+- Tenant-scoped findings ingestion from the Hub's latest saved completed analysis.\n- Authenticated Hub status for paired Jira accounts and latest sync.
 - D1 tenant, credential, pairing, Jira link, findings, audit and task tables.
 - A2A request authentication and synchronous `SendMessage`, `GetTask`, and `CancelTask` handling.
 - A2A task response objects aligned to the Jira A2A 1.0 task shape.
