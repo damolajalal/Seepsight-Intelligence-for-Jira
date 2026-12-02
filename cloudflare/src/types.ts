@@ -4,6 +4,7 @@ export interface Env {
   HUB_INGESTION_PEPPER: string;
   BOOTSTRAP_TOKEN: string;
   ENVIRONMENT?: string;
+  AI?: { run(model: string, input: { text: string[] }): Promise<{ data?: number[][] }> };
 }
 
 export interface ForgeIdentity {
