@@ -420,7 +420,7 @@ def rovo_a2a_json_rpc(
     identity: ForgeIdentity = Depends(_rovo_identity),
 ):
     """Handle Jira's authenticated A2A 1.0 JSON-RPC requests."""
-    from .rovo_agent import make_completed_task
+    from .rovo_agent import make_completed_task, build_verified_findings_message
 
     request_id = payload.get("id")
     if payload.get("jsonrpc") != "2.0" or not isinstance(payload.get("method"), str):
@@ -439,7 +439,41 @@ def rovo_a2a_json_rpc(
         if context_id is not None and (not isinstance(context_id, str) or not context_id.strip()):
             return _a2a_error(request_id, -32602, "The context ID is invalid.")
 
-        task = make_completed_task(message, context_id)
+        # Resolve the invoking Jira user to an explicitly paired Seepsight
+        # membership. Never infer a company from the Jira site or issue content.
+        try:
+            membership = resolve_active_membership(
+                _firestore_client(),
+                _firebase_auth_client(),
+                identity.cloud_id,
+                identity.account_id,
+            )
+        except TenantAccessError:
+            task = make_completed_task(
+                message,
+                context_id,
+                response_text=(
+                    "Seepsight Procurement Intelligence received your request, "
+                    "but this Jira account is not linked to an active Seepsight "
+                    "company workspace. No company findings were accessed. "
+                    "An authorised Seepsight administrator must complete the "
+                    "account-linking process before Rovo can retrieve procurement evidence. "
+                    "No Jira issue or workflow data was changed."
+                ),
+            )
+        except Exception:
+            return _a2a_error(request_id, -32603, "The Seepsight workspace could not be verified. Please retry.")
+
+        if "task" not in locals():
+            try:
+                findings_result = list_latest_findings(
+                    _firestore_client(), membership, identity, limit=10
+                )
+            except Exception:
+                return _a2a_error(request_id, -32603, "The linked Seepsight findings are temporarily unavailable.")
+            response_text = build_verified_findings_message(message, membership, findings_result)
+            task = make_completed_task(message, context_id, response_text=response_text)
+
         try:
             _a2a_task_ref(identity, task["id"]).set({
                 "task": task,
