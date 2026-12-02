@@ -330,7 +330,7 @@ async function revokeAllJiraLinks(request: Request, env: Env): Promise<Response>
   }
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
-    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' AND expires_at > CURRENT_TIMESTAMP LIMIT 1",
   ).bind(secretHash).first<{ tenant_id: string }>();
   if (!credential || credential.tenant_id !== tenantId) return error("Hub administrator credentials are invalid.", 401);
   const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'")
@@ -361,7 +361,7 @@ async function hubStatus(request: Request, env: Env): Promise<Response> {
   }
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
-    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
+    "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' AND expires_at > CURRENT_TIMESTAMP LIMIT 1",
   ).bind(secretHash).first<{ tenant_id: string }>();
   if (!credential || credential.tenant_id !== tenantId) return error("Hub credentials are invalid.", 401);
 
