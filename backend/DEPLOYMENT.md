@@ -27,6 +27,31 @@ Google's official WIF setup guidance requires billing to be enabled on the Googl
 
 AWS Free-plan service availability and promotional-credit coverage are separate checks. Before any AWS deployment, verify each resource's eligibility and estimated cost. A $100 credit is not proof that every resource or usage is covered. No AWS resources have been created.
 
+### AWS cost review for this template (December 2026)
+
+The current template provisions only:
+- One Lambda function (512 MB, arm64, maximum 30-second execution).
+- One API Gateway HTTP API.
+- One IAM execution role and its basic Lambda logging policy.
+- The CloudWatch log group created by Lambda at first invocation.
+
+AWS currently lists Lambda, API Gateway, IAM, CloudFormation, CloudWatch and CloudWatch Logs as available in the new Free-plan service catalogue. Availability is not the same as unlimited free usage; the actual account plan, region, credit balance, expiry and usage limits must be checked in the account before deployment.
+
+Published standard Lambda allowances include 1 million requests and 400,000 GB-seconds per month. At this template's 512 MB memory setting, 400,000 GB-seconds would equal 800,000 seconds of total execution time per month. API Gateway's published HTTP API allowance is 1 million calls per month for eligible new customers for up to 12 months. These allowances are not a guarantee that this specific AWS account qualifies, and API Gateway usage beyond its allowance is normally charged.
+
+Cost-control assumptions for the initial test deployment:
+- Keep traffic low and test only with a development Jira site.
+- Do not enable provisioned concurrency, a VPC/NAT gateway, custom domains, paid monitoring, extra storage, or additional AWS services.
+- Do not increase Lambda memory or timeout without reviewing the cost impact.
+- Review CloudWatch log volume and retention; do not log credentials, tokens, pairing codes, or procurement evidence.
+- Check the AWS account plan and service eligibility, and confirm that the $100 credit applies to Lambda, API Gateway and any related charges in this account. If the account is on a paid plan or credit coverage is unclear, stop.
+- Do not upgrade the account to access a service, and do not deploy until the user has confirmed the account's Free-plan status and current credit/usage details.
+
+The public pricing pages are authoritative for current usage rates and allowances:
+- AWS Lambda: https://aws.amazon.com/lambda/pricing/
+- API Gateway: https://aws.amazon.com/api-gateway/pricing/
+- AWS Free Tier and plan rules: https://aws.amazon.com/free/ and https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html
+
 ## Build and validate locally
 
 From the repository `backend/` directory, install `requirements.txt` and run the existing test suite. The WIF unit tests validate the generated non-secret configuration only; they do not prove that a live Google federation exchange or Firestore request succeeds.
