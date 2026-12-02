@@ -337,10 +337,13 @@ async function revokeAllJiraLinks(request: Request, env: Env): Promise<Response>
     .bind(tenantId).first();
   if (!tenant) return error("Workspace is unavailable.", 403);
 
-  const result = await env.DB.prepare(
-    "UPDATE jira_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND status = 'active'",
-  ).bind(tenantId).run();
-  const revokedCount = Number(result.meta.changes || 0);
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE jira_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND status = 'active'",
+    ).bind(tenantId),
+    env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND used_at IS NULL").bind(tenantId),
+  ]);
+  const revokedCount = Number(results[0]?.meta?.changes || 0);
   await env.DB.prepare(
     "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'jira.all_accounts_revoked', ?)",
   ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ revoked_count: revokedCount })).run();
