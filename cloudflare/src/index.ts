@@ -1,5 +1,5 @@
 import type { Env, ForgeIdentity } from "./types";
-import { error, json, safeEqual, sha256Hex } from "./http";
+import { error, json, safeEqual, sha256Hex, sqliteTimestamp } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
 
 const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net|[a-zA-Z0-9-]+\.jira-dev\.com)$/;
@@ -183,7 +183,7 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
   if (existing?.status === "active" && existing.tenant_id !== pairing.tenant_id) {
     return error("This Jira account is already linked to another Seepsight workspace. Disconnect it first.", 409);
   }
-  const usedAt = new Date().toISOString();
+  const usedAt = sqliteTimestamp(new Date());
   const results = await env.DB.batch([
     env.DB.prepare(
       "UPDATE pairing_codes SET used_at = ?, redeemed_cloud_id = ?, redeemed_account_id = ? WHERE code_hash = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?",
