@@ -587,7 +587,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         orderIds ? `  Purchase orders: ${orderIds}` : "",
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
-        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
+        `  Match basis: ${item.matched.length ? item.matched.join(", ") : item.semanticScore >= 0.35 ? `semantic similarity ${item.semanticScore.toFixed(2)}` : useConversationContext ? "previous conversation reference" : "overview selection"}`,
       ].filter(Boolean).join("\n");
     }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
