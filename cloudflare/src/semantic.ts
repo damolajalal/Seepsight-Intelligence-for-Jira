@@ -17,10 +17,10 @@ const STOP_WORDS = new Set([
 
 const CONCEPTS: Record<string, string[]> = {
   short_delivery: ["short delivery","under delivery","under-delivery","under delivered","underdelivered","short supplied","short supply","quantity shortage","missing quantity","less received","partial delivery","not fully delivered","receipt shortage"],
-  price_variance: ["overcharge","over charged","price creep","price increase","inflated price","price inflation","excess price","overpriced","invoice higher","above po price","unit price variance","cost variance"],
-  late_delivery: ["late delivery","delayed delivery","delivery delay","overdue delivery","not delivered on time","delivery lateness","late shipment"],
+  price_variance: ["overcharge","overcharging","over charged","price creep","price increase","inflated price","price inflation","excess price","overpriced","invoice higher","above po price","unit price variance","cost variance"],
+  late_delivery: ["late delivery","delayed delivery","delivery delay","delayed shipment","shipment delay","overdue delivery","not delivered on time","delivery lateness","late shipment"],
   approval_delay: ["approval delay","slow approval","pending approval","stuck approval","approval bottleneck","long approval","awaiting approval","approval backlog"],
-  supplier_decline: ["supplier decline","supplier deterioration","poor supplier performance","performance decline","supplier underperformance","worsening supplier","falling performance"],
+  supplier_decline: ["supplier decline","supplier deterioration","poor supplier performance","performance decline","supplier underperformance","worsening supplier","worse performance","performing worse","worsening performance","falling performance"],
   duplicate_payment: ["duplicate payment","paid twice","double payment","duplicate invoice","same invoice twice","repeated payment"],
   quality_issue: ["poor quality","substandard quality","quality failure","below specification","defective goods","nonconforming goods","damaged goods"],
   fraud_risk: ["fraud","suspicious activity","irregularity","procurement misconduct","collusion","kickback"]
