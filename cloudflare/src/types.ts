@@ -4,6 +4,15 @@ export interface Env {
   HUB_INGESTION_PEPPER: string;
   BOOTSTRAP_TOKEN: string;
   ENVIRONMENT?: string;
+  REASONING_ENABLED?: string;
+  REASONING_MODEL?: string;
+  AI?: {
+    run(model: string, input: {
+      messages: Array<{ role: "system" | "user"; content: string }>;
+      max_tokens: number;
+      temperature: number;
+    }): Promise<unknown>;
+  };
 }
 
 export interface ForgeIdentity {
