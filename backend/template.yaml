@@ -6,6 +6,9 @@ Parameters:
   ForgeAppId:
     Type: String
     Description: Registered Atlassian Forge app ID. Do not use a placeholder.
+  FirebaseServiceAccountSecretArn:
+    Type: String
+    Description: ARN of the pre-created Firebase service-account JSON secret in AWS Secrets Manager.
 
 Globals:
   Function:
@@ -25,6 +28,10 @@ Resources:
       Environment:
         Variables:
           FORGE_APP_ID: !Ref ForgeAppId
+          FIREBASE_SERVICE_ACCOUNT_SECRET_ARN: !Ref FirebaseServiceAccountSecretArn
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy:
+            SecretArn: !Ref FirebaseServiceAccountSecretArn
       Events:
         Api:
           Type: HttpApi
