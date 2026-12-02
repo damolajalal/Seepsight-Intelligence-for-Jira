@@ -501,23 +501,10 @@ def rovo_a2a_json_rpc(
         except Exception:
             return _a2a_error(request_id, -32603, "The agent could not save this task. Please retry.")
 
-        # Return an active task immediately; Jira's GetTask poll retrieves the
-        # completed result from the server-side task store.
-        initial_task = {
-            **task,
-            "status": {
-                **task["status"],
-                "state": "TASK_STATE_WORKING",
-                "message": {
-                    "role": "ROLE_AGENT",
-                    "parts": [{"text": "Seepsight received the Jira request and is preparing its evidence-bounded response."}],
-                    "messageId": str(uuid.uuid4()),
-                    "taskId": task["id"],
-                    "contextId": task["contextId"],
-                },
-            },
-        }
-        return {"jsonrpc": "2.0", "id": request_id, "result": {"task": initial_task}}
+        # This implementation completes the bounded retrieval synchronously.
+        # Return the persisted terminal state rather than advertising background
+        # work that is not actually running.
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"task": task}}
 
     if method in {"GetTask", "CancelTask"}:
         task_id = params.get("id")
