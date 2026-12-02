@@ -26,10 +26,27 @@ Globals:
       - arm64
 
 Resources:
+  SeepsightLambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: seepsight-jira-api-lambda
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+
   SeepsightJiraApi:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: seepsight-jira-api
+      Role: !GetAtt SeepsightLambdaExecutionRole.Arn
       CodeUri: .
       Handler: app.lambda_handler.handler
       Environment:
@@ -47,6 +64,9 @@ Resources:
             Method: ANY
 
 Outputs:
+  LambdaExecutionRoleArn:
+    Description: Stable Lambda role ARN to restrict the Google WIF AWS provider to after deployment.
+    Value: !GetAtt SeepsightLambdaExecutionRole.Arn
   ApiUrl:
     Description: HTTPS base URL for the Seepsight Jira API.
     Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
