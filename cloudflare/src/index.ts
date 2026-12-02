@@ -208,6 +208,37 @@ async function jiraContext(request: Request, env: Env): Promise<Response> {
 }
 
 
+async function unlinkJiraAccount(request: Request, env: Env): Promise<Response> {
+  const bearer = request.headers.get("authorization") || "";
+  const userToken = request.headers.get("x-forge-oauth-user") || "";
+  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge user authentication is required.", 401);
+  let identity: ForgeIdentity;
+  let accountId: string;
+  try {
+    identity = await verifyForgeToken(bearer.slice(7), env);
+    accountId = await resolveJiraUser(userToken, identity);
+  } catch {
+    return error("The signed-in Jira account could not be verified.", 401);
+  }
+  if (identity.accountId && identity.accountId !== accountId) return error("Jira account context does not match the signed-in user.", 401);
+
+  const link = await env.DB.prepare(
+    "SELECT tenant_id FROM jira_links WHERE cloud_id = ? AND account_id = ? AND installation_id = ? AND status = 'active' LIMIT 1",
+  ).bind(identity.cloudId, accountId, identity.installationId).first<{ tenant_id: string }>();
+  if (!link) return json({ linked: false, revoked: false });
+
+  const result = await env.DB.prepare(
+    "UPDATE jira_links SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE cloud_id = ? AND account_id = ? AND installation_id = ? AND status = 'active'",
+  ).bind(identity.cloudId, accountId, identity.installationId).run();
+  if (result.meta.changes) {
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'jira.account_unlinked', ?)",
+    ).bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ installation_id: identity.installationId })).run();
+  }
+  return json({ linked: false, revoked: result.meta.changes > 0 });
+}
+
+
 async function pruneTenantData(env: Env, tenantId: string): Promise<void> {
   // Keep only the newest findings snapshot, last 100 tasks, and last 500 audit
   // events per tenant. Expired/used pairing codes and revoked credentials are
@@ -393,6 +424,7 @@ export default {
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
       else if (url.pathname === "/api/v1/jira/pair" && request.method === "POST") response = await pairJiraAccount(request, env);
       else if (url.pathname === "/api/v1/jira/context" && request.method === "GET") response = await jiraContext(request, env);
+      else if (url.pathname === "/api/v1/jira/unlink" && request.method === "POST") response = await unlinkJiraAccount(request, env);
       else if (url.pathname === "/a2a/json-rpc" && request.method === "POST") response = await a2a(request, env);
       else response = error("Not found.", 404);
     } catch (e) {
