@@ -120,6 +120,12 @@ test('Jira connection status verifies the signed-in user through Jira before ten
   assert.match(handler, /identity\.cloudId, accountId, identity\.installationId/);
 });
 
+test('Worker JSON body parser requires an explicit JSON content type', async () => {
+  const worker = await read('../cloudflare/src/index.ts');
+  assert.match(worker, /contentType\.toLowerCase\(\)\.startsWith\("application\/json"\)/);
+  assert.match(worker, /Content-Type must be application\/json/);
+});
+
 test('Rovo A2A validates JSON-RPC request IDs and the Jira user message envelope', async () => {
   const worker = await read('../cloudflare/src/index.ts');
   assert.match(worker, /payload\.id === undefined \|\| payload\.id === null/);
