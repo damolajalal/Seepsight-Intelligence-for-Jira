@@ -4,7 +4,7 @@ This directory contains the external A2A backend for the Forge-registered **Seep
 
 ## Current endpoints
 
-- `GET /healthz`: liveness only.
+- `GET /healthz`: liveness only.\n- `GET /readyz`: readiness; checks required secrets and D1 schema tables without revealing configuration.
 - `POST /api/v1/admin/tenants`: bootstrap-token protected tenant creation/credential rotation, bound to a verified Seepsight company ID supplied by the authenticated Hub server.
 - `POST /api/v1/hub/pairing-codes`: tenant-admin protected, one-time 10-minute Jira pairing code.
 - `POST /api/v1/jira/pair`: FIT-verified, signed-in Jira account pairing; verifies the Forge user token against Jira `/myself`.
