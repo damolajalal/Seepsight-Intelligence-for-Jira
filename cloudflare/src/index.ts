@@ -380,7 +380,30 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       const matched = [...words].filter((word) => word.length > 1 && !stop.has(word) && terms.has(word));
       return { finding, matched };
     }).filter((item) => item.matched.length).sort((a,b) => b.matched.length-a.matched.length).slice(0,10);
-    const rendered = selected.length ? selected.map((item) => `- ${String(item.finding.finding_id || "Finding")}: ${String(item.finding.finding_type || "Procurement finding")} — ${String(item.finding.entity || "Entity not specified")}; severity: ${String(item.finding.severity || "not supplied")}; matched terms: ${item.matched.join(", ")}`).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
+    const rendered = selected.length ? selected.map((item) => {
+      const finding = item.finding;
+      const currency = typeof finding.currency === "string" ? finding.currency : "";
+      const leakage = Number(finding.leakage || 0);
+      const valueUnderReview = Number(finding.orders_held || 0);
+      const amountText = leakage > 0
+        ? `; potential exposure: ${currency} ${leakage.toLocaleString("en-US")}`
+        : valueUnderReview > 0
+          ? `; value under review: ${currency} ${valueUnderReview.toLocaleString("en-US")} (not a confirmed loss)`
+          : "";
+      const orderIds = Array.isArray(finding.po_ids)
+        ? finding.po_ids.filter((value) => typeof value === "string").slice(0, 20).join(", ")
+        : "";
+      const evidence = typeof finding.evidence === "string" ? finding.evidence.slice(0, 1200) : "No evidence text was supplied.";
+      const dates = [finding.first_seen, finding.last_seen].filter((value) => typeof value === "string").join(" to ");
+      return [
+        `- ${String(finding.finding_id || "Finding")}: ${String(finding.finding_type || "Procurement finding")} — ${String(finding.entity || "Entity not specified")}`,
+        `  Severity: ${String(finding.severity || "not supplied")}; affected orders: ${String(finding.affected_orders ?? "not supplied")}${amountText}`,
+        orderIds ? `  Purchase orders: ${orderIds}` : "",
+        dates ? `  Dates: ${dates}` : "",
+        `  Evidence: ${evidence}`,
+        `  Matched terms: ${item.matched.join(", ")}`,
+      ].filter(Boolean).join("\\n");
+    }).join("\\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
     const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: literal keyword overlap only; not semantic reasoning.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
