@@ -16,7 +16,7 @@ This directory contains the external A2A backend for the Forge-registered **Seep
 
 The Forge manifest now registers `rovo:agentConnector` as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, and includes a Jira admin configuration page for one-time pairing.
 
-The remote is customer-managed, with no placeholder URL committed. Jira administrators must set its base URL to the real HTTPS Cloudflare `workers.dev` URL after deployment. The manifest restricts accepted hosts to `*.workers.dev`. The remote declares compute and storage use, including in-scope end-user data storage.
+The remote is customer-managed, with no placeholder URL committed. The Jira admin configuration page uses Atlassian's `permissions.remote.set` API to request administrator approval for the real HTTPS Cloudflare `workers.dev` URL after deployment. The manifest restricts accepted hosts to `*.workers.dev`. The remote declares compute and storage use, including in-scope end-user data storage. Customer-managed remote configuration requires `permissions.external.configurable.enabled: true`; Atlassian states that this setting cannot be disabled after it is enabled in a production environment. Do not deploy to production before reviewing the implications.
 
 ## Free-plan guardrails
 
