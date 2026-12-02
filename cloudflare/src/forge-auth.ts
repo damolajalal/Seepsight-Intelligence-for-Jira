@@ -20,7 +20,7 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const header = decodePart(parts[0]) as JwtHeader;
   const claims = decodePart(parts[1]);
   if (header.alg !== "RS256" || !header.kid) throw new Error("Unsupported Forge token.");
-  const response = await fetch(JWKS_URL, { headers: { accept: "application/json" } });
+  const response = await fetch(JWKS_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000), redirect: "error" });
   if (!response.ok) throw new Error("Atlassian signing keys are temporarily unavailable.");
   const jwks = await response.json() as JwkSet;
   const jwk = jwks.keys?.find((key) => key.kid === header.kid);
@@ -75,6 +75,7 @@ export async function resolveJiraUser(token: string, identity: ForgeIdentity): P
   const response = await fetch(`${identity.apiBaseUrl}/rest/api/3/myself`, {
     headers: { authorization: `Bearer ${token}`, accept: "application/json" },
     signal: AbortSignal.timeout(5000),
+    redirect: "error",
   });
   if (!response.ok) throw new Error("Jira user could not be verified.");
   const body = await response.json() as { accountId?: unknown };
