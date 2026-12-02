@@ -6,6 +6,12 @@ modules:
         function: resolver
       title: Seepsight Intelligence
       layout: blank
+    - key: seepsight-user-pairing
+      resource: config
+      resolver:
+        endpoint: seepsight-pair-endpoint
+      title: Connect Seepsight
+      layout: blank
   jira:issuePanel:
     - key: seepsight-issue-panel
       resource: issue-panel
