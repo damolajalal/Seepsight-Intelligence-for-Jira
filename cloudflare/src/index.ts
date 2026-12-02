@@ -285,8 +285,10 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
       payload.results_status !== "complete" || !Array.isArray(findings) || findings.length > 100) {
     return error("Only a completed analysis with up to 100 findings can be synced.");
   }
+  if (findings.some((item) => !item || typeof item !== "object" || Array.isArray(item))) {
+    return error("Each finding must be a JSON object.");
+  }
   const allowed = findings.map((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid finding.");
     const row = item as Record<string, unknown>;
     const clean: Record<string, unknown> = {};
     for (const key of ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held", "currency", "first_seen", "last_seen", "po_ids", "supplier_count", "supplier_names", "evidence"]) {
@@ -345,7 +347,10 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   const fail = (code: number, message: string, data?: unknown) => json({
     jsonrpc: "2.0", id: requestId, error: { code, message, ...(data === undefined ? {} : { data }) },
   });
-  if (payload.jsonrpc !== "2.0" || typeof payload.method !== "string") return fail(-32600, "Invalid JSON-RPC request.");
+  if ((payload.id !== undefined && payload.id !== null && typeof payload.id !== "string" && typeof payload.id !== "number") ||
+      payload.jsonrpc !== "2.0" || typeof payload.method !== "string") {
+    return fail(-32600, "Invalid JSON-RPC request.");
+  }
   const params = payload.params;
   if (!params || typeof params !== "object" || Array.isArray(params)) return fail(-32602, "Invalid method parameters.");
   const p = params as Record<string, unknown>;
@@ -384,7 +389,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const issue = message.parts.map((part) => part && typeof part === "object" ? (part as Record<string, unknown>).data : null).find((data) => data && typeof data === "object" && (data as Record<string, unknown>).issue);
     const issueData = issue && typeof issue === "object" ? (issue as Record<string, unknown>).issue as Record<string, unknown> : {};
     const fields = issueData.fields && typeof issueData.fields === "object" ? issueData.fields as Record<string, unknown> : {};
-    const query = (instruction + " " + String(fields.summary || "") + " " + String(fields.description || "")).toLowerCase();
+    const query = (instruction + " " + String(fields.summary || "").slice(0, 2000) + " " + String(fields.description || "").slice(0, 4000)).slice(0, 8000).toLowerCase();
     const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
     const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our"]);
     const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
