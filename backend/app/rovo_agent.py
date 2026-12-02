@@ -1,5 +1,6 @@
 """Evidence-grounded context and A2A task helpers for Seepsight Procurement Intelligence."""
 
+import re
 from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Any
@@ -14,7 +15,7 @@ Rules:
 - Use only Jira context and evidence explicitly supplied by authorised tools.
 - When the invoking Jira user has an active paired membership, the backend may retrieve only that company's allowlisted findings from its latest completed Firestore analysis.
 - When the Jira user is not paired, do not access or reveal company findings.
-- The current retrieval is a bounded latest-analysis snapshot, not semantic search, a live LLM assessment, or document-level verification.
+- The current retrieval is a bounded latest-analysis snapshot with deterministic keyword filtering, not semantic search, a live LLM assessment, or document-level verification.
 - Never invent suppliers, purchase orders, quantities, prices, currencies, dates,
   evidence documents, detector results, confidence scores, savings, or losses.
 - Clearly label any fixture or illustrative information as SAMPLE ONLY.
@@ -25,9 +26,76 @@ Rules:
 - Cite the Jira issue key and exact evidence identifiers when they are present.
 - Do not create, edit, assign, transition, comment on, or resolve Jira work items.
 - If the available context is insufficient, say what is missing.
-- Do not imply that the user's question was semantically matched to findings; state when the response is only a latest-analysis snapshot.
+- Do not imply that keyword filtering is semantic understanding; disclose when a response is based on a latest-analysis snapshot and literal keyword overlap.
 - Keep the response concise, structured, and suitable for a procurement reviewer.
 """
+
+
+_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "check", "could",
+    "for", "from", "has", "have", "i", "in", "into", "is", "it", "its",
+    "me", "of", "on", "or", "our", "please", "review", "show", "the",
+    "this", "to", "was", "we", "were", "what", "when", "where", "which",
+    "who", "with", "would", "you", "your",
+}
+
+
+def _keywords(value: str) -> set[str]:
+    return {
+        token for token in re.findall(r"[a-z0-9][a-z0-9._/-]*", value.lower())
+        if len(token) > 1 and token not in _STOP_WORDS
+    }
+
+
+def select_relevant_findings(message: dict, findings: list[dict], limit: int = 10) -> dict:
+    """Select findings by literal keyword overlap; this is not semantic search."""
+    if not isinstance(limit, int) or limit < 1 or limit > 25:
+        raise ValueError("limit must be between 1 and 25.")
+
+    context = build_invocation_context(message)
+    issue = context.get("jira_issue") or {}
+    query_text = " ".join(
+        value for value in (
+            context.get("user_instruction") or "",
+            issue.get("summary") or "",
+            issue.get("description") or "",
+        ) if value
+    )
+    query_terms = _keywords(query_text)
+    if not query_terms:
+        return {
+            "findings": [],
+            "matched_terms": [],
+            "matched_count": 0,
+            "source_count": len(findings),
+            "has_more": False,
+            "matching_mode": "no_searchable_keywords",
+        }
+
+    ranked = []
+    for index, finding in enumerate(findings):
+        searchable = " ".join(
+            str(finding.get(field) or "")
+            for field in (
+                "finding_id", "finding_type", "entity", "po_ids",
+                "supplier_names", "evidence",
+            )
+        )
+        finding_terms = _keywords(searchable)
+        matched = query_terms.intersection(finding_terms)
+        if matched:
+            ranked.append((len(matched), index, finding, matched))
+
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    selected = ranked[:limit]
+    return {
+        "findings": [item[2] for item in selected],
+        "matched_terms": sorted({term for item in selected for term in item[3]}),
+        "matched_count": len(selected),
+        "source_count": len(findings),
+        "has_more": len(ranked) > limit,
+        "matching_mode": "literal_keyword_overlap",
+    }
 
 
 def _text(value: Any, limit: int = 12000) -> str:
@@ -117,18 +185,21 @@ def build_initial_task_message(message: dict) -> str:
     return "\n".join(lines)
 
 
-
 def build_verified_findings_message(message: dict, membership: dict, findings_result: dict) -> str:
     """Render only the already-authorised, allowlisted company findings."""
     context = build_invocation_context(message)
     issue = context["jira_issue"]
+    selection = select_relevant_findings(
+        message, findings_result.get("findings") or [], limit=10
+    )
     lines = [
         "Seepsight Procurement Intelligence",
         "",
         f"**Workspace:** {membership.get('company_name') or 'Linked Seepsight workspace'}",
         "**Evidence source:** Latest completed Seepsight analysis",
-        "**Retrieval mode:** Bounded latest-analysis snapshot; not semantic matching against the Jira request.",
+        "**Retrieval mode:** Bounded latest-analysis snapshot with literal keyword overlap; not semantic matching against the Jira request.",
         f"**Jira request:** {context['user_instruction'][:1000] or 'No request text supplied'}",
+        f"**Keyword matches:** {', '.join(selection['matched_terms']) or 'None'}",
     ]
     if issue:
         lines.append(f"**Jira issue:** {issue['key'] or 'Key not supplied'}")
@@ -141,13 +212,18 @@ def build_verified_findings_message(message: dict, membership: dict, findings_re
     lines.extend([
         "",
         f"**Analysis reference:** {analysis_id}",
-        f"**Findings returned:** {findings_result.get('returned_count', 0)}",
+        f"**Findings matched:** {selection['matched_count']} of {selection['source_count']} findings checked",
     ])
-    findings = findings_result.get("findings") or []
-    if not findings:
+    findings = selection["findings"]
+    if not findings and selection["source_count"]:
+        lines.extend([
+            "",
+            "No exact keyword match was found in the checked findings. This does not establish that the issue is clear; review the full analysis in Seepsight.",
+        ])
+    elif not findings:
         lines.extend(["", "No findings were recorded in the latest completed analysis."])
     else:
-        lines.extend(["", "**Procurement findings**"])
+        lines.extend(["", "**Relevant procurement findings**"])
         for item in findings:
             finding_id = item.get("finding_id") or "ID not supplied"
             finding_type = item.get("finding_type") or "Finding type not supplied"
@@ -170,9 +246,10 @@ def build_verified_findings_message(message: dict, membership: dict, findings_re
         "",
         "This response uses the linked company's allowlisted findings only. Jira has not been modified.",
     ])
-    if findings_result.get("has_more"):
+    if selection["has_more"] or findings_result.get("has_more"):
         lines.append("More findings are available in the Seepsight workspace; this response is limited to the first page.")
     return "\n".join(lines)
+
 
 def scoped_task_document_id(cloud_id: str, account_id: str, installation_id: str, task_id: str) -> str:
     """Make task lookup private to one Jira tenant, user, app installation and task."""
