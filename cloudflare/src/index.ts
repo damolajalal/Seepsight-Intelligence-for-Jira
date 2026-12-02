@@ -178,7 +178,7 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid finding.");
     const row = item as Record<string, unknown>;
     const clean: Record<string, unknown> = {};
-    for (const key of ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held", "first_seen", "last_seen", "po_ids", "supplier_count", "supplier_names", "evidence"]) {
+    for (const key of ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held", "currency", "first_seen", "last_seen", "po_ids", "supplier_count", "supplier_names", "evidence"]) {
       const value = row[key];
       if (typeof value === "string") clean[key] = value.slice(0, 2000);
       else if (typeof value === "number" && Number.isFinite(value)) clean[key] = value;
