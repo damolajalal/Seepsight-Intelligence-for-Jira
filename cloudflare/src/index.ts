@@ -534,7 +534,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const exactMatches = candidates.filter((item) => item.matched.length);
     const useConversationContext = !wantsOverview && exactMatches.length === 0 && contextFindingIds.length > 0;
     const selected = candidates.filter((item) =>
-      wantsOverview || item.matched.length > 0 ||
+      wantsOverview || item.score > 0 ||
       (useConversationContext && contextFindingIds.includes(String(item.finding.finding_id)))
     ).sort((a, b) => {
       if (wantsOverview) {
