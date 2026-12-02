@@ -47,6 +47,7 @@ async function provisionTenant(request: Request, env: Env): Promise<Response> {
   if (!env.BOOTSTRAP_TOKEN || !supplied || supplied.length > 256 || !safeEqual(supplied, env.BOOTSTRAP_TOKEN)) {
     return error("Administrator bootstrap authentication is required.", 401);
   }
+  if (!env.HUB_INGESTION_PEPPER) return error("Workspace provisioning is not configured.", 503);
   const payload = await bodyJson(request, 8000);
   const displayName = payload.display_name;
   if (typeof displayName !== "string" || !displayName.trim() || displayName.length > 120) {
@@ -260,7 +261,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   if (payload.method === "GetTask" || payload.method === "CancelTask") {
     const taskId = p.id;
     if (typeof taskId !== "string" || !taskId || taskId.length > 128) return fail(-32602, "A valid task ID is required.");
-    const row = await env.DB.prepare("SELECT task_json FROM a2a_tasks WHERE id = ? AND cloud_id = ? AND account_id = ? AND installation_id = ? LIMIT 1").bind(taskId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
+    const row = await env.DB.prepare("SELECT t.task_json FROM a2a_tasks t JOIN jira_links l ON l.tenant_id = t.tenant_id AND l.cloud_id = t.cloud_id AND l.account_id = t.account_id AND l.installation_id = t.installation_id WHERE t.id = ? AND t.cloud_id = ? AND t.account_id = ? AND t.installation_id = ? AND l.status = 'active' LIMIT 1").bind(taskId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
     if (!row) return fail(-32001, "Task not found");
     if (payload.method === "CancelTask") return fail(-32002, "Task is not cancelable");
     return json({ jsonrpc: "2.0", id: requestId, result: JSON.parse(row.task_json) });
