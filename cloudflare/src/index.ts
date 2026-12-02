@@ -495,7 +495,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       typeof automation?.prompt === "string" ? automation.prompt : "",
     ].filter(Boolean).join(" ").slice(0, 4000);
     const query = (instruction + " " + String(fields.summary || "").slice(0, 2000) + " " + String(fields.description || "").slice(0, 4000)).slice(0, 8000).toLowerCase();
-    const wantsOverview = /\\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\\b/i.test(instruction);
+    const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
     let previousFindingIds: string[] = [];
     if (typeof message.contextId === "string") {
       const previousTask = await env.DB.prepare(
@@ -514,14 +514,14 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         }
       }
     }
-    const followupRequested = /\\b(more|explain|details|detail|evidence|first|1st|second|2nd|third|3rd|fourth|4th|last|that|those|above|previous)\\b/i.test(instruction);
+    const followupRequested = /\b(more|explain|details|detail|evidence|first|1st|second|2nd|third|3rd|fourth|4th|last|that|those|above|previous)\b/i.test(instruction);
     let contextFindingIds: string[] = [];
     if (!wantsOverview && followupRequested && previousFindingIds.length) {
-      if (/\\b(second|2nd)\\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(1, 2);
-      else if (/\\b(third|3rd)\\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(2, 3);
-      else if (/\\b(fourth|4th)\\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(3, 4);
-      else if (/\\blast\\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(-1);
-      else if (/\\b(those|above|previous)\\b/i.test(instruction)) contextFindingIds = previousFindingIds;
+      if (/\b(second|2nd)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(1, 2);
+      else if (/\b(third|3rd)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(2, 3);
+      else if (/\b(fourth|4th)\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(3, 4);
+      else if (/\blast\b/i.test(instruction)) contextFindingIds = previousFindingIds.slice(-1);
+      else if (/\b(those|above|previous)\b/i.test(instruction)) contextFindingIds = previousFindingIds;
       else contextFindingIds = previousFindingIds.slice(0, 1);
     }
     const semanticCandidates = rankProcurementFindings(query, allFindings, 10).map((item) => ({
@@ -572,7 +572,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         `  Evidence: ${evidence}`,
         `  Matched terms: ${item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
       ].filter(Boolean).join("\n");
-    }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
+    }).join("\n") : "No relevant semantic match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
     const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: local procurement concept and keyword retrieval; no generative AI reasoning was used.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
