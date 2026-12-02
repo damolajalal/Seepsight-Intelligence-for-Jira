@@ -1,7 +1,16 @@
-import { invokeRemote, permissions } from '@forge/bridge';
-
+import { invokeRemote } from '@forge/bridge';
 
 const connectionStatus = document.getElementById('connection-status');
+const codeInput = document.getElementById('pairing-code');
+const connectButton = document.getElementById('connect');
+const status = document.getElementById('status');
+const disconnectButton = document.getElementById('disconnect');
+const disconnectStatus = document.getElementById('disconnect-status');
+
+function setStatus(target, message, state = 'info') {
+  target.textContent = message;
+  target.dataset.state = state;
+}
 
 async function loadConnectionStatus() {
   try {
@@ -15,75 +24,11 @@ async function loadConnectionStatus() {
       setStatus(connectionStatus, 'This Jira account is not linked to a Seepsight workspace yet.');
     }
   } catch {
-    setStatus(connectionStatus, 'Configure the Cloudflare Worker address above to check the connection.');
+    setStatus(connectionStatus, 'The Seepsight service is not reachable yet. Complete the backend deployment before pairing.');
   }
 }
 
 void loadConnectionStatus();
-
-const workerInput = document.getElementById('worker-url');
-const configureButton = document.getElementById('configure-remote');
-const remoteStatus = document.getElementById('remote-status');
-const codeInput = document.getElementById('pairing-code');
-const connectButton = document.getElementById('connect');
-const status = document.getElementById('status');
-
-function setStatus(target, message, state = 'info') {
-  target.textContent = message;
-  target.dataset.state = state;
-}
-
-function parseWorkerEndpoint(value) {
-  let url;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw new Error('Enter the full HTTPS workers.dev address from Wrangler.');
-  }
-  if (
-    url.protocol !== 'https:' ||
-    !url.hostname.endsWith('.workers.dev') ||
-    url.hostname.split('.').length < 3 ||
-    (url.pathname !== '/' && url.pathname !== '') ||
-    url.search ||
-    url.hash ||
-    url.port ||
-    url.username ||
-    url.password
-  ) {
-    throw new Error('Only the HTTPS root address of your Cloudflare workers.dev service is allowed.');
-  }
-  return url.origin;
-}
-
-configureButton.addEventListener('click', async () => {
-  let endpoint;
-  try {
-    endpoint = parseWorkerEndpoint(workerInput.value);
-  } catch (error) {
-    setStatus(remoteStatus, error instanceof Error ? error.message : 'Invalid Worker address.', 'error');
-    workerInput.focus();
-    return;
-  }
-  configureButton.disabled = true;
-  configureButton.textContent = 'Saving…';
-  setStatus(remoteStatus, 'Requesting Jira administrator approval for the Cloudflare connection…');
-  try {
-    await permissions.remote.set({
-      remotes: [{
-        key: 'seepsight-cloudflare',
-        configured: { endpoint }
-      }]
-    });
-    setStatus(remoteStatus, 'Cloudflare Worker address saved. You can now pair this Jira site with your Seepsight workspace.', 'success');
-    await loadConnectionStatus();
-  } catch (error) {
-    setStatus(remoteStatus, error instanceof Error ? error.message : 'The Worker address could not be saved. Confirm you are a Jira administrator.', 'error');
-  } finally {
-    configureButton.disabled = false;
-    configureButton.textContent = 'Save Worker address';
-  }
-});
 
 connectButton.addEventListener('click', async () => {
   const code = codeInput.value.trim();
@@ -108,6 +53,7 @@ connectButton.addEventListener('click', async () => {
     }
     codeInput.value = '';
     setStatus(status, `Connected to ${response.body.company_name || 'your Seepsight workspace'}. You can now use the Seepsight Procurement agent in Jira.`, 'success');
+    await loadConnectionStatus();
   } catch (error) {
     setStatus(status, error instanceof Error ? error.message : 'Connection failed. Please try again.', 'error');
   } finally {
@@ -116,11 +62,7 @@ connectButton.addEventListener('click', async () => {
   }
 });
 
-
-const disconnectButton = document.getElementById('disconnect');
-const disconnectStatus = document.getElementById('disconnect-status');
 let disconnectArmed = false;
-
 disconnectButton.addEventListener('click', async () => {
   if (!disconnectArmed) {
     disconnectArmed = true;
