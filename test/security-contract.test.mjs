@@ -96,4 +96,5 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(worker, /tenant_id = \?/);
   assert.match(worker, /jira\.account_unlinked/);
   assert.match(worker, /NOT EXISTS \(SELECT 1 FROM pairing_codes p WHERE p\.created_by_credential_id = hub_credentials\.id\)/);
+  assert.match(worker, /DELETE FROM pairing_codes WHERE tenant_id = \? AND used_at IS NULL/);
 });
