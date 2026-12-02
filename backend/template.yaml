@@ -29,6 +29,7 @@ Resources:
         Variables:
           FORGE_APP_ID: !Ref ForgeAppId
           FIREBASE_SERVICE_ACCOUNT_SECRET_ARN: !Ref FirebaseServiceAccountSecretArn
+          FIREBASE_PROJECT_ID: seepsight-hybrid-ai
       Policies:
         - AWSSecretsManagerGetSecretValuePolicy:
             SecretArn: !Ref FirebaseServiceAccountSecretArn
