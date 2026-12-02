@@ -44,30 +44,46 @@ function randomToken(bytes = 32): string {
 async function provisionTenant(request: Request, env: Env): Promise<Response> {
   const auth = request.headers.get("authorization") || "";
   const supplied = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (!env.BOOTSTRAP_TOKEN || !supplied || supplied.length > 256 || !safeEqual(supplied, env.BOOTSTRAP_TOKEN)) {
+  if (!env.BOOTSTRAP_TOKEN || env.BOOTSTRAP_TOKEN.length < 32 ||
+      !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) {
+    return error("Workspace provisioning secrets are not configured securely.", 503);
+  }
+  if (!supplied || supplied.length > 256 || !safeEqual(supplied, env.BOOTSTRAP_TOKEN)) {
     return error("Administrator bootstrap authentication is required.", 401);
   }
-  if (!env.HUB_INGESTION_PEPPER) return error("Workspace provisioning is not configured.", 503);
   const payload = await bodyJson(request, 8000);
   const displayName = payload.display_name;
-  if (typeof displayName !== "string" || !displayName.trim() || displayName.length > 120) {
-    return error("A workspace display name of up to 120 characters is required.");
+  const externalCompanyId = payload.external_company_id;
+  if (typeof displayName !== "string" || !displayName.trim() || displayName.length > 120 ||
+      typeof externalCompanyId !== "string" || !externalCompanyId.trim() || externalCompanyId.length > 128) {
+    return error("A workspace name and verified company reference are required.");
   }
-  const tenantId = crypto.randomUUID();
+  const existing = await env.DB.prepare(
+    "SELECT id, status FROM tenants WHERE external_company_id = ? LIMIT 1",
+  ).bind(externalCompanyId).first<{ id: string; status: string }>();
+  if (existing?.status === "suspended") return error("This Seepsight workspace is suspended.", 403);
+
+  const tenantId = existing?.id || crypto.randomUUID();
   const credentialId = crypto.randomUUID();
   const ingestionSecret = randomToken(32);
   const pepperedHash = await sha256Hex(ingestionSecret + env.HUB_INGESTION_PEPPER);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO tenants (id, display_name, status) VALUES (?, ?, 'active')").bind(tenantId, displayName.trim()),
+  const statements = existing ? [
+    env.DB.prepare("UPDATE tenants SET display_name = ? WHERE id = ? AND status = 'active'").bind(displayName.trim(), tenantId),
+    env.DB.prepare("UPDATE hub_credentials SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND role = 'admin' AND status = 'active'").bind(tenantId),
+    env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')").bind(credentialId, tenantId, pepperedHash),
+    env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.admin_credential_rotated', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
+  ] : [
+    env.DB.prepare("INSERT INTO tenants (id, display_name, external_company_id, status) VALUES (?, ?, ?, 'active')").bind(tenantId, displayName.trim(), externalCompanyId.trim()),
     env.DB.prepare("INSERT INTO hub_credentials (id, tenant_id, secret_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')").bind(credentialId, tenantId, pepperedHash),
     env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.provisioned', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
-  ]);
+  ];
+  await env.DB.batch(statements);
   return json({
     created: true,
     tenant_id: tenantId,
     display_name: displayName.trim(),
     hub_ingestion_secret: ingestionSecret,
-    warning: "Save this secret in a server-side secret store now. It is shown only once; never put it in browser code or source control.",
+    warning: "Save this secret in the company's encrypted integration record now. It is shown only once; never put it in browser code or source control.",
   }, 201);
 }
 
@@ -75,7 +91,7 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
   const tenantId = request.headers.get("x-seepsight-tenant") || "";
   const authorization = request.headers.get("authorization") || "";
   const match = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(authorization);
-  if (!tenantId || !match || !env.HUB_INGESTION_PEPPER) return error("Valid workspace administrator credentials are required.", 401);
+  if (!tenantId || !match || !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Valid workspace administrator credentials are required.", 401);
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
     "SELECT id, tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
@@ -159,7 +175,7 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   const tenantId = request.headers.get("x-seepsight-tenant") || "";
   const authorization = request.headers.get("authorization") || "";
   const match = /^Bearer ([A-Za-z0-9._~-]{32,200})$/.exec(authorization);
-  if (!tenantId || tenantId.length > 128 || !match || !env.HUB_INGESTION_PEPPER) return error("Valid Hub credentials are required.", 401);
+  if (!tenantId || tenantId.length > 128 || !match || !env.HUB_INGESTION_PEPPER || env.HUB_INGESTION_PEPPER.length < 32) return error("Valid Hub credentials are required.", 401);
   const secretHash = await sha256Hex(match[1] + env.HUB_INGESTION_PEPPER);
   const credential = await env.DB.prepare(
     "SELECT tenant_id FROM hub_credentials WHERE secret_hash = ? AND status = 'active' LIMIT 1",
