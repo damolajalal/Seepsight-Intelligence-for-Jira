@@ -14,14 +14,54 @@ modules:
       title: Seepsight Intelligence
       viewportSize: medium
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
-  function:
-    - key: resolver
-      handler: index.handler
+  jira:adminPage:
+    - key: seepsight-admin-config
+      resource: config
+      title: Seepsight Procurement
+      useAsConfig: true
+  rovo:agentConnector:
+    - key: seepsight-procurement-agent
+      name: Seepsight Procurement
+      description: Evidence-grounded procurement risk findings and supplier accountability insights from the linked Seepsight workspace.
+      conversationStarters:
+        - Summarise the latest procurement risks in my Seepsight workspace.
+        - Find evidence related to this Jira issue.
+        - What should the procurement reviewer verify next?
+      productContexts:
+        - jira
+      protocols:
+        agent2Agent:
+          version: '1.0'
+          jsonRpcTransport:
+            endpoint: seepsight-a2a-endpoint
+            streaming: false
+  endpoint:
+    - key: seepsight-a2a-endpoint
+      remote: seepsight-cloudflare
+      route:
+        path: /a2a/json-rpc
+      auth:
+        appUserToken:
+          enabled: true
+    - key: seepsight-pair-endpoint
+      remote: seepsight-cloudflare
+      route:
+        path: /api/v1/jira/pair
+      auth:
+        appUserToken:
+          enabled: true
 resources:
   - key: dashboard
     path: static/dashboard/build
   - key: issue-panel
     path: static/issue-panel/build
+  - key: config
+    path: static/config/build
+  - key: agent-resources
+    path: static/agent
+function:
+  - key: resolver
+    handler: index.handler
 app:
   id: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
   runtime:
@@ -35,4 +75,21 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - read:app-user-token
     - storage:app
+  external:
+    fetch:
+      backend:
+        - remote: seepsight-cloudflare
+remotes:
+  - key: seepsight-cloudflare
+    configurable:
+      name: Seepsight Cloudflare service
+      description: Secure connection to the Seepsight Procurement Intelligence service.
+      supportedPatterns:
+        - "*.workers.dev"
+    operations:
+      - compute
+      - storage
+    storage:
+      inScopeEUD: true
