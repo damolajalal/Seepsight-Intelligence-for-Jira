@@ -44,12 +44,12 @@ Atlassian Forge app -> Jira / Rovo agent connector
 
 ## Required security design
 
-1. Verify every Forge Invocation Token signature against Atlassian's published JWKS. Validate issuer, audience, expiry, app ID, installation ID, Jira cloud ID, and Jira account principal. Never trust tenant identity supplied by the request body.
+1. Verify every Forge Invocation Token signature against Atlassian's published JWKS. Validate issuer, audience, expiry, app ID, installation ID, and Jira cloud ID. Resolve the actual Jira user with the signed `x-forge-oauth-user` token and Jira `/myself`; do not assume the optional FIT `principal` claim is present. Never trust tenant identity supplied by the request body.
 2. Pair a Jira user to a Seepsight workspace only through a short-lived, single-use pairing flow initiated by an authenticated workspace administrator.
 3. Scope every Jira link, task, finding query, and audit event by tenant ID, Jira cloud ID, Jira account ID, and app installation ID as appropriate.
-4. Give the Hub a tenant-specific ingestion credential. Store only its cryptographic hash in D1; never log or return it after creation.
+4. Give the Hub a tenant-specific ingestion credential. Store only its cryptographic hash in D1. Return the random credential once over HTTPS to the authenticated Hub server for its immediate operation; do not persist or log the plaintext. Credentials expire after 15 minutes and overlap briefly to avoid invalidating concurrent Hub actions.
 5. Accept only completed, allowlisted findings from the Hub. Do not ingest raw procurement documents or unrestricted records by default.
-6. Use parameterised D1 queries, bounded result sizes, rate limits, request-size limits, and explicit CORS rules. CORS is not authentication.
+6. Use parameterised D1 queries, bounded result sizes, strict request-size limits, and explicit CORS rules. CORS is not authentication. A dedicated distributed rate limiter is not implemented yet and remains a production hardening item; do not imply that CORS provides rate limiting.
 7. Do not put API credentials, tokens, pairing codes, or procurement evidence in logs.
 8. Fail closed if identity, tenant membership, or D1 access cannot be verified.
 9. Keep the Rovo agent evidence-grounded. The current deterministic keyword matching is not an LLM; do not describe it as generative AI until a genuinely free, approved inference provider is separately verified.
@@ -59,10 +59,10 @@ Atlassian Forge app -> Jira / Rovo agent connector
 1. Implement a small TypeScript Cloudflare Worker using the A2A 1.0 JSON-RPC contract already used by the Rovo connector design.
 2. Port Forge FIT verification and the existing tenant/pairing safeguards to the Worker.
 3. Create the D1 schema and parameterised repository functions for tenant links, pairing, findings snapshots, audit events, and A2A tasks.
-4. Add a tenant-scoped Hub-to-Worker findings sync contract and update the Streamlit Hub to publish only completed, allowlisted findings.
-5. Add tests for token validation, replay/expiry, cross-tenant isolation, revoked links, ingestion authentication, A2A methods, and limit/error handling.
+4. Add a tenant-scoped Hub-to-Worker findings sync contract and update the Streamlit Hub to publish only completed, allowlisted findings. The current Hub integration page, tenant provisioning, status, pairing, and sync handlers are implemented in source.
+5. Add tests for token validation, replay/expiry, cross-tenant isolation, revoked links, ingestion authentication, A2A methods, and limit/error handling. Current CI covers Worker type-checking, D1 schema validation, HTTP/auth boundary tests, and static security contracts; full live D1 concurrency and cross-tenant integration tests remain a deployment gate.
 6. Only after code and tests are ready, guide the user through creating a Cloudflare Free account and deploying the Worker and D1 database. Do not ask for a card or select a paid plan. Stop if the dashboard requires a paid upgrade or payment.
-7. Once a real HTTPS endpoint exists, add the Forge remote, endpoint, and `rovo:agentConnector` manifest modules. Then install and test Rovo in the development Jira site.
+7. The Forge remote, A2A endpoint, `rovo:agentConnector`, and Jira pairing UI are now present in source with a deliberately invalid example Worker URL. Replace it only after a real Free-plan Worker URL exists, then install and test Rovo in the development Jira site.
 
 ## Explicitly paused
 
