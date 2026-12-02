@@ -78,6 +78,7 @@ async function provisionTenant(request: Request, env: Env): Promise<Response> {
     env.DB.prepare("INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'tenant.provisioned', ?)").bind(crypto.randomUUID(), tenantId, JSON.stringify({ credential_id: credentialId })),
   ];
   await env.DB.batch(statements);
+  await pruneTenantData(env, tenantId);
   return json({
     created: true,
     tenant_id: tenantId,
@@ -170,6 +171,20 @@ async function jiraContext(request: Request, env: Env): Promise<Response> {
   } catch (e) {
     return error(e instanceof Error ? e.message : "Jira identity could not be verified.", 401);
   }
+}
+
+
+async function pruneTenantData(env: Env, tenantId: string): Promise<void> {
+  // Keep only the newest findings snapshot, last 100 tasks, and last 500 audit
+  // events per tenant. Expired/used pairing codes and revoked credentials are
+  // removed after a one-day recovery window to bound D1 Free storage.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM findings_snapshots WHERE tenant_id = ? AND id NOT IN (SELECT id FROM findings_snapshots WHERE tenant_id = ? ORDER BY received_at DESC LIMIT 1)").bind(tenantId, tenantId),
+    env.DB.prepare("DELETE FROM a2a_tasks WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM a2a_tasks WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100)").bind(tenantId, tenantId),
+    env.DB.prepare("DELETE FROM audit_events WHERE tenant_id = ? AND rowid NOT IN (SELECT rowid FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500)").bind(tenantId, tenantId),
+    env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND created_at < datetime('now', '-1 day')").bind(tenantId),
+    env.DB.prepare("DELETE FROM hub_credentials WHERE tenant_id = ? AND status = 'revoked'").bind(tenantId),
+  ]);
 }
 
 async function hubIngest(request: Request, env: Env): Promise<Response> {
@@ -273,6 +288,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
     const task = { id: taskId, contextId, status: { state: "TASK_STATE_COMPLETED", message: { role: "ROLE_AGENT", taskId, contextId, parts: [{ type: "text", text: responseText }] } } };
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
     await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
+    await pruneTenantData(env, link.tenant_id);
     return json({ jsonrpc: "2.0", id: requestId, result: { task } });
   }
 
