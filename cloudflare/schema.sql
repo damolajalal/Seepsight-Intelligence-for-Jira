@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
   created_by_credential_id TEXT NOT NULL REFERENCES hub_credentials(id),
   expires_at TEXT NOT NULL,
   used_at TEXT,
+  redemption_id TEXT UNIQUE,
   redeemed_cloud_id TEXT,
   redeemed_account_id TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
