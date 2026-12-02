@@ -207,11 +207,14 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
 
 async function jiraContext(request: Request, env: Env): Promise<Response> {
   const bearer = request.headers.get("authorization") || "";
-  if (!bearer.startsWith("Bearer ")) return error("Forge identity is required.", 401);
+  const userToken = request.headers.get("x-forge-oauth-user") || "";
+  if (!bearer.startsWith("Bearer ") || !userToken) return error("Forge user authentication is required.", 401);
   try {
     const identity = await verifyForgeToken(bearer.slice(7), env);
-    const accountId = identity.accountId;
-    if (!accountId) return error("A signed-in Jira user is required.", 401);
+    const accountId = await resolveJiraUser(userToken, identity);
+    if (identity.accountId && identity.accountId !== accountId) {
+      return error("Jira account context does not match the signed-in user.", 401);
+    }
     const row = await env.DB.prepare(
       "SELECT t.display_name FROM jira_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.cloud_id = ? AND l.account_id = ? AND l.installation_id = ? AND l.status = 'active' AND t.status = 'active' LIMIT 1",
     ).bind(identity.cloudId, accountId, identity.installationId).first<{ display_name: string }>();
