@@ -73,8 +73,8 @@ When fetching Jira data, use the end-user token (`x-forge-oauth-user`) rather th
 - No verified public HTTPS host for the remote A2A service.
 - No deployed A2A JSON-RPC endpoint or task store.
 - No verified installation lifecycle or tenant mapping flow.
-- The Seepsight API is not deployed; its findings endpoint and detector-schema normalisation are not implemented.
-- The existing Forge manifest still contains a placeholder app ID and has no Rovo module.
+- The Seepsight API is not deployed. A read-only latest-findings retrieval helper exists in the backend, but its production behaviour has not been verified against a deployed service and real company workspaces.
+- The Forge manifest contains the registered Seepsight app ID, but it has no `rovo:agentConnector`, remote, or endpoint module yet.
 
 Do not add a placeholder remote URL or claim the agent is available in Jira until the service is deployed, FIT validation is tested, and the manifest points to the verified endpoint.
 
