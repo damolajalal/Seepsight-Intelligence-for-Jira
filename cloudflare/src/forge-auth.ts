@@ -25,7 +25,9 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const jwk = jwks.keys?.find((key) => key.kid === header.kid);
   if (!jwk) throw new Error("Unknown Forge signing key.");
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const signature = Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const signaturePart = parts[2].replace(/-/g, "+").replace(/_/g, "/");
+  const signaturePadded = signaturePart + "=".repeat((4 - signaturePart.length % 4) % 4);
+  const signature = Uint8Array.from(atob(signaturePadded), (c) => c.charCodeAt(0));
   const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
   const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, signed);
   if (!valid) throw new Error("Forge token signature is invalid.");
@@ -44,7 +46,7 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
       typeof claims.exp !== "number" || claims.exp <= now ||
       typeof claims.nbf !== "number" || claims.nbf > now ||
       typeof claims.iat !== "number" || claims.iat > now + 60 ||
-      typeof cloudId !== "string" || typeof accountId !== "string" ||
+      typeof cloudId !== "string" || (accountId !== undefined && typeof accountId !== "string") ||
       typeof installationId !== "string" || typeof apiBaseUrl !== "string") {
     throw new Error("Forge identity claims are incomplete or invalid.");
   }
@@ -53,7 +55,7 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
       url.pathname !== `/ex/jira/${cloudId}` || url.search || url.hash) {
     throw new Error("Signed Jira API context is invalid.");
   }
-  return { appId: env.FORGE_APP_ID, cloudId, accountId, installationId, apiBaseUrl };
+  return { appId: env.FORGE_APP_ID, cloudId, accountId: typeof accountId === "string" ? accountId : undefined, installationId, apiBaseUrl };
 }
 
 export async function resolveJiraUser(token: string, identity: ForgeIdentity): Promise<string> {
