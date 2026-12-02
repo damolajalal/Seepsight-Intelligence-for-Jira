@@ -92,3 +92,28 @@ def test_retry_in_same_context_uses_a_new_task_id():
 
     assert first["contextId"] == retry["contextId"]
     assert first["id"] != retry["id"]
+
+
+def test_verified_findings_response_discloses_snapshot_scope_and_request():
+    from app.rovo_agent import build_verified_findings_message
+
+    response = build_verified_findings_message(
+        {"parts": [{"text": "Check whether the supplier has repeated short deliveries."}]},
+        {"company_name": "Example Workspace"},
+        {
+            "analysis_id": "analysis-2026-12",
+            "returned_count": 1,
+            "findings": [{
+                "finding_id": "F-100",
+                "finding_type": "Short delivery",
+                "entity": "Example Supplier",
+                "severity": "High",
+                "affected_orders": 2,
+            }],
+        },
+    )
+
+    assert "not semantic matching against the Jira request" in response
+    assert "Check whether the supplier has repeated short deliveries." in response
+    assert "F-100" in response
+    assert "not, by itself, confirmed loss" in response
