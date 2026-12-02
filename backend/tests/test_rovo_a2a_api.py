@@ -159,6 +159,31 @@ def test_task_lookup_is_private_to_invoking_user(monkeypatch):
     assert denied["error"]["data"][0]["reason"] == "TASK_NOT_FOUND"
 
 
+def test_task_lookup_is_private_to_invoking_site_and_installation(monkeypatch):
+    db = FakeFirestore()
+    monkeypatch.setattr(main, "_firestore_client", lambda: db)
+    accepted = main.rovo_a2a_json_rpc({
+        "jsonrpc": "2.0",
+        "id": "request-1",
+        "method": "SendMessage",
+        "params": {"message": {"parts": [{"text": "Check this."}]}},
+    }, identity())
+    task_id = accepted["result"]["task"]["id"]
+
+    for other_identity in (
+        identity(cloud_id="different-site"),
+        identity(installation_id="different-installation"),
+    ):
+        denied = main.rovo_a2a_json_rpc({
+            "jsonrpc": "2.0",
+            "id": "request-cross-boundary",
+            "method": "GetTask",
+            "params": {"id": task_id},
+        }, other_identity)
+        assert denied["error"]["code"] == -32001
+        assert denied["error"]["data"][0]["reason"] == "TASK_NOT_FOUND"
+
+
 def test_completed_task_cannot_be_canceled(monkeypatch):
     db = FakeFirestore()
     monkeypatch.setattr(main, "_firestore_client", lambda: db)
