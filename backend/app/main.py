@@ -522,7 +522,7 @@ def rovo_a2a_json_rpc(
         if task is None:
             try:
                 findings_result = list_latest_findings(
-                    _firestore_client(), membership, identity, limit=10
+                    _firestore_client(), membership, identity, limit=50
                 )
             except Exception:
                 return _a2a_error(request_id, -32603, "The linked Seepsight findings are temporarily unavailable.")
