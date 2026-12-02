@@ -17,7 +17,7 @@ The Assignable Agent route is selected because the product goal includes assigni
 - **Jira / Forge:** registers the agent and supplies trusted invocation context.
 - **Seepsight remote agent:** a separate service implementing Atlassian's Jira-compatible A2A 1.0 JSON-RPC subset.
 - **Seepsight intelligence:** eventually reads authorised, normalised findings and evidence from the Seepsight API / Firestore.
-- **Current development mode:** controlled Jira sample issues only. Until the Hub API is deployed and linked, the agent must say it cannot access live Seepsight findings.
+- **Current development mode:** the backend has a read-only path to retrieve the linked company's latest completed Firestore analysis after verifying the Jira user's active membership. This path is not production-verified because the API is not deployed.
 
 The remote agent may share the existing FastAPI service deployment, but its A2A routes, request authentication, tenant mapping, task state and data access must remain clearly separated from the existing Forge Remote FIT API routes.
 
@@ -92,7 +92,7 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 - Added authenticated `POST /a2a/json-rpc` in `backend/app/main.py`. The route validates the Forge Invocation Token, resolves the invoking Jira user through the signed `appUserToken` and Jira `/myself` API, and currently handles `SendMessage`, `GetTask`, and `CancelTask`.
 - Added `POST /atlassian/installed` and `POST /atlassian/upgraded` lifecycle handlers. They verify the signed site/app/installation context and record the Jira installation without creating a Seepsight company link.
 - Tasks are stored in the existing Firestore project under `_rovo_agent_tasks`, keyed by a SHA-256 digest of Jira cloud, user, installation and task IDs. Reads are scoped to the same identity.
-- Current task responses are deliberately sample-stage: they acknowledge the Jira issue context and state that live Seepsight Hub evidence is not connected. They do not call an LLM or change Jira records. The current bounded retrieval is synchronous, so `SendMessage` returns a completed task and `GetTask` returns the same persisted result.
+- `SendMessage` verifies the Jira user's identity, resolves an active company membership, and then retrieves up to 50 allowlisted findings from that company's latest completed analysis. It applies literal keyword overlap to select up to 10 findings; this is not semantic search or an LLM assessment. If membership cannot be verified, it returns an unlinked response without accessing company findings. It does not change Jira records. The retrieval is synchronous, so `SendMessage` returns a completed task and `GetTask` returns the persisted result.
 - Added unit tests for task shape, task privacy, polling, cancellation behaviour and unsupported methods.
 - Added `.github/workflows/backend-tests.yml` to run backend pytest checks on relevant pushes and pull requests.
 
@@ -103,7 +103,7 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 - Deploy the A2A service to a verified HTTPS host.
 - Add the Forge `rovo:agentConnector`, remote, endpoint, trigger and least-privilege scopes using that real host.
 - Install/upgrade the Forge app and test assignment, @mention and Rovo Chat on `seepsight.atlassian.net`.
-- Only after Hub integration and tenant mapping are verified, replace the sample-stage response with evidence-backed procurement analysis.
+- After deployment, verify the read-only findings path against a development workspace and test company isolation, empty analyses, no-match cases and stale data before describing it as production-ready. Add an LLM only if a no-cost, approved provider and evidence-grounding safeguards are available.
 
 The A2A route is source code only at this stage; it is not deployed or reachable by Jira.
 
