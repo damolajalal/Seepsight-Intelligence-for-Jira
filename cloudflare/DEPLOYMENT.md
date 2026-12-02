@@ -95,7 +95,7 @@ The Hub's Integrations page will then provision/rotate a D1 tenant credential fo
 6. Install/upgrade the app in the development Jira site. The development site must have Rovo enabled, and the user testing the agent must be an app contributor.
 7. Open Seepsight → Integrations as a company owner/admin, generate a one-time pairing code, then enter it in the Jira project → Connect Seepsight page. Jira administrators can also use Manage Apps → Seepsight Procurement configuration.
 8. Return to Seepsight → Integrations and sync the latest saved completed findings.
-9. Test agent assignment, @mentions, Rovo Chat, task polling, findings retrieval, unlinking and tenant isolation.
+9. Test agent assignment, @mentions, Rovo Chat, task polling, findings retrieval, individual unlinking, company-admin revoke-all and tenant isolation.
 
 The Rovo connector changes the app system user's mentionability: the app system user is no longer mentionable and the Rovo agent identity becomes mentionable. Review and accept this expected behaviour change when the Forge CLI prompts during development deployment.
 
