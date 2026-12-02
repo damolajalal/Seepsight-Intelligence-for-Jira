@@ -168,6 +168,16 @@ def revoke_jira_link(
         link = link_snapshot.to_dict() if link_snapshot.exists else {}
         if link.get("status") != "active":
             return False
+        # The signed Forge installation must match the installation that
+        # created this link. Older links without this field remain revocable
+        # by the authenticated Jira account that owns the link.
+        linked_installation = link.get("installation_id")
+        if linked_installation and linked_installation != installation_id:
+            raise PairingError("This Jira account link belongs to a different app installation.")
+        if link.get("cloud_id") and link.get("cloud_id") != cloud_id:
+            raise PairingError("The linked Jira site could not be verified.")
+        if link.get("account_id") and link.get("account_id") != account_id:
+            raise PairingError("The linked Jira account could not be verified.")
 
         uid = link.get("firebase_uid")
         company_id = link.get("company_id")
@@ -190,6 +200,7 @@ def revoke_jira_link(
             "revoked_at": now,
             "revoked_by_account_id": account_id,
             "revoked_by_installation_id": installation_id,
+            "revoked_by_actor_account_id": actor_account_id,
         })
         audit_ref = company_ref.collection("audit_events").document()
         txn.set(audit_ref, {
@@ -198,6 +209,7 @@ def revoke_jira_link(
             "atlassian_cloud_id": cloud_id,
             "atlassian_account_id": account_id,
             "atlassian_installation_id": installation_id,
+            "atlassian_actor_account_id": actor_account_id,
             "created_at": now,
         })
         return True
