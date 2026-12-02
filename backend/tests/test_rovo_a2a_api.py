@@ -56,6 +56,10 @@ def identity(account_id="user-1", cloud_id="site-1", installation_id="install-1"
 def test_send_message_returns_working_task_then_get_task_returns_result(monkeypatch):
     db = FakeFirestore()
     monkeypatch.setattr(main, "_firestore_client", lambda: db)
+    # An unlinked Jira identity must never trigger company findings retrieval.
+    def unexpected_findings_read(*args, **kwargs):
+        raise AssertionError("findings must not be read for an unlinked Jira identity")
+    monkeypatch.setattr(main, "list_latest_findings", unexpected_findings_read)
     payload = {
         "jsonrpc": "2.0",
         "id": "request-1",
@@ -81,6 +85,56 @@ def test_send_message_returns_working_task_then_get_task_returns_result(monkeypa
 
     assert polled["result"]["status"]["state"] == "TASK_STATE_COMPLETED"
     assert "PROC-9" in polled["result"]["status"]["message"]["parts"][0]["text"]
+
+
+def test_linked_send_message_uses_only_verified_membership_findings(monkeypatch):
+    db = FakeFirestore()
+    monkeypatch.setattr(main, "_firestore_client", lambda: db)
+    verified_membership = {
+        "company_id": "company-verified",
+        "company_name": "Verified Workspace",
+        "role": "admin",
+        "firebase_uid": "firebase-user",
+    }
+    seen = {}
+
+    def resolve_membership(db_arg, auth_arg, cloud_id, account_id):
+        seen["identity"] = (cloud_id, account_id)
+        return verified_membership
+
+    def read_findings(db_arg, membership, identity_arg, limit):
+        seen["membership"] = membership
+        seen["limit"] = limit
+        return {
+            "analysis_id": "analysis-verified",
+            "returned_count": 1,
+            "has_more": False,
+            "findings": [{
+                "finding_id": "F-verified",
+                "finding_type": "Short delivery",
+                "entity": "Supplier A",
+            }],
+        }
+
+    monkeypatch.setattr(main, "resolve_active_membership", resolve_membership)
+    monkeypatch.setattr(main, "list_latest_findings", read_findings)
+    result = main.rovo_a2a_json_rpc({
+        "jsonrpc": "2.0",
+        "id": "request-linked",
+        "method": "SendMessage",
+        "params": {"message": {"parts": [{"text": "Review this."}]}},
+    }, identity())
+
+    task_id = result["result"]["task"]["id"]
+    saved = next(iter(db.collections["_rovo_agent_tasks"].values()))["task"]
+    reply = saved["status"]["message"]["parts"][0]["text"]
+    assert seen["identity"] == ("site-1", "user-1")
+    assert seen["membership"] is verified_membership
+    assert seen["limit"] == 10
+    assert "Verified Workspace" in reply
+    assert "analysis-verified" in reply
+    assert "F-verified" in reply
+    assert task_id == saved["id"]
 
 
 def test_task_lookup_is_private_to_invoking_user(monkeypatch):
