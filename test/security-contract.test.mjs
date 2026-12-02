@@ -106,6 +106,8 @@ test('Forge deployment is blocked until the real Worker and D1 are configured', 
   ]);
   assert.match(script, /example\.workers\.dev/);
   assert.match(script, /REPLACE_AFTER_CREATING_D1/);
+  assert.match(script, /healthz/);
+  assert.match(script, /AbortSignal\.timeout/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
