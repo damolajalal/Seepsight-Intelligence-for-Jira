@@ -90,6 +90,7 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(worker, /WHERE cloud_id = \? AND account_id = \? AND installation_id = \?/);
   assert.match(worker, /l\.status = 'active'/);
   assert.match(worker, /WHERE t\.id = \? AND t\.cloud_id = \? AND t\.account_id = \? AND t\.installation_id = \?/);
+  assert.match(worker, /JOIN tenants company ON company\.id = t\.tenant_id AND company\.status = 'active'/);
   assert.match(worker, /tenant_id = \?/);
   assert.match(worker, /context_id = \? AND tenant_id = \? AND cloud_id = \? AND account_id = \? AND installation_id = \?/);
   assert.match(worker, /jira\.account_unlinked/);
