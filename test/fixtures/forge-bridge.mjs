@@ -2,6 +2,7 @@ const params = new URLSearchParams(globalThis.location?.search || '');
 const issueState = params.get('issueState');
 const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
+let jiraLinked = false;
 
 export const view = {
   async getContext() {
@@ -55,6 +56,18 @@ export const permissions = {
   }
 };
 
-export async function invokeRemote() {
-  return { status: 200, body: { linked: true, company_name: 'Demo Company' } };
+export async function invokeRemote(options = {}) {
+  if (options.path === '/api/v1/jira/context') {
+    return { status: 200, body: jiraLinked ? { linked: true, company_name: 'Demo Company' } : { linked: false } };
+  }
+  if (options.path === '/api/v1/jira/pair') {
+    jiraLinked = true;
+    return { status: 200, body: { linked: true, company_name: 'Demo Company' } };
+  }
+  if (options.path === '/api/v1/jira/unlink') {
+    const revoked = jiraLinked;
+    jiraLinked = false;
+    return { status: 200, body: { linked: false, revoked } };
+  }
+  return { status: 404, body: { error: 'Unknown fixture route' } };
 }
