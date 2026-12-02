@@ -27,6 +27,7 @@ describe("optional Cloudflare Workers AI adapter", () => {
     });
     expect(result.status).toBe("accepted");
     expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]?.[0]).toBe("@cf/meta/llama-3.1-8b-instruct-fp8-fast");
     const [, input] = run.mock.calls[0] as [string, { messages: Array<{ content: string }> }];
     const prompt = input.messages[1].content;
     expect(prompt).toContain("F-101");
