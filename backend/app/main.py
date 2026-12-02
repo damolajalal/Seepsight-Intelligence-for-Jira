@@ -15,7 +15,7 @@ from firebase_admin import firestore
 
 from .forge_auth import FitValidationError, ForgeIdentity, validate_forge_token
 from .tenant import TenantAccessError, resolve_active_membership
-from .pairing import PairingError, redeem_pairing_code, revoke_jira_link
+from .pairing import PairingError, issue_pairing_code, redeem_pairing_code, revoke_jira_link
 from .workspace import WorkspaceDataError, get_overview, list_analyses, list_latest_findings
 
 
@@ -99,6 +99,39 @@ def jira_context(
         "role": membership["role"],
         "jira_site": identity.cloud_id,
     }
+
+
+def _firebase_user_uid(authorization: str | None = Header(default=None)) -> str:
+    """Verify a Seepsight Firebase ID token and return its trusted UID."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="A signed-in Seepsight account is required.")
+    token = authorization[7:].strip()
+    try:
+        claims = firebase_auth.verify_id_token(token, app=_firebase_app())
+        uid = claims.get("uid") if isinstance(claims, dict) else None
+        if not isinstance(uid, str) or not uid.strip():
+            raise ValueError("Firebase token has no UID.")
+        return uid
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The Seepsight sign-in could not be verified.") from exc
+
+
+@app.post("/api/v1/jira/pairing-code")
+def create_jira_pairing_code(firebase_uid: str = Depends(_firebase_user_uid)):
+    """Issue a one-time Jira pairing code to a verified company owner/admin."""
+    try:
+        return issue_pairing_code(
+            _firestore_client(),
+            _firebase_auth_client(),
+            firebase_uid,
+        )
+    except PairingError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="A Jira pairing code could not be created. Please retry.",
+        ) from exc
 
 
 class PairingRequest(BaseModel):
