@@ -30,12 +30,12 @@ const CONCEPTS: Record<string, string[]> = {
     "price variance", "price increase", "price creep", "overcharge", "overcharged",
     "inflated price", "inflated invoice", "invoice higher", "charged more",
     "above purchase order", "above po price", "unit price discrepancy", "excess pricing",
-    "cost escalation", "supplier charging more",
+    "cost escalation", "supplier charging more", "charging us more", "charging more", "price above po", "higher than po", "more than po", "agreed po price",
   ],
   approval_delay: [
     "approval delay", "delayed approval", "slow approval", "pending approval",
     "approval bottleneck", "approval backlog", "long approval time", "approval ageing",
-    "approval aging", "stuck for approval", "waiting for approval",
+    "approval aging", "slow approvals", "pending approvals", "stuck for approval", "waiting for approval", "stuck waiting for sign off", "waiting for sign off", "sign off backlog", "sign off delay",
   ],
   supplier_decline: [
     "supplier decline", "declining supplier", "supplier performance decline",
