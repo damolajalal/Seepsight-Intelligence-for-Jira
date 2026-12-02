@@ -15,13 +15,18 @@ class Snapshot:
 
 
 class Document:
-    def __init__(self, value=None, children=None):
+    def __init__(self, value=None, children=None, doc_id="doc"):
         self.value = value
         self.children = children or {}
         self.writes = []
+        self.id = doc_id
+        self.exists = value is not None
+
+    def to_dict(self):
+        return self.value
 
     def get(self):
-        return Snapshot(self.value)
+        return Snapshot(self.value, self.id)
 
     def collection(self, name):
         return self.children.setdefault(name, Collection({}))
