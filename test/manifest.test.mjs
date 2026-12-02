@@ -32,6 +32,10 @@ test('Forge remote endpoints and user authentication are wired correctly', () =>
 
   const [config] = manifest.modules['jira:adminPage'];
   assert.equal(config.useAsConfig, true);
+  const pairingPage = manifest.modules['jira:projectPage'].find((page) => page.key === 'seepsight-user-pairing');
+  assert.ok(pairingPage);
+  assert.equal(pairingPage.resolver.endpoint, 'seepsight-pair-endpoint');
+  assert.equal(pairingPage.resource, 'config');
   assert.equal(config.resolver.endpoint, 'seepsight-pair-endpoint');
   assert.equal(config.resource, 'config');
 });
