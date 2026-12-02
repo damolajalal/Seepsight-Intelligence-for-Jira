@@ -34,7 +34,7 @@ Create the schema remotely:
 npx wrangler d1 execute seepsight-rovo --remote --file=./schema.sql
 ```
 
-Generate three independent secrets. Do not reuse passwords or commit the values:
+Generate two independent secrets. Do not reuse passwords or commit the values:
 
 - `BOOTSTRAP_TOKEN`: at least 32 random bytes.
 - `HUB_INGESTION_PEPPER`: at least 32 random bytes, independent of the bootstrap token.
@@ -84,7 +84,7 @@ The Hub's Integrations page will then provision/rotate a D1 tenant credential fo
 4. Set up the company Jira connection.
 5. Generate a one-time pairing code.
 6. Add the actual Worker URL as a Forge Remote and permitted egress host.
-7. Add the Forge resolver UI for pairing and the `rovo:agentConnector` manifest module using that real endpoint.
-8. Install the updated Forge app in the development Jira site and test pairing, Rovo assignment, @mentions, Rovo Chat, and findings retrieval.
+6. Add the Forge resolver UI for pairing and the `rovo:agentConnector` manifest module using that real endpoint.
+7. Install the updated Forge app in the development Jira site and test pairing, Rovo assignment, @mentions, Rovo Chat, and findings retrieval.
 
 Do not register a placeholder URL in Forge. Do not claim Rovo is live until the actual A2A endpoint has passed these tests.
