@@ -15,7 +15,7 @@ This directory contains the external A2A backend for the Forge-registered **Seep
 
 ## Forge registration
 
-The Forge manifest registers `rovo:agentConnector` as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, and includes a Jira admin configuration page for one-time pairing.
+The Forge manifest registers `rovo:agentConnector` as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, includes a Jira admin configuration page, and adds a project-level pairing page so each authorised Jira user can link their own account.
 
 The remote is static because every Seepsight customer uses the same backend. Its current `baseUrl` is a deliberate placeholder (`https://seepsight-rovo-api.example.workers.dev`) until the user's Cloudflare Worker is created. Replace it with the exact HTTPS `workers.dev` URL printed by Wrangler before deploying the Forge app. Do not deploy while the placeholder remains. No customer-managed remote permission is enabled.
 
@@ -41,7 +41,7 @@ Cloudflare D1 is external to Atlassian; procurement findings stored there are go
 - Tenant and installation checks, including protection against concurrent cross-tenant Jira link transfer.
 - Bounded per-tenant retention: latest findings snapshot, 100 tasks and 500 audit events.
 - Worker HTTP/auth tests, D1 schema validation, type-checking and dependency audit.
-- Jira admin pairing UI and Forge manifest connector registration.
+- Jira admin pairing UI, regular-user project pairing UI, and Forge manifest connector registration.
 - Seepsight Hub Integrations page that provisions a company tenant, generates pairing codes and syncs only allowlisted findings.
 
 ## Remaining implementation gates
