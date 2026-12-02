@@ -144,3 +144,48 @@ This section supersedes the earlier deployment assumption that the Rovo backend 
 8. Install and test assignment, @mention, Rovo Chat, findings retrieval, task polling, and tenant isolation in the development Jira site.
 
 Do not call this complete or live until all deployment gates and live Jira tests pass.
+
+## Superseding implementation status — 2 December 2026
+
+This section supersedes earlier statements in this document that the Forge manifest has no connector or that Hub credentials are persisted encrypted in Firestore.
+
+### Current selected architecture
+
+- Rovo backend: Cloudflare Workers Free + D1 Free.
+- AWS Lambda/API Gateway/IAM/CloudWatch code remains in the repository, untouched and paused. No AWS resources have been created.
+- Google Cloud Run and Workload Identity Federation are not used by this backend. The existing Streamlit Hub still uses Firebase Authentication and Firestore for sign-in and company workspaces; that is not being rewritten in this migration.
+- The Hub publishes only the latest saved, completed, allowlisted findings snapshot after a company owner/admin clicks Sync. Raw purchase orders, invoices, receipts and source datasets are not sent.
+- D1 stores company-to-tenant mappings, hashed Hub credentials, one-time pairing codes, Jira links, findings snapshots, audit events and A2A tasks.
+- The Hub provisions/rotates a tenant credential with its server-side bootstrap secret, uses the plaintext credential only for the immediate API request, and discards it. D1 stores only its hash; no plaintext credential or additional integration-secret record is saved in Firestore.
+
+### Implemented in source
+
+- cloudflare/src/index.ts: tenant provisioning, credential rotation, one-time pairing, findings ingestion, Jira link status and A2A JSON-RPC handlers.
+- cloudflare/src/forge-auth.ts: verifies Forge FIT signatures against Atlassian JWKS and reads the documented app.installation.id and installation context claims. Rovo requests use the x-forge-oauth-user token and Jira /myself to resolve the actual invoking user.
+- cloudflare/schema.sql: D1 tenant, credential, pairing, Jira link, findings, audit and task tables.
+- pages/integrations.py in the Seepsight Hub: owner/admin-only provisioning, pairing-code generation and sync of completed allowlisted findings.
+- Forge manifest.yml: registers rovo:agentConnector as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, a Jira admin pairing page, and a customer-managed remote restricted to *.workers.dev. The real URL is intentionally not committed as a placeholder.
+- static/config: Jira admin pairing UI that consumes the Hub's one-time code through a Forge Remote invocation.
+- cloudflare/DEPLOYMENT.md: no-cost Cloudflare Free runbook.
+
+### Agent behaviour limitation
+
+The current Rovo Worker is read-only and performs literal keyword overlap against the latest synced findings snapshot. It does not use an LLM or semantic retrieval. It must describe matches as indicators, not confirmed losses, and must not claim to have modified Jira issues. Streaming is disabled; the synchronous A2A flow returns completed tasks and supports task polling for stored results.
+
+### Verified checks
+
+- Cloudflare Worker CI passed, including dependency audit, D1 schema validation, TypeScript type-check and unit tests. The latest verified successful Worker run also included the cross-tenant pairing race guard.
+- Forge CI previously passed for the pre-connector baseline. The newer run that includes the connector manifest and pairing UI must be checked after its completion; a previous run failed because a security-contract test had not yet been updated for the newly required read:app-user-token scope and because the Forge bridge dependency needed a security patch.
+- Live Atlassian FIT/A2A invocations have not yet been tested. No Cloudflare Worker or D1 database has been deployed or created.
+
+### Remaining gates before deployment
+
+1. Confirm the latest Forge CI run passes with the updated @forge/bridge dependency and read:app-user-token scope.
+2. Add D1 integration tests for concurrent pairing redemption, tenant isolation, revoked links, credential rotation and task access.
+3. Confirm the Seepsight Hub repository checks and verify the Integrations page with the actual saved analysis schema.
+4. The user creates the Cloudflare D1 database and Worker only on the Free plan. Stop if a payment method or upgrade is required.
+5. Set Worker secrets through Wrangler, deploy, and verify /healthz.
+6. Add the resulting URL to Streamlit server-side secrets and test provisioning, pairing-code generation and findings sync.
+7. Configure the Forge customer-managed remote with the real workers.dev URL, pair the Jira site through the admin page, and run live assignment, @mention, Rovo Chat, task polling and tenant-isolation tests.
+
+Do not describe the connector as live or marketplace-ready until the live Jira tests pass.
