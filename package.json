@@ -21,5 +21,9 @@
     "@forge/cli": "latest",
     "esbuild": "latest",
     "@playwright/test": "^1.56.1"
+  },
+  "overrides": {
+    "linkify-it": "5.0.2",
+    "prosemirror-view": "1.42.3"
   }
 }
