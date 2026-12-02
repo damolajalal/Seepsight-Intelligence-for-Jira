@@ -102,6 +102,16 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(http, /replace\("T", " "\)/);
 });
 
+test('Hub credentials expire quickly without invalidating concurrent admin actions', async () => {
+  const worker = await read('../cloudflare/src/index.ts');
+  const schema = await read('../cloudflare/schema.sql');
+  assert.match(worker, /Date\.now\(\) \+ 15 \* 60 \* 1000/);
+  assert.ok((worker.match(/expires_at > CURRENT_TIMESTAMP/g) || []).length >= 5);
+  assert.match(worker, /status = 'revoked' OR expires_at <= CURRENT_TIMESTAMP/);
+  assert.match(schema, /expires_at TEXT NOT NULL/);
+  assert.doesNotMatch(worker, /UPDATE hub_credentials SET status = 'revoked'.*role = 'admin'/);
+});
+
 test('Forge deployment is blocked until the real Worker and D1 are configured', async () => {
   const [script, packageJson] = await Promise.all([
     read('../scripts/deploy-dev.mjs'),
