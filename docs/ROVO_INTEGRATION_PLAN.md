@@ -130,7 +130,7 @@ This section supersedes the earlier deployment assumption that the Rovo backend 
 - **Agent identity:** the Worker verifies Atlassian FIT signatures against Atlassian JWKS. For Rovo messages, it resolves the actual Jira account using the supplied user token and Jira `/myself` endpoint. It fails closed if the user is not explicitly paired to a Seepsight tenant.
 - **Evidence scope:** the Hub sync contains finding summaries only, not raw procurement source documents. Rovo uses literal keyword overlap against the latest synced snapshot; this is not semantic search or an LLM.
 - **Current implementation:** Worker, D1 schema, bootstrap tenant provisioning, credential rotation, one-time pairing and unlinking, findings ingestion, A2A handlers, unit tests, deployment runbook, Jira admin pairing/configuration UI, Forge Rovo connector manifest, and Hub Integrations page changes have been committed. Cloudflare Worker CI has passed; the latest Forge CI is being checked.
-- **Still not live:** no Cloudflare account resources or database have been created, no Worker URL exists, the customer-managed Forge remote has not been configured, and live Jira/Rovo tests have not been run. The connector module and admin pairing UI are now present in source.
+- **Still not live:** no Cloudflare account resources or database have been created, no Worker URL exists, the fixed Forge remote still contains a deployment-blocking example URL, and live Jira/Rovo tests have not been run. The connector module and admin pairing UI are present in source.
 
 ### Deployment readiness gates
 
@@ -164,7 +164,7 @@ This section supersedes earlier statements in this document that the Forge manif
 - cloudflare/src/forge-auth.ts: verifies Forge FIT signatures against Atlassian JWKS and reads the documented app.installation.id and installation context claims. Rovo requests use the x-forge-oauth-user token and Jira /myself to resolve the actual invoking user.
 - cloudflare/schema.sql: D1 tenant, credential, pairing, Jira link, findings, audit and task tables.
 - pages/integrations.py in the Seepsight Hub: owner/admin-only provisioning, pairing-code generation and sync of completed allowlisted findings.
-- Forge manifest.yml: registers rovo:agentConnector as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, a Jira admin pairing page, and a customer-managed remote restricted to *.workers.dev. The real URL is intentionally not committed as a placeholder.
+- Forge manifest.yml: registers rovo:agentConnector as **Seepsight Procurement**, declares A2A 1.0 JSON-RPC, a Jira admin pairing page, and a fixed Cloudflare remote. Its current example URL is intentionally blocked by the guarded deployment script until the real Worker URL is inserted.
 - static/config: Jira admin pairing UI that consumes the Hub's one-time code through a Forge Remote invocation.
 - cloudflare/DEPLOYMENT.md: no-cost Cloudflare Free runbook.
 
@@ -186,6 +186,11 @@ The current Rovo Worker is read-only and performs literal keyword overlap agains
 4. The user creates the Cloudflare D1 database and Worker only on the Free plan. Stop if a payment method or upgrade is required.
 5. Set Worker secrets through Wrangler, deploy, and verify /healthz.
 6. Add the resulting URL to Streamlit server-side secrets and test provisioning, pairing-code generation and findings sync.
-7. Configure the Forge customer-managed remote with the real workers.dev URL, pair the Jira site through the admin page, and run live assignment, @mention, Rovo Chat, task polling and tenant-isolation tests.
+7. Replace the fixed Forge remote's example URL with the real workers.dev URL, run the guarded development deployment, pair the Jira site through the admin page, and run live assignment, @mention, Rovo Chat, task polling and tenant-isolation tests.
 
 Do not describe the connector as live or marketplace-ready until the live Jira tests pass.
+
+
+### Fixed remote deployment choice
+
+The backend is a single Seepsight SaaS service shared across customer installations, so the Forge manifest now uses a static remote instead of customer-managed egress. This follows Atlassian's guidance to use static remotes when the destination is fixed. The Jira admin page only pairs/unpairs the signed-in account; it does not ask each Jira customer to configure a backend URL. The manifest's example URL is a deliberate blocker until the actual Cloudflare Worker URL exists. The `npm run deploy:dev` script refuses deployment while the example URL or D1 database placeholder remains, and always deploys to the Forge development environment.
