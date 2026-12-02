@@ -25,7 +25,7 @@ This directory is a separate deployment target. It does not replace or delete th
 - Linked-account status (`GET /api/v1/jira/context`).
 - Tenant-scoped completed findings ingestion (`POST /api/v1/hub/findings`).
 - A2A `SendMessage`, `GetTask`, and `CancelTask` handlers with tenant and installation checks.
-- D1 tables for tenants, credentials, pairing codes, Jira links, findings, audit events, and A2A tasks.
+- D1 tables for tenants, credentials, pairing codes, Jira links, findings, audit events, and A2A tasks, with bounded per-tenant retention (latest findings snapshot, 100 tasks, 500 audit events).
 - Unit tests for Worker HTTP boundaries, CORS, and malformed/unsupported FITs.
 
 ## Remaining implementation gates
