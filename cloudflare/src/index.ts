@@ -23,12 +23,14 @@ function withCors(response: Response, request: Request): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
+class RequestBodyError extends Error {}
+
 async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<string, unknown>> {
   const rawLength = request.headers.get("content-length");
   if (rawLength && (!/^\\d+$/.test(rawLength) || Number(rawLength) > maxBytes)) {
-    throw new Error("Request body is too large or has an invalid length.");
+    throw new RequestBodyError("Request body is too large or has an invalid length.");
   }
-  if (!request.body) throw new Error("A JSON request body is required.");
+  if (!request.body) throw new RequestBodyError("A JSON request body is required.");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -39,7 +41,7 @@ async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<st
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel();
-        throw new Error("Request body is too large.");
+        throw new RequestBodyError("Request body is too large.");
       }
       chunks.push(value);
     }
@@ -52,8 +54,13 @@ async function bodyJson(request: Request, maxBytes = 256_000): Promise<Record<st
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const value = JSON.parse(new TextDecoder().decode(bytes));
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("A JSON object is required.");
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new RequestBodyError("A valid JSON request body is required.");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new RequestBodyError("A JSON object is required.");
   return value as Record<string, unknown>;
 }
 
@@ -465,7 +472,9 @@ export default {
       else if (url.pathname === "/a2a/json-rpc" && request.method === "POST") response = await a2a(request, env);
       else response = error("Not found.", 404);
     } catch (e) {
-      response = error(e instanceof Error ? e.message : "Request failed.", 400);
+      response = e instanceof RequestBodyError
+        ? error(e.message, 400)
+        : error("The request could not be processed. Please try again.", 500);
     }
     return withCors(response, request);
   },
