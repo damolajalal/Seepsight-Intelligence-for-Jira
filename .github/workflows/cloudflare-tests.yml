@@ -30,6 +30,8 @@ jobs:
         run: npm install
       - name: Audit Worker toolchain dependencies
         run: npm audit --audit-level=high
+      - name: Validate D1 schema locally
+        run: npx wrangler d1 execute seepsight-rovo --local --file=./schema.sql
       - name: Type-check Worker
         run: npm run typecheck
       - name: Run unit tests
