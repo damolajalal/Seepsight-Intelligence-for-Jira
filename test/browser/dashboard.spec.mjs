@@ -114,10 +114,12 @@ test('sample action completion is local and visibly updates its row', async ({ p
 
 test('dashboard remains within a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const menuToggle = page.getByRole('button', { name: 'Open navigation' });
+  const menuToggle = page.locator('#menu-toggle');
   await expect(menuToggle).toBeVisible();
+  await expect(menuToggle).toHaveAttribute('aria-label', 'Open navigation');
   await menuToggle.click();
   await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(menuToggle).toHaveAttribute('aria-label', 'Close navigation');
   await page.locator('.nav-item[data-view="suppliers"]').click();
   await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#page-title')).toHaveText('Suppliers');
