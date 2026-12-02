@@ -19,6 +19,8 @@ modules:
       resource: config
       title: Seepsight Procurement
       useAsConfig: true
+      resolver:
+        endpoint: seepsight-pair-endpoint
   rovo:agentConnector:
     - key: seepsight-procurement-agent
       name: Seepsight Procurement
@@ -45,8 +47,6 @@ modules:
           enabled: true
     - key: seepsight-pair-endpoint
       remote: seepsight-cloudflare
-      route:
-        path: /api/v1/jira/pair
       auth:
         appUserToken:
           enabled: true
@@ -57,8 +57,6 @@ resources:
     path: static/issue-panel/build
   - key: config
     path: static/config/build
-  - key: agent-resources
-    path: static/agent
 function:
   - key: resolver
     handler: index.handler
@@ -77,10 +75,6 @@ permissions:
     - write:jira-work
     - read:app-user-token
     - storage:app
-  external:
-    fetch:
-      backend:
-        - remote: seepsight-cloudflare
 remotes:
   - key: seepsight-cloudflare
     configurable:
