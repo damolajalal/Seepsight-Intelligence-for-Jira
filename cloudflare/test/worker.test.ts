@@ -60,13 +60,14 @@ describe("Worker HTTP boundary", () => {
       new Request("https://worker.example/api/v1/admin/tenants", { method: "POST", body: JSON.stringify({ display_name: "Example", external_company_id: "company-1" }) }),
       new Request("https://worker.example/api/v1/hub/pairing-codes", { method: "POST" }),
       new Request("https://worker.example/api/v1/hub/status", { method: "GET" }),
+      new Request("https://worker.example/api/v1/hub/revoke-all", { method: "POST" }),
       new Request("https://worker.example/api/v1/hub/findings", { method: "POST", body: JSON.stringify({}) }),
       new Request("https://worker.example/api/v1/jira/pair", { method: "POST", body: JSON.stringify({ code: "invalid" }) }),
       new Request("https://worker.example/api/v1/jira/unlink", { method: "POST", body: JSON.stringify({}) }),
       new Request("https://worker.example/a2a/json-rpc", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "SendMessage", params: {} }) }),
     ];
     const responses = await Promise.all(requests.map((request) => worker.fetch(request, env)));
-    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401, 401, 401]);
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401, 401, 401, 401]);
   });
 
   it("accepts a numeric Content-Length header before reaching the database", async () => {
