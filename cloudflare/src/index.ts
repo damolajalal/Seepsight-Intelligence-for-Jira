@@ -206,8 +206,8 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
   const analysisId = payload.analysis_id;
   const findings = payload.findings;
   if (typeof analysisId !== "string" || !analysisId.trim() || analysisId.length > 160 ||
-      payload.results_status !== "complete" || !Array.isArray(findings) || findings.length > 500) {
-    return error("Only a completed analysis with up to 500 findings can be synced.");
+      payload.results_status !== "complete" || !Array.isArray(findings) || findings.length > 100) {
+    return error("Only a completed analysis with up to 100 findings can be synced.");
   }
   const allowed = findings.map((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid finding.");
