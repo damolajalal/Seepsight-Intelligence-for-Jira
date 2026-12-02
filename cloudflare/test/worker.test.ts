@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import worker from "../src/index";
+import type { Env } from "../src/types";
+
+const env = {
+  FORGE_APP_ID: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a",
+  HUB_INGESTION_PEPPER: "test-only-pepper",
+  BOOTSTRAP_TOKEN: "test-only-bootstrap-token",
+  DB: {} as D1Database,
+} satisfies Env;
+
+describe("Worker HTTP boundary", () => {
+  it("exposes a non-sensitive health response", async () => {
+    const response = await worker.fetch(new Request("https://worker.example/healthz"), env);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok", service: "seepsight-rovo-api" });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("returns 404 for unknown routes", async () => {
+    const response = await worker.fetch(new Request("https://worker.example/not-a-route"), env);
+    expect(response.status).toBe(404);
+  });
+
+  it("answers preflight without granting an untrusted origin", async () => {
+    const allowed = await worker.fetch(new Request("https://worker.example/a2a/json-rpc", {
+      method: "OPTIONS", headers: { Origin: "https://example.atlassian.net" },
+    }), env);
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers.get("access-control-allow-origin")).toBe("https://example.atlassian.net");
+
+    const denied = await worker.fetch(new Request("https://worker.example/a2a/json-rpc", {
+      method: "OPTIONS", headers: { Origin: "https://attacker.example" },
+    }), env);
+    expect(denied.status).toBe(204);
+    expect(denied.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("rejects browser origins outside Atlassian domains", async () => {
+    const response = await worker.fetch(new Request("https://worker.example/healthz", {
+      headers: { Origin: "https://attacker.example" },
+    }), env);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
