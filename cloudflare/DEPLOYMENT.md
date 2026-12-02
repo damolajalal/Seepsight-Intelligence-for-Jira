@@ -10,6 +10,15 @@ This is the deployment route for the Jira/Rovo backend. It is separate from the 
 - Workers and D1 Free quotas are hard limits. If a limit is reached, pause and wait for reset; do not upgrade.
 - Creating a Cloudflare account and following these commands must not require activating a paid plan. If Cloudflare asks for payment or an upgrade, stop and report the screen.
 
+## Published Free-plan limits to observe
+
+- Workers Free: 100,000 requests per day and 10 ms CPU time per invocation.
+- D1 Free: 10 databases per account, 500 MB per database, 5 GB total account storage, 5 million rows read per day, and 100,000 rows written per day.
+- D1 Free Time Travel retention: 7 days.
+- Daily D1 limit enforcement causes queries to fail until the quota resets; do not upgrade to continue.
+
+The Worker intentionally caps each findings sync at 100 findings and prunes old snapshots, tasks, pairing codes, revoked credentials, and audit events to control CPU and storage. These published quotas are limits, not a promise of unlimited capacity.
+
 ## What the first deployment creates
 
 - One Cloudflare Worker named `seepsight-rovo-api`.
