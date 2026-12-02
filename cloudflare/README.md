@@ -1,6 +1,6 @@
 # Seepsight Rovo Worker (Cloudflare Free)
 
-This directory contains the external A2A backend for the Forge-registered **Seepsight Procurement** agent. It is separate from the retained AWS Lambda template and does not require Google Cloud Run or Workload Identity Federation.
+This directory contains the external A2A backend for the Forge-registered **Seepsight Procurement** agent. It is separate from the retained AWS Lambda template and does not require Google Cloud Run or Workload Identity Federation. The existing Streamlit Hub still relies on Firebase Authentication and Firestore for sign-in and company workspace records; this change does not remove those existing Firebase dependencies.
 
 ## Current endpoints
 
