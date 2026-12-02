@@ -47,5 +47,8 @@ jobs:
       - name: Run Chromium UI interaction tests
         run: npm run test:browser
 
+      - name: Disable Forge CLI analytics in CI
+        run: npx forge settings set usage-analytics false --non-interactive
+
       - name: Validate Forge manifest and module configuration
         run: npx forge lint
