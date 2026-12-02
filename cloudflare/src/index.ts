@@ -172,8 +172,8 @@ async function pairJiraAccount(request: Request, env: Env): Promise<Response> {
   if (typeof code !== "string" || code.length < 24 || code.length > 128) return error("A valid one-time pairing code is required.");
   const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
   const pairing = await env.DB.prepare(
-    "SELECT tenant_id FROM pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? LIMIT 1",
-  ).bind(codeHash, new Date().toISOString()).first<{ tenant_id: string }>();
+    "SELECT tenant_id FROM pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP LIMIT 1",
+  ).bind(codeHash).first<{ tenant_id: string }>();
   if (!pairing) return error("Pairing code is invalid, expired, or already used.", 400);
   const activeTenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'").bind(pairing.tenant_id).first();
   if (!activeTenant) return error("This Seepsight workspace is unavailable.", 403);
