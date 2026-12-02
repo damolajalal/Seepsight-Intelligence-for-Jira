@@ -37,6 +37,10 @@ describe("Worker HTTP boundary", () => {
     }), env);
     expect(allowed.status).toBe(204);
     expect(allowed.headers.get("access-control-allow-origin")).toBe("https://example.atlassian.net");
+    const devSite = await worker.fetch(new Request("https://worker.example/a2a/json-rpc", {
+      method: "OPTIONS", headers: { Origin: "https://seepsight-dev.jira-dev.com" },
+    }), env);
+    expect(devSite.headers.get("access-control-allow-origin")).toBe("https://seepsight-dev.jira-dev.com");
 
     const denied = await worker.fetch(new Request("https://worker.example/a2a/json-rpc", {
       method: "OPTIONS", headers: { Origin: "https://attacker.example" },
