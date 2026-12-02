@@ -66,10 +66,10 @@ npx wrangler deploy
 Wrangler prints the HTTPS `workers.dev` URL. Verify only the liveness endpoint:
 
 ```text
-https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/healthz
+https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/readyz
 ```
 
-It should return `{"status":"ok","service":"seepsight-rovo-api"}`.
+It should return `{"status":"ready","service":"seepsight-rovo-api"}` only after D1 schema and both Worker secrets are configured.
 
 ## Streamlit Hub settings
 
