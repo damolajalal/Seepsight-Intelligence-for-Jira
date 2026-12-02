@@ -70,6 +70,9 @@ app:
     jira:
       required: true
 permissions:
+  external:
+    configurable:
+      enabled: true
   scopes:
     - read:jira-work
     - write:jira-work
