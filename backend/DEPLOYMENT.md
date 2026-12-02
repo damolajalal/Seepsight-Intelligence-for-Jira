@@ -36,10 +36,11 @@ From the repository `backend/` directory, install `requirements.txt` and run the
 1. Google billing issue resolved without an unapproved paid commitment.
 2. Create the Google Workload Identity pool/provider and dedicated service account.
 3. Create a narrowly scoped trust condition for the specific AWS Lambda execution role.
-4. Confirm the Lambda execution role ARN and configure the provider to trust that role only.
-5. Set the two WIF runtime parameters using the real Google resource names.
-6. Verify Firestore indexes and pairing-code TTL.
-7. Confirm the API Gateway URL, then configure the Forge remote and restrict CORS to actual Forge/Jira origins.
+4. Deploying the template creates the stable IAM role `seepsight-jira-api-lambda`; read its exact ARN from the stack output `LambdaExecutionRoleArn`.
+5. Configure the Google AWS provider to trust only that exact role/account, then grant the federated principal permission to impersonate the dedicated Google service account.
+6. Set the two WIF runtime parameters using the real Google resource names.
+7. Verify Firestore indexes and pairing-code TTL.
+8. Confirm the API Gateway URL, then configure the Forge remote and restrict CORS to actual Forge/Jira origins.
 
 ## Post-deployment verification
 
