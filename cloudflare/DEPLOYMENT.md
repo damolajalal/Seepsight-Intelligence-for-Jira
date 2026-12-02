@@ -69,7 +69,6 @@ Add these values to the existing Streamlit app's server-side Secrets, not to sou
 [cloudflare]
 base_url = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
 bootstrap_token = "THE_SAME_BOOTSTRAP_TOKEN_SET_ON_THE_WORKER"
-encryption_key = "GENERATED_FERNET_KEY"
 ```
 
 The Hub's Integrations page will then provision/rotate a D1 tenant credential for the currently authenticated company, use it immediately to generate a one-time Jira pairing code or publish the latest saved findings, and discard the plaintext credential after the request. D1 stores only the credential hash. No additional Firestore integration-secret record is created.
@@ -81,9 +80,8 @@ The Hub's Integrations page will then provision/rotate a D1 tenant credential fo
 1. Confirm the health endpoint.
 2. Configure the Streamlit secrets above.
 3. Open Seepsight → Integrations as a company owner/admin.
-4. Set up the company Jira connection.
-5. Generate a one-time pairing code.
-6. Add the actual Worker URL as a Forge Remote and permitted egress host.
+4. Generate a one-time pairing code; the Hub provisions/rotates the tenant credential as part of this action.
+5. Add the actual Worker URL as a Forge Remote and permitted egress host.
 6. Add the Forge resolver UI for pairing and the `rovo:agentConnector` manifest module using that real endpoint.
 7. Install the updated Forge app in the development Jira site and test pairing, Rovo assignment, @mentions, Rovo Chat, and findings retrieval.
 
