@@ -61,7 +61,7 @@ def test_completed_task_has_jira_a2a_shape_and_reuses_context():
     assert message["taskId"] == task["id"]
     assert message["contextId"] == task["contextId"]
     assert "PROC-7" in message["parts"][0]["text"]
-    assert "not connected yet" in message["parts"][0]["text"]
+    assert "Not connected yet" in message["parts"][0]["text"]
 
 
 def test_task_document_scope_isolated_by_tenant_user_and_installation():
