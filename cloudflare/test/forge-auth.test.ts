@@ -19,9 +19,9 @@ describe("Forge Invocation Token validation", () => {
 
   it("rejects tokens using an unsupported signing algorithm", async () => {
     const header = btoa(JSON.stringify({ alg: "none", kid: "test-key" }))
-      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     const payload = btoa(JSON.stringify({ iss: "forge/invocation-token" }))
-      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     await expect(verifyForgeToken(`${header}.${payload}.signature`, env))
       .rejects.toThrow("Unsupported Forge token.");
   });
