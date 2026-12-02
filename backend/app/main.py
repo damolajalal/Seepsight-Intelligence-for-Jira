@@ -16,7 +16,7 @@ from firebase_admin import firestore
 from .forge_auth import FitValidationError, ForgeIdentity, validate_forge_token
 from .tenant import TenantAccessError, resolve_active_membership
 from .pairing import PairingError, redeem_pairing_code, revoke_jira_link
-from .workspace import WorkspaceDataError, get_overview, list_analyses
+from .workspace import WorkspaceDataError, get_overview, list_analyses, list_latest_findings
 
 
 app = FastAPI(
@@ -189,6 +189,30 @@ def jira_overview(identity: ForgeIdentity = Depends(_identity)):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Seepsight overview is temporarily unavailable.",
+        ) from exc
+
+
+@app.get("/api/v1/jira/findings")
+def jira_findings(
+    limit: int = 25,
+    identity: ForgeIdentity = Depends(_identity),
+):
+    """Return a bounded, allowlisted findings view for the verified company."""
+    membership = _verified_membership(identity)
+    try:
+        result = list_latest_findings(_firestore_client(), membership, identity, limit)
+        return {
+            "company_name": membership["company_name"],
+            **result,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except WorkspaceDataError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The Seepsight findings are temporarily unavailable.",
         ) from exc
 
 
