@@ -20,3 +20,7 @@ export function safeEqual(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) result |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return result === 0;
 }
+
+export function sqliteTimestamp(value: Date): string {
+  return value.toISOString().replace("T", " ").replace(/\\.\\d{3}Z$/, "");
+}
