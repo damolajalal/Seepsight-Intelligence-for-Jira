@@ -38,7 +38,7 @@ Generate three independent secrets. Do not reuse passwords or commit the values:
 
 - `BOOTSTRAP_TOKEN`: at least 32 random bytes.
 - `HUB_INGESTION_PEPPER`: at least 32 random bytes, independent of the bootstrap token.
-- `encryption_key`: a Fernet key for encrypting each company's Hub credential in Streamlit's server-side secrets.
+
 
 Set the Worker secrets:
 
@@ -72,7 +72,7 @@ bootstrap_token = "THE_SAME_BOOTSTRAP_TOKEN_SET_ON_THE_WORKER"
 encryption_key = "GENERATED_FERNET_KEY"
 ```
 
-The Hub's Integrations page will then provision a separate D1 tenant for the authenticated company, save its Hub credential encrypted in that company's existing private integration record, generate one-time Jira pairing codes, and publish only the latest saved findings when an administrator clicks Sync.
+The Hub's Integrations page will then provision/rotate a D1 tenant credential for the currently authenticated company, use it immediately to generate a one-time Jira pairing code or publish the latest saved findings, and discard the plaintext credential after the request. D1 stores only the credential hash. No additional Firestore integration-secret record is created.
 
 **Existing Hub dependency note:** the Streamlit Hub currently uses Firebase Authentication and Firestore for company sign-in and workspace persistence. This migration removes Google Cloud Run, Google Workload Identity Federation, and Firestore from the new Jira/Rovo backend; it does not yet rewrite the existing Hub's identity and workspace database. No new Google Cloud billing is needed for this integration. If the goal changes to remove Firebase itself, that is a separate, larger migration.
 
