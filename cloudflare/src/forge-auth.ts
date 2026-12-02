@@ -4,7 +4,7 @@ const JWKS_URL = "https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json
 const ISSUER = "forge/invocation-token";
 
 type JwtHeader = { alg?: string; kid?: string; typ?: string };
-type JwkSet = { keys?: JsonWebKey[] & Array<{ kid?: string; alg?: string; use?: string }> };
+type JwkSet = { keys?: Array<JsonWebKey & { kid?: string; alg?: string; use?: string }> };
 
 function decodePart(part: string): Record<string, unknown> {
   const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
