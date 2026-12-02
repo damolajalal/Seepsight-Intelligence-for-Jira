@@ -22,5 +22,5 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 export function sqliteTimestamp(value: Date): string {
-  return value.toISOString().replace("T", " ").replace(/\\.\\d{3}Z$/, "");
+  return value.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
 }
