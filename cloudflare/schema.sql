@@ -11,11 +11,24 @@ CREATE TABLE IF NOT EXISTS hub_credentials (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   secret_hash TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','ingest')),
   status TEXT NOT NULL CHECK (status IN ('active','revoked')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_hub_credentials_tenant ON hub_credentials(tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS pairing_codes (
+  code_hash TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  created_by_credential_id TEXT NOT NULL REFERENCES hub_credentials(id),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  redeemed_cloud_id TEXT,
+  redeemed_account_id TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pairing_codes_tenant ON pairing_codes(tenant_id, expires_at);
 
 CREATE TABLE IF NOT EXISTS jira_links (
   id TEXT PRIMARY KEY,
