@@ -43,12 +43,11 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
     ? installation.contexts as Array<Record<string, unknown>>
     : [];
   const contextCloudId = context?.cloudId;
-  const installationCloudIds = installationContexts
-    .map((item) => item.cloudId)
-    .filter((value): value is string => typeof value === "string");
+  const jiraContext = installationContexts.find((item) => item.name === "jira");
+  const installationCloudId = jiraContext?.cloudId;
   const cloudId = typeof contextCloudId === "string"
     ? contextCloudId
-    : installationCloudIds.length === 1 ? installationCloudIds[0] : undefined;
+    : typeof installationCloudId === "string" ? installationCloudId : undefined;
   const accountId = claims.principal;
   const apiBaseUrl = app?.apiBaseUrl;
   const audienceOk = aud === env.FORGE_APP_ID || (Array.isArray(aud) && aud.includes(env.FORGE_APP_ID));
@@ -62,8 +61,10 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
     throw new Error("Forge identity claims are incomplete or invalid.");
   }
   const url = new URL(apiBaseUrl);
-  if (url.protocol !== "https:" || url.hostname !== "api.atlassian.com" ||
-      url.pathname !== `/ex/jira/${cloudId}` || url.search || url.hash) {
+  if (url.protocol !== "https:" ||
+      !["api.atlassian.com", "api.stg.atlassian.com"].includes(url.hostname) ||
+      url.pathname !== `/ex/jira/${cloudId}` || url.search || url.hash ||
+      (typeof contextCloudId === "string" && typeof installationCloudId === "string" && contextCloudId !== installationCloudId)) {
     throw new Error("Signed Jira API context is invalid.");
   }
   return { appId: env.FORGE_APP_ID, cloudId, accountId: typeof accountId === "string" ? accountId : undefined, installationId, apiBaseUrl };
