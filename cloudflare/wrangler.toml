@@ -9,7 +9,7 @@ database_name = "seepsight-rovo"
 database_id = "REPLACE_AFTER_CREATING_D1"
 
 [vars]
-FORGE_APP_ID = "ab006578-58fa-4518-a6b9-67986c22a98a"
+FORGE_APP_ID = "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
 ENVIRONMENT = "development"
 
 # Keep secrets out of this file. Set HUB_INGESTION_PEPPER using
