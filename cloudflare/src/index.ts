@@ -132,9 +132,12 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
   const code = randomToken(24);
   const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  await env.DB.prepare(
-    "INSERT INTO pairing_codes (code_hash, tenant_id, created_by_credential_id, expires_at) VALUES (?, ?, ?, ?)",
-  ).bind(codeHash, tenantId, credential.id, expiresAt).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM pairing_codes WHERE tenant_id = ? AND used_at IS NULL").bind(tenantId),
+    env.DB.prepare(
+      "INSERT INTO pairing_codes (code_hash, tenant_id, created_by_credential_id, expires_at) VALUES (?, ?, ?, ?)",
+    ).bind(codeHash, tenantId, credential.id, expiresAt),
+  ]);
   await env.DB.prepare(
     "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'jira.pairing_code_issued', ?)",
   ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ expires_at: expiresAt })).run();
