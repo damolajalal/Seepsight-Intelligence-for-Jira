@@ -15,7 +15,7 @@ export interface WorkersAITextBinding {
   ): Promise<unknown>;
 }
 
-const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 
 /**
  * Optional Cloudflare Workers AI adapter.
