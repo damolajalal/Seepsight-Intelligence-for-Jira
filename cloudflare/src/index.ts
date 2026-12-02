@@ -574,7 +574,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
   if (payload.method === "GetTask" || payload.method === "CancelTask") {
     const taskId = p.id;
     if (typeof taskId !== "string" || !taskId || taskId.length > 128) return fail(-32602, "A valid task ID is required.");
-    const row = await env.DB.prepare("SELECT t.task_json FROM a2a_tasks t JOIN jira_links l ON l.tenant_id = t.tenant_id AND l.cloud_id = t.cloud_id AND l.account_id = t.account_id AND l.installation_id = t.installation_id WHERE t.id = ? AND t.cloud_id = ? AND t.account_id = ? AND t.installation_id = ? AND l.status = 'active' LIMIT 1").bind(taskId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
+    const row = await env.DB.prepare("SELECT t.task_json FROM a2a_tasks t JOIN jira_links l ON l.tenant_id = t.tenant_id AND l.cloud_id = t.cloud_id AND l.account_id = t.account_id AND l.installation_id = t.installation_id JOIN tenants company ON company.id = t.tenant_id AND company.status = 'active' WHERE t.id = ? AND t.cloud_id = ? AND t.account_id = ? AND t.installation_id = ? AND l.status = 'active' LIMIT 1").bind(taskId, identity.cloudId, accountId, identity.installationId).first<{ task_json: string }>();
     if (!row) return fail(-32001, "Task not found", [{
       "@type": "type.googleapis.com/google.rpc.ErrorInfo",
       reason: "TASK_NOT_FOUND",
