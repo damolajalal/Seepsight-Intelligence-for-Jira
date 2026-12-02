@@ -92,7 +92,7 @@ Do not add a placeholder remote URL or claim the agent is available in Jira unti
 - Added authenticated `POST /a2a/json-rpc` in `backend/app/main.py`. The route validates the Forge Invocation Token, resolves the invoking Jira user through the signed `appUserToken` and Jira `/myself` API, and currently handles `SendMessage`, `GetTask`, and `CancelTask`.
 - Added `POST /atlassian/installed` and `POST /atlassian/upgraded` lifecycle handlers. They verify the signed site/app/installation context and record the Jira installation without creating a Seepsight company link.
 - Tasks are stored in the existing Firestore project under `_rovo_agent_tasks`, keyed by a SHA-256 digest of Jira cloud, user, installation and task IDs. Reads are scoped to the same identity.
-- Current task responses are deliberately sample-stage: they acknowledge the Jira issue context and state that live Seepsight Hub evidence is not connected. They do not call an LLM or change Jira records.
+- Current task responses are deliberately sample-stage: they acknowledge the Jira issue context and state that live Seepsight Hub evidence is not connected. They do not call an LLM or change Jira records. The current bounded retrieval is synchronous, so `SendMessage` returns a completed task and `GetTask` returns the same persisted result.
 - Added unit tests for task shape, task privacy, polling, cancellation behaviour and unsupported methods.
 - Added `.github/workflows/backend-tests.yml` to run backend pytest checks on relevant pushes and pull requests.
 
