@@ -54,8 +54,7 @@ jobs:
         run: node --test test/manifest.test.mjs
 
       - name: Disable Forge CLI analytics in CI
-        if: ${{ env.FORGE_EMAIL != '' && env.FORGE_API_TOKEN != '' }}
-        run: npx forge settings set usage-analytics false --non-interactive
+        run: npx forge settings set usage-analytics false
 
       - name: Validate Forge manifest and module configuration with Forge CLI
         run: npx forge lint
