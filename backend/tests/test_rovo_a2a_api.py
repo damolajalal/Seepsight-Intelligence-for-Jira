@@ -310,3 +310,46 @@ def test_upgrade_event_updates_existing_installation_record(monkeypatch):
     saved = next(iter(records.values()))
     assert saved["last_lifecycle_event"] == "avi:forge:upgraded:app"
     assert saved["app_version"] == "1.1.0"
+
+
+
+def test_pairing_code_endpoint_uses_only_verified_firebase_uid(monkeypatch):
+    from fastapi import HTTPException
+    import pytest
+
+    seen = {}
+    monkeypatch.setattr(
+        main.firebase_auth,
+        "verify_id_token",
+        lambda token, app: {"uid": "verified-firebase-user"} if token == "valid-id-token" else (_ for _ in ()).throw(ValueError("invalid")),
+    )
+    monkeypatch.setattr(main, "_firebase_app", lambda: "firebase-app")
+    monkeypatch.setattr(
+        main,
+        "issue_pairing_code",
+        lambda db, auth, uid: seen.update({"uid": uid}) or {
+            "code": "one-time-code",
+            "expires_at": "2030-01-01T00:10:00+00:00",
+            "company_name": "Verified Workspace",
+        },
+    )
+    monkeypatch.setattr(main, "_firestore_client", lambda: FakeFirestore())
+
+    uid = main._firebase_user_uid("Bearer valid-id-token")
+    result = main.create_jira_pairing_code(uid)
+
+    assert seen["uid"] == "verified-firebase-user"
+    assert result["company_name"] == "Verified Workspace"
+
+    with pytest.raises(HTTPException) as exc:
+        main._firebase_user_uid("Bearer invalid-id-token")
+    assert exc.value.status_code == 401
+
+
+def test_pairing_code_endpoint_rejects_missing_bearer_token():
+    from fastapi import HTTPException
+    import pytest
+
+    with pytest.raises(HTTPException) as exc:
+        main._firebase_user_uid(None)
+    assert exc.value.status_code == 401
