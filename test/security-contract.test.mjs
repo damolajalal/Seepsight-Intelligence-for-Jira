@@ -102,6 +102,17 @@ test('Worker scopes Jira reads and task lookups to the authenticated installatio
   assert.match(http, /replace\("T", " "\)/);
 });
 
+test('Jira connection status verifies the signed-in user through Jira before tenant lookup', async () => {
+  const worker = await read('../cloudflare/src/index.ts');
+  const start = worker.indexOf('async function jiraContext');
+  const end = worker.indexOf('async function unlinkJiraAccount', start);
+  const handler = worker.slice(start, end);
+  assert.match(handler, /x-forge-oauth-user/);
+  assert.match(handler, /resolveJiraUser\(userToken, identity\)/);
+  assert.match(handler, /identity\.accountId !== accountId/);
+  assert.match(handler, /identity\.cloudId, accountId, identity\.installationId/);
+});
+
 test('Rovo A2A validates JSON-RPC request IDs and the Jira user message envelope', async () => {
   const worker = await read('../cloudflare/src/index.ts');
   assert.match(worker, /payload\.id === undefined \|\| payload\.id === null/);
