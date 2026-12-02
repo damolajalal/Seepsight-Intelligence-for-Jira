@@ -1,45 +1,58 @@
-"""Secure Firebase Admin credential selection for AWS and Google runtimes."""
+"""Keyless Firebase Admin credentials for AWS Lambda via Google WIF."""
 
 from functools import lru_cache
 import json
 import os
+from pathlib import Path
 
-import boto3
 from firebase_admin import credentials
 
 
 @lru_cache(maxsize=1)
 def firebase_credential():
-    """Load a Firebase service-account secret when configured; otherwise use ADC.
+    """Use AWS-to-Google Workload Identity Federation when configured.
 
-    On AWS, set FIREBASE_SERVICE_ACCOUNT_SECRET_ARN and grant the Lambda
-    execution role secretsmanager:GetSecretValue for that one secret.
-    SecretString must contain the Firebase service-account JSON document.
+    The generated external-account file contains non-secret configuration only.
+    AWS temporary credentials are read from the Lambda execution environment by
+    google-auth; no Firebase private key or Secrets Manager secret is required.
     """
-    secret_arn = os.getenv("FIREBASE_SERVICE_ACCOUNT_SECRET_ARN", "").strip()
-    if not secret_arn:
+    provider = os.getenv("GOOGLE_WORKLOAD_IDENTITY_PROVIDER", "").strip()
+    service_account = os.getenv("GOOGLE_WIF_SERVICE_ACCOUNT", "").strip()
+    if not provider and not service_account:
         return None
+    if not provider or not service_account:
+        raise RuntimeError("Both Google Workload Identity provider and service account must be configured.")
 
-    response = boto3.client("secretsmanager").get_secret_value(SecretId=secret_arn)
-    secret_string = response.get("SecretString")
-    if not isinstance(secret_string, str) or not secret_string.strip():
-        raise RuntimeError("Firebase credential secret is empty or not a text secret.")
+    expected_prefix = "projects/"
+    required_parts = ("/locations/global/workloadIdentityPools/", "/providers/")
+    if not provider.startswith(expected_prefix) or not all(part in provider for part in required_parts):
+        raise RuntimeError("Google Workload Identity provider must be a full provider resource name.")
+    if not service_account.endswith(".iam.gserviceaccount.com") or "@" not in service_account:
+        raise RuntimeError("Google WIF service account email is invalid.")
 
-    try:
-        service_account_info = json.loads(secret_string)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("Firebase credential secret is not valid JSON.") from exc
+    audience = f"//iam.googleapis.com/{provider}"
+    config = {
+        "type": "external_account",
+        "audience": audience,
+        "subject_token_type": "urn:ietf:params:aws:token-type:aws4_request",
+        "token_url": "https://sts.googleapis.com/v1/token",
+        "service_account_impersonation_url": (
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+            f"{service_account}:generateAccessToken"
+        ),
+        "credential_source": {
+            "environment_id": "aws1",
+            "region_url": "http://169.254.169.254/latest/meta-data/placement/availability-zone",
+            "url": "http://169.254.169.254/latest/meta-data/iam/security-credentials",
+            "regional_cred_verification_url": (
+                "https://sts.{region}.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"
+            ),
+        },
+    }
 
-    if not isinstance(service_account_info, dict):
-        raise RuntimeError("Firebase credential secret must contain a JSON object.")
-
-    required = {"type", "project_id", "private_key", "client_email", "token_uri"}
-    if not required.issubset(service_account_info):
-        raise RuntimeError("Firebase credential secret is missing required service-account fields.")
-
-    expected_project = os.getenv("FIREBASE_PROJECT_ID", "").strip()
-    actual_project = service_account_info.get("project_id", "").strip()
-    if expected_project and actual_project != expected_project:
-        raise RuntimeError("Firebase credential secret belongs to an unexpected Firebase project.")
-
-    return credentials.Certificate(service_account_info)
+    config_path = Path("/tmp/seepsight-google-wif.json")
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    config_path.chmod(0o600)
+    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(config_path)
+    os.environ["GOOGLE_CLOUD_PROJECT"] = os.getenv("FIREBASE_PROJECT_ID", "seepsight-hybrid-ai")
+    return credentials.ApplicationDefault()
