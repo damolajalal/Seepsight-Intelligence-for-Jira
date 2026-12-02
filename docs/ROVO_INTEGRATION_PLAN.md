@@ -23,7 +23,9 @@ The remote agent may share the existing FastAPI service deployment, but its A2A 
 
 ## Agent identity and purpose
 
-Name: **Seepsight Procurement Intelligence**
+Name: **Seepsight Procurement Intelligence** (current preferred wording; 34 characters)
+
+Atlassian's `rovo:agentConnector.name` limit is 30 characters. Before registering the connector, confirm a shorter display name; **Seepsight Procurement** (21 characters) is a safe proposed alternative. Do not deploy the over-limit name.
 
 Purpose:
 - Review procurement-related Jira work items assigned to it.
