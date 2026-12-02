@@ -24,8 +24,9 @@ def resolve_active_membership(db: Any, firebase_auth: Any, cloud_id: str, accoun
     """Resolve the link, then re-check Firebase and Firestore membership.
 
     Expected link storage is a top-level _jira_account_links collection.
-    The pairing flow that creates these documents is intentionally a later
-    milestone; no link is trusted merely because the document exists.
+    Links are created only by the transactional one-time pairing redemption
+    flow. Every lookup revalidates Firebase Authentication and current
+    Firestore user, company, and member records before returning access.
     """
     link_ref = db.collection("_jira_account_links").document(
         link_document_id(cloud_id, account_id)
