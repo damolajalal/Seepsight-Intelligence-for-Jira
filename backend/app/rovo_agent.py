@@ -114,20 +114,75 @@ def build_initial_task_message(message: dict) -> str:
     return "\n".join(lines)
 
 
+
+def build_verified_findings_message(message: dict, membership: dict, findings_result: dict) -> str:
+    """Render only the already-authorised, allowlisted company findings."""
+    context = build_invocation_context(message)
+    issue = context["jira_issue"]
+    lines = [
+        "Seepsight Procurement Intelligence",
+        "",
+        f"**Workspace:** {membership.get('company_name') or 'Linked Seepsight workspace'}",
+        "**Evidence source:** Latest completed Seepsight analysis",
+    ]
+    if issue:
+        lines.append(f"**Jira issue:** {issue['key'] or 'Key not supplied'}")
+        if issue["summary"]:
+            lines.append(f"**Summary:** {issue['summary']}")
+    analysis_id = findings_result.get("analysis_id")
+    if not analysis_id:
+        lines.extend(["", "No completed analysis is currently available in this workspace."])
+        return "\\n".join(lines)
+    lines.extend([
+        "",
+        f"**Analysis reference:** {analysis_id}",
+        f"**Findings returned:** {findings_result.get('returned_count', 0)}",
+    ])
+    findings = findings_result.get("findings") or []
+    if not findings:
+        lines.extend(["", "No findings were recorded in the latest completed analysis."])
+    else:
+        lines.extend(["", "**Procurement findings**"])
+        for item in findings:
+            finding_id = item.get("finding_id") or "ID not supplied"
+            finding_type = item.get("finding_type") or "Finding type not supplied"
+            lines.append(f"- **{finding_type}** (evidence ID: {finding_id})")
+            for field, label in (
+                ("entity", "Supplier/entity"),
+                ("severity", "Severity"),
+                ("affected_orders", "Affected orders"),
+                ("leakage", "Recorded exposure"),
+                ("orders_held", "Orders held"),
+                ("po_ids", "Purchase orders"),
+                ("evidence", "Evidence"),
+            ):
+                value = item.get(field)
+                if value is not None and value != "":
+                    lines.append(f"  - {label}: {value}")
+    lines.extend([
+        "",
+        "**Interpretation:** These are indicators recorded by the latest completed analysis. Any recorded exposure is not, by itself, confirmed loss, recovered savings, or an approved amount. No currency or unit is inferred when the source does not provide one.",
+        "",
+        "This response uses the linked company's allowlisted findings only. Jira has not been modified.",
+    ])
+    if findings_result.get("has_more"):
+        lines.append("More findings are available in the Seepsight workspace; this response is limited to the first page.")
+    return "\\n".join(lines)
+
 def scoped_task_document_id(cloud_id: str, account_id: str, installation_id: str, task_id: str) -> str:
     """Make task lookup private to one Jira tenant, user, app installation and task."""
     material = chr(31).join((cloud_id, account_id, installation_id, task_id))
     return sha256(material.encode("utf-8")).hexdigest()
 
 
-def make_completed_task(message: dict, context_id: str | None = None) -> dict:
+def make_completed_task(message: dict, context_id: str | None = None, response_text: str | None = None) -> dict:
     """Create a protocol-shaped completed A2A task for the sample-only stage."""
     task_id = str(uuid4())
     resolved_context_id = context_id or str(uuid4())
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     task_message = {
         "role": "ROLE_AGENT",
-        "parts": [{"text": build_initial_task_message(message)}],
+        "parts": [{"text": response_text if isinstance(response_text, str) else build_initial_task_message(message)}],
         "messageId": str(uuid4()),
         "taskId": task_id,
         "contextId": resolved_context_id,
