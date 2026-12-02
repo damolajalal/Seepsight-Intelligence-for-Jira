@@ -1,6 +1,7 @@
 import type { Env, ForgeIdentity } from "./types";
 import { error, json, safeEqual, sha256Hex, sqliteTimestamp } from "./http";
 import { resolveJiraUser, verifyForgeToken } from "./forge-auth";
+import { retrieveFindings } from "./semantic";
 
 const ALLOWED_ORIGIN = /^https:\/\/([a-zA-Z0-9-]+\.atlassian\.net|[a-zA-Z0-9-]+\.apps\.atlassian\.net|[a-zA-Z0-9-]+\.jira-dev\.com)$/;
 
@@ -494,8 +495,6 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       typeof automation?.prompt === "string" ? automation.prompt : "",
     ].filter(Boolean).join(" ").slice(0, 4000);
     const query = (instruction + " " + String(fields.summary || "").slice(0, 2000) + " " + String(fields.description || "").slice(0, 4000)).slice(0, 8000).toLowerCase();
-    const words = new Set(query.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
-    const stop = new Set(["the","and","for","with","from","this","that","check","review","please","could","would","what","when","where","which","into","your","our","more","explain","details","detail","evidence","first","1st","second","2nd","third","3rd","fourth","4th","last","those","above","previous"]);
     const wantsOverview = /\b(summarize|summarise|overview|latest|all|overall|current|top|what should|next steps|verify next)\b/i.test(instruction);
     let previousFindingIds: string[] = [];
     if (typeof message.contextId === "string") {
@@ -525,13 +524,8 @@ async function a2a(request: Request, env: Env): Promise<Response> {
       else if (/\b(those|above|previous)\b/i.test(instruction)) contextFindingIds = previousFindingIds;
       else contextFindingIds = previousFindingIds.slice(0, 1);
     }
-    const candidates = allFindings.map((finding) => {
-      const haystack = Object.values(finding).flatMap((v) => Array.isArray(v) ? v : [v]).filter((v) => typeof v === "string" || typeof v === "number").join(" ").toLowerCase();
-      const terms = new Set(haystack.match(/[a-z0-9][a-z0-9._/-]*/g) || []);
-      const matched = [...words].filter((word) => word.length > 1 && !stop.has(word) && terms.has(word));
-      return { finding, matched };
-    });
-    const exactMatches = candidates.filter((item) => item.matched.length);
+    const candidates = retrieveFindings(query, allFindings);
+    const exactMatches = candidates;
     const useConversationContext = !wantsOverview && exactMatches.length === 0 && contextFindingIds.length > 0;
     const selectionPool = wantsOverview || useConversationContext
       ? allFindings.map((finding) => ({ finding, score: 0, matched: [] as string[], matchedConcepts: [] as string[] }))
@@ -547,7 +541,7 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         return Number(b.finding.leakage || 0) - Number(a.finding.leakage || 0);
       }
       if (useConversationContext) return contextFindingIds.indexOf(String(a.finding.finding_id)) - contextFindingIds.indexOf(String(b.finding.finding_id));
-      return b.matched.length - a.matched.length;
+      return b.score - a.score;
     }).slice(0, 10);
     const rendered = selected.length ? selected.map((item) => {
       const finding = item.finding;
@@ -574,12 +568,12 @@ async function a2a(request: Request, env: Env): Promise<Response> {
         orderIds ? `  Purchase orders: ${orderIds}` : "",
         dates ? `  Dates: ${dates}` : "",
         `  Evidence: ${evidence}`,
-        `  Matched terms: ${item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
+        `  Matched terms: ${item.matchedConcepts.length ? item.matchedConcepts.join(", ") : item.matched.length ? item.matched.join(", ") : useConversationContext ? "previous conversation reference" : "overview selection"}`,
       ].filter(Boolean).join("\n");
-    }).join("\n") : "No exact keyword match was found in the latest synced findings. This does not establish that the issue is clear.";
+    }).join("\n") : "No sufficiently relevant match was found in the latest synced findings. This does not establish that the issue is clear.";
     const taskId = crypto.randomUUID();
     const contextId = typeof message.contextId === "string" ? message.contextId : crypto.randomUUID();
-    const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: literal keyword overlap only; not semantic reasoning.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
+    const responseText = `Seepsight Procurement Intelligence\nWorkspace: ${link.display_name}\nSource: latest completed Seepsight analysis ${snapshot?.analysis_id || "(none synced)"}\nMatching: deterministic procurement-concept and term retrieval; not an LLM assessment.\nRequest: ${instruction || "No text supplied"}\n\n${rendered}\n\nThese are risk indicators, not confirmed losses. No Jira issue or workflow data was changed.`;
     const task = completedTask(taskId, contextId, responseText);
     await env.DB.prepare("INSERT INTO a2a_tasks (id, context_id, tenant_id, cloud_id, account_id, installation_id, task_json) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(taskId, contextId, link.tenant_id, identity.cloudId, accountId, identity.installationId, JSON.stringify(task)).run();
     await env.DB.prepare("INSERT INTO audit_events (id, tenant_id, cloud_id, account_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'rovo.message', ?)").bind(crypto.randomUUID(), link.tenant_id, identity.cloudId, accountId, JSON.stringify({ task_id: taskId, matched_count: selected.length })).run();
