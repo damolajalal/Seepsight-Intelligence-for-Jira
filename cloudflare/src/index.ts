@@ -129,6 +129,8 @@ async function issuePairingCode(request: Request, env: Env): Promise<Response> {
     "SELECT id, tenant_id FROM hub_credentials WHERE secret_hash = ? AND role = 'admin' AND status = 'active' LIMIT 1",
   ).bind(secretHash).first<{ id: string; tenant_id: string }>();
   if (!credential || credential.tenant_id !== tenantId) return error("Workspace administrator credentials are invalid.", 401);
+  const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE id = ? AND status = 'active'").bind(tenantId).first();
+  if (!tenant) return error("Workspace is unavailable.", 403);
   const code = randomToken(24);
   const codeHash = await sha256Hex(code + env.HUB_INGESTION_PEPPER);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
