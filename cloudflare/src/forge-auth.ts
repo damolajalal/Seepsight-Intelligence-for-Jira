@@ -38,13 +38,16 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
   const app = claims.app as Record<string, unknown> | undefined;
   const context = claims.context as Record<string, unknown> | undefined;
   const installation = app?.installation as Record<string, unknown> | undefined;
-  const installationId = installation?.id ?? app?.installationId;
+  const nestedInstallationId = installation?.id;
+  const topLevelInstallationId = app?.installationId;
+  const installationId = nestedInstallationId ?? topLevelInstallationId;
   const installationContexts = Array.isArray(installation?.contexts)
     ? installation.contexts as Array<Record<string, unknown>>
     : [];
   const contextCloudId = context?.cloudId;
   const jiraContext = installationContexts.find((item) => item.name === "jira");
   const installationCloudId = jiraContext?.cloudId;
+  const installationApiBaseUrl = jiraContext?.apiBaseUrl;
   const cloudId = typeof contextCloudId === "string"
     ? contextCloudId
     : typeof installationCloudId === "string" ? installationCloudId : undefined;
@@ -57,7 +60,9 @@ export async function verifyForgeToken(token: string, env: Env): Promise<ForgeId
       typeof claims.nbf !== "number" || claims.nbf > now + CLOCK_SKEW_SECONDS ||
       typeof claims.iat !== "number" || claims.iat > now + CLOCK_SKEW_SECONDS ||
       typeof cloudId !== "string" || (accountId !== undefined && typeof accountId !== "string") ||
-      typeof installationId !== "string" || typeof apiBaseUrl !== "string") {
+      typeof installationId !== "string" || typeof apiBaseUrl !== "string" ||
+      (typeof nestedInstallationId === "string" && typeof topLevelInstallationId === "string" && nestedInstallationId !== topLevelInstallationId) ||
+      (typeof installationApiBaseUrl === "string" && installationApiBaseUrl !== apiBaseUrl)) {
     throw new Error("Forge identity claims are incomplete or invalid.");
   }
   const url = new URL(apiBaseUrl);
