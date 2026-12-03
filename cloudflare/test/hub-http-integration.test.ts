@@ -5,8 +5,6 @@ import type { Env } from "../src/types";
 
 const testEnv = env as unknown as Env;
 const bootstrapToken = "test-only-bootstrap-token-012345678901234567890123456789";
-const tenantA = "tenant-http-a";
-const tenantB = "tenant-http-b";
 
 async function clearDatabase() {
   for (const table of [
@@ -181,10 +179,13 @@ describe("Cloudflare Hub HTTP integration", () => {
     const links = await testEnv.DB.prepare(
       "SELECT tenant_id, status FROM jira_links ORDER BY tenant_id",
     ).all<{ tenant_id: string; status: string }>();
-    expect(links.results).toEqual([
-      { tenant_id: company.tenant_id, status: "revoked" },
-      { tenant_id: other.tenant_id, status: "active" },
-    ]);
+    const linkStatuses = Object.fromEntries(
+      links.results.map((row) => [row.tenant_id, row.status]),
+    );
+    expect(linkStatuses).toEqual({
+      [company.tenant_id]: "revoked",
+      [other.tenant_id]: "active",
+    });
     const remainingCodes = await testEnv.DB.prepare(
       "SELECT COUNT(*) AS count FROM pairing_codes WHERE tenant_id = ? AND used_at IS NULL",
     ).bind(company.tenant_id).first<{ count: number }>();
