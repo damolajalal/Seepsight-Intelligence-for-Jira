@@ -14,7 +14,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           TEST_SCHEMA: schema,
-          BOOTSTRAP_TOKEN: "local-test-bootstrap-token-01234567890123456789",
+          BOOTSTRAP_TOKEN: "test-only-bootstrap-token-012345678901234567890123456789",
           HUB_INGESTION_PEPPER: "local-test-ingestion-pepper-01234567890123456789",
         },
       },
