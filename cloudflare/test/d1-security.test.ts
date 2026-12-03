@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
-const db = env.DB;
+const db = (env as unknown as { DB: D1Database }).DB;
 const future = "2999-01-01 00:00:00";
 
 async function clearDatabase() {
