@@ -6,7 +6,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "seepsight-rovo"
-database_id = "REPLACE_AFTER_CREATING_D1"
+database_id = "b8c64135-f135-429b-87ba-dfbf5e754f14"
 
 [vars]
 FORGE_APP_ID = "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
