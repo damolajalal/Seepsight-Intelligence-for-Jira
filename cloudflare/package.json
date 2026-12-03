@@ -7,11 +7,13 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --maxWorkers=1 --no-isolate"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.0",
     "@cloudflare/workers-types": "^5.20261201.1",
     "typescript": "^5.7.3",
+    "vite": "^7.0.0",
     "vitest": "^5.1.2",
     "wrangler": "^4.170.0"
   },

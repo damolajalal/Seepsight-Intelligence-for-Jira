@@ -10,7 +10,8 @@
       "WebWorker"
     ],
     "types": [
-      "@cloudflare/workers-types"
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
     ],
     "noEmit": true
   },
