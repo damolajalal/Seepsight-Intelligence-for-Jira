@@ -84,7 +84,7 @@ permissions:
     - storage:app
 remotes:
   - key: seepsight-cloudflare
-    baseUrl: https://seepsight-rovo-api.example.workers.dev
+    baseUrl: https://seepsight-rovo-api.damolajalal.workers.dev
     operations:
       - compute
       - storage
