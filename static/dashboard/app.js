@@ -49,6 +49,20 @@ function liveRowsForView(viewName) {
   return [];
 }
 
+function renderLiveOverview() {
+  secondaryView.replaceChildren();
+  const head = document.createElement('div'); head.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'LIVE DATA · VERIFIED WORKSPACE';
+  const heading = document.createElement('h2'); heading.textContent = workspaceData.companyName || 'Latest Seepsight analysis';
+  group.append(eyebrow, heading); head.append(group); secondaryView.append(head);
+  const summary = document.createElement('p'); summary.className = 'view-note';
+  summary.textContent = workspaceData.hasSnapshot ? 'Analysis ' + (workspaceData.analysisId || 'latest') + ' · ' + workspaceData.findings.length + ' live finding(s) · Synced ' + (workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable') + '.' : 'Your Jira account is linked, but Seepsight has not synced a completed analysis yet.';
+  secondaryView.append(summary);
+  const counts = Object.entries(workspaceData.analysisTables || {}).filter(([, rows]) => Array.isArray(rows) && rows.length).map(([name, rows]) => name.replaceAll('_', ' ') + ': ' + rows.length + ' rows');
+  if (counts.length) { const list = document.createElement('p'); list.className = 'view-note'; list.textContent = 'Supporting analysis tables received: ' + counts.join(' · ') + '.'; secondaryView.append(list); }
+}
+
 function getLiveFinding(reference) {
   return workspaceData.findings.find((finding) => String(finding.finding_id || 'Finding') === String(reference));
 }
@@ -331,9 +345,11 @@ function setView(nextView) {
     else button.removeAttribute('aria-current');
   });
   const isOverview = nextView === 'overview';
-  overviewNodes.forEach((node) => { node.hidden = !isOverview; });
-  secondaryView.hidden = isOverview;
-  if (!isOverview) renderTable(nextView);
+  const liveOverview = isOverview && workspaceData.mode === 'live';
+  overviewNodes.forEach((node) => { node.hidden = !isOverview || (liveOverview && node !== secondaryView); });
+  secondaryView.hidden = !(!isOverview || liveOverview);
+  if (liveOverview) renderLiveOverview();
+  else if (!isOverview) renderTable(nextView);
 }
 
 const sidebar = document.querySelector('.sidebar');
@@ -433,7 +449,12 @@ async function loadContext() {
       connectionLabel.dataset.state = 'warning';
     }
     const active = document.querySelector('.nav-item[aria-current="page"]')?.dataset.view;
-    if (active && active !== 'overview') renderTable(active);
+    if (active === 'overview' && workspaceData.mode === 'live') setView('overview');
+    else if (active && active !== 'overview') renderTable(active);
+    const notice = document.querySelector('.notice');
+    if (notice) notice.textContent = workspaceData.mode === 'live' ? 'Live workspace · Company-specific Seepsight analysis and supporting tables.' : 'Preview workspace · Figures are illustrative sample data, not live procurement findings.';
+    const footerNote = document.querySelector('footer span');
+    if (footerNote) footerNote.textContent = workspaceData.mode === 'live' ? 'Evidence-first procurement intelligence · Live workspace' : 'Evidence-first procurement intelligence · Preview build';
     return true;
   } catch {
     connectionLabel.textContent = 'Open inside Jira to connect';
