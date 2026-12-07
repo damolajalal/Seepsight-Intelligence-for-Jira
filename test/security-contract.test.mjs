@@ -49,7 +49,7 @@ test('Rovo connector uses a fixed Cloudflare remote and user-scoped A2A auth', a
   assert.match(manifest, /version: '1\.0'/);
   assert.match(manifest, /jsonRpcTransport:\s*\n\s+endpoint: seepsight-a2a-endpoint/);
   assert.match(manifest, /key: seepsight-a2a-endpoint[\s\S]*?auth:\s*\n\s+appUserToken:\s*\n\s+enabled: true/);
-  assert.match(manifest, /baseUrl: https:\/\/seepsight-rovo-api\.example\.workers\.dev/);
+  assert.match(manifest, /baseUrl: https:\/\/seepsight-rovo-api\.damolajalal\.workers\.dev/);
   assert.doesNotMatch(manifest, /permissions:\s*\n\s+external:\s*\n\s+configurable/);
   assert.match(manifest, /storage:\s*\n\s+inScopeEUD: true/);
 });
