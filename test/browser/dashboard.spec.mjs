@@ -11,8 +11,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('dashboard shows the resolved Jira project and Forge connection state', async ({ page }) => {
-  await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'connected');
-  await expect(page.locator('#connection-label')).toContainText('Forge connected');
+  await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'warning');
+  await expect(page.locator('#connection-label')).toHaveText('Forge connected · Preview data');
   await expect(page.locator('#project-chip')).toHaveText('Jira project · DEMO');
 });
 
@@ -33,7 +33,7 @@ test('dashboard does not claim the Forge integration is ready when health is una
   url.searchParams.set('dashboardState', 'health-warning');
   await page.goto(url.href);
   await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'warning');
-  await expect(page.locator('#connection-label')).toHaveText('Forge status unavailable');
+  await expect(page.locator('#connection-label')).toHaveText('Forge status unavailable · Preview data');
 });
 
 
@@ -42,7 +42,7 @@ test('dashboard handles an unexpected Forge health failure without exposing inte
   url.searchParams.set('dashboardState', 'health-failure');
   await page.goto(url.href);
   await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'warning');
-  await expect(page.locator('#connection-label')).toHaveText('Open inside Jira to connect');
+  await expect(page.locator('#connection-label')).toHaveText('Live connection unavailable · Preview data');
   await expect(page.locator('body')).not.toContainText('SIMULATED_HEALTH_FAILURE_SECRET');
 });
 
