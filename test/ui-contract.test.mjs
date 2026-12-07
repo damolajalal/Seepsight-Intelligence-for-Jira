@@ -186,7 +186,7 @@ test('dashboard retrieves authenticated live workspace data and keeps preview ro
   assert.match(app, /\/api\/v1\/jira\/workspace/);
   assert.match(app, /LIVE DATA · VERIFIED WORKSPACE/);
   assert.match(app, /PREVIEW DATA · NOT LIVE/);
-  assert.match(app, /workspaceData\.mode === 'live' \? liveRowsForView/);
+  assert.match(app, /const isLive = workspaceData\.mode === 'live';[\s\S]*const rows = isLive \? liveRowsForView\(viewName\)/);
   assert.match(manifest, /- fetch/);
   assert.match(worker, /async function jiraWorkspace/);
   assert.match(worker, /identity\.accountId/);
