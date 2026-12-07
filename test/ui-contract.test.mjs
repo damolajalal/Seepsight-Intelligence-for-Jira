@@ -175,3 +175,21 @@ test('mobile navigation has an explicit, keyboard-operable toggle and controlled
   assert.match(app, /closeMobileNavigation\(\);/);
   assert.match(css, /\.sidebar\.mobile-nav-open \.nav\{display:grid/);
 });
+
+test('dashboard retrieves authenticated live workspace data and keeps preview rows separate', async () => {
+  const [app, manifest, worker] = await Promise.all([
+    read('../static/dashboard/app.js'),
+    read('../manifest.yml'),
+    read('../cloudflare/src/index.ts')
+  ]);
+  assert.match(app, /requestRemote\('seepsight-cloudflare'/);
+  assert.match(app, /\/api\/v1\/jira\/workspace/);
+  assert.match(app, /LIVE DATA · VERIFIED WORKSPACE/);
+  assert.match(app, /PREVIEW DATA · NOT LIVE/);
+  assert.match(app, /workspaceData\.mode === 'live' \? liveRowsForView/);
+  assert.match(manifest, /- fetch/);
+  assert.match(worker, /async function jiraWorkspace/);
+  assert.match(worker, /identity\.accountId/);
+  assert.match(worker, /analysis_tables: analysisTables/);
+  assert.match(worker, /analysis_context: analysisContext/);
+});
