@@ -11,7 +11,7 @@ const secondaryView = document.getElementById('secondary-view');
 const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.table-panel')];
 let dialogOpener = null;
 let dialogFallbackFocus = null;
-let workspaceData = { mode: 'preview', linked: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
+let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 
 const demoRows = {
@@ -89,7 +89,7 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = isLive ? 'LIVE DATA · VERIFIED WORKSPACE' : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
@@ -440,7 +440,7 @@ async function loadContext() {
     if (!response.ok) throw new Error('Live workspace request failed (' + response.status + ').');
     const live = await response.json();
     if (live?.linked === true && live?.mode === 'live') {
-      workspaceData = { mode: 'live', linked: true, hasSnapshot: live.has_snapshot === true, findings: Array.isArray(live.findings) ? live.findings : [], analysisTables: live.analysis_tables && typeof live.analysis_tables === 'object' ? live.analysis_tables : {}, analysisContext: live.analysis_context && typeof live.analysis_context === 'object' ? live.analysis_context : {}, syncedAt: live.synced_at || null, analysisId: live.analysis_id || null, companyName: live.company_name || null };
+      workspaceData = { mode: 'live', linked: true, stale: false, hasSnapshot: live.has_snapshot === true, findings: Array.isArray(live.findings) ? live.findings : [], analysisTables: live.analysis_tables && typeof live.analysis_tables === 'object' ? live.analysis_tables : {}, analysisContext: live.analysis_context && typeof live.analysis_context === 'object' ? live.analysis_context : {}, syncedAt: live.synced_at || null, analysisId: live.analysis_id || null, companyName: live.company_name || null };
       connectionLabel.textContent = live.has_snapshot ? 'Live data · ' + (workspaceData.companyName || 'Workspace') : 'Workspace linked · awaiting first sync';
       connectionLabel.dataset.state = 'connected';
     } else {
@@ -457,7 +457,15 @@ async function loadContext() {
     if (footerNote) footerNote.textContent = workspaceData.mode === 'live' ? 'Evidence-first procurement intelligence · Live workspace' : 'Evidence-first procurement intelligence · Preview build';
     return true;
   } catch {
-    connectionLabel.textContent = 'Open inside Jira to connect';
+    if (workspaceData.mode === 'live') {
+      workspaceData.stale = true;
+      connectionLabel.textContent = 'Last synced live data · refresh unavailable';
+      const active = document.querySelector('.nav-item[aria-current="page"]')?.dataset.view;
+      if (active === 'overview') renderLiveOverview();
+      else if (active) renderTable(active);
+    } else {
+      connectionLabel.textContent = 'Live connection unavailable · Preview data';
+    }
     connectionLabel.dataset.state = 'warning';
     return false;
   }
