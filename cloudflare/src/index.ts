@@ -233,6 +233,43 @@ async function jiraContext(request: Request, env: Env): Promise<Response> {
 }
 
 
+async function jiraWorkspace(request: Request, env: Env): Promise<Response> {
+  const bearer = request.headers.get("authorization") || "";
+  if (!bearer.startsWith("Bearer ")) return error("Forge identity is required.", 401);
+  let identity: ForgeIdentity;
+  try {
+    identity = await verifyForgeToken(bearer.slice(7), env);
+  } catch (e) {
+    return error(e instanceof Error ? e.message : "Forge identity verification failed.", 401);
+  }
+  if (!identity.accountId) return error("The signed-in Jira account could not be verified.", 401);
+  const link = await env.DB.prepare(
+    "SELECT l.tenant_id, t.display_name FROM jira_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.cloud_id = ? AND l.account_id = ? AND l.installation_id = ? AND l.status = 'active' AND t.status = 'active' LIMIT 1",
+  ).bind(identity.cloudId, identity.accountId, identity.installationId)
+    .first<{ tenant_id: string; display_name: string }>();
+  if (!link) return json({ linked: false, mode: "preview" });
+  const snapshot = await env.DB.prepare(
+    "SELECT analysis_id, received_at, payload_json FROM findings_snapshots WHERE tenant_id = ? ORDER BY received_at DESC LIMIT 1",
+  ).bind(link.tenant_id).first<{ analysis_id: string; received_at: string; payload_json: string }>();
+  if (!snapshot) {
+    return json({ linked: true, mode: "live", has_snapshot: false, company_name: link.display_name,
+      analysis_id: null, synced_at: null, findings: [], analysis_tables: {}, analysis_context: {} });
+  }
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(snapshot.payload_json) as Record<string, unknown>;
+  } catch {
+    return error("The latest Seepsight snapshot could not be read.", 500);
+  }
+  return json({
+    linked: true, mode: "live", has_snapshot: true, company_name: link.display_name,
+    analysis_id: snapshot.analysis_id, synced_at: snapshot.received_at,
+    findings: Array.isArray(payload.findings) ? payload.findings : [],
+    analysis_tables: payload.analysis_tables && typeof payload.analysis_tables === "object" ? payload.analysis_tables : {},
+    analysis_context: payload.analysis_context && typeof payload.analysis_context === "object" ? payload.analysis_context : {},
+  });
+}
+
 async function unlinkJiraAccount(request: Request, env: Env): Promise<Response> {
   const bearer = request.headers.get("authorization") || "";
   const userToken = request.headers.get("x-forge-oauth-user") || "";
@@ -317,10 +354,49 @@ async function hubIngest(request: Request, env: Env): Promise<Response> {
     }
     return clean;
   });
+  const safeValue = (value: unknown, depth = 0): unknown => {
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (typeof value === "string") return value.slice(0, 2000);
+    if (Array.isArray(value)) return depth >= 3 ? [] : value.slice(0, 40).map((item) => safeValue(item, depth + 1));
+    if (value && typeof value === "object" && depth < 3) {
+      const source = value as Record<string, unknown>;
+      const clean: Record<string, unknown> = {};
+      for (const key of Object.keys(source).slice(0, 80)) {
+        if (/^[A-Za-z0-9_. -]{1,80}$/.test(key)) clean[key] = safeValue(source[key], depth + 1);
+      }
+      return clean;
+    }
+    return null;
+  };
+  const tableLimits: Record<string, number> = {
+    evidence: 250, exposure: 150, monthly: 120, supplier_month: 200,
+    commodity_month: 200, risk: 200, explanations: 100, scorecard: 100,
+  };
+  const rawTables = payload.analysis_tables && typeof payload.analysis_tables === "object"
+    ? payload.analysis_tables as Record<string, unknown> : {};
+  const analysisTables: Record<string, unknown[]> = {};
+  for (const [name, limit] of Object.entries(tableLimits)) {
+    const rows = rawTables[name];
+    analysisTables[name] = Array.isArray(rows)
+      ? rows.slice(0, limit).filter((row) => row && typeof row === "object" && !Array.isArray(row))
+        .map((row) => safeValue(row) as Record<string, unknown>)
+      : [];
+  }
+  const rawContext = payload.analysis_context && typeof payload.analysis_context === "object"
+    ? payload.analysis_context as Record<string, unknown> : {};
+  const analysisContext: Record<string, unknown> = {};
+  for (const key of ["company_name", "currency", "kind", "dataset_group_id"]) {
+    if (typeof rawContext[key] === "string") analysisContext[key] = (rawContext[key] as string).slice(0, 180);
+  }
+  const snapshotPayload = { findings: allowed, analysis_tables: analysisTables, analysis_context: analysisContext };
+  if (new TextEncoder().encode(JSON.stringify(snapshotPayload)).length > 180_000) {
+    return error("The completed analysis snapshot is too large to sync. Reduce the supporting tables and retry.", 413);
+  }
   const id = await sha256Hex(tenantId + ":" + analysisId);
   await env.DB.prepare(
     "INSERT INTO findings_snapshots (id, tenant_id, analysis_id, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(tenant_id, analysis_id) DO UPDATE SET payload_json = excluded.payload_json, received_at = CURRENT_TIMESTAMP",
-  ).bind(id, tenantId, analysisId, JSON.stringify({ findings: allowed })).run();
+  ).bind(id, tenantId, analysisId, JSON.stringify(snapshotPayload)).run();
   await env.DB.prepare(
     "INSERT INTO audit_events (id, tenant_id, event_type, metadata_json) VALUES (?, ?, 'hub.findings_synced', ?)",
   ).bind(crypto.randomUUID(), tenantId, JSON.stringify({ analysis_id: analysisId, finding_count: allowed.length })).run();
@@ -667,6 +743,7 @@ export default {
       else if (url.pathname === "/api/v1/hub/findings" && request.method === "POST") response = await hubIngest(request, env);
       else if (url.pathname === "/api/v1/jira/pair" && request.method === "POST") response = await pairJiraAccount(request, env);
       else if (url.pathname === "/api/v1/jira/context" && request.method === "GET") response = await jiraContext(request, env);
+      else if (url.pathname === "/api/v1/jira/workspace" && request.method === "GET") response = await jiraWorkspace(request, env);
       else if (url.pathname === "/api/v1/jira/unlink" && request.method === "POST") response = await unlinkJiraAccount(request, env);
       else if (url.pathname === "/a2a/json-rpc" && request.method === "POST") response = await a2a(request, env);
       else response = error("Not found.", 404);

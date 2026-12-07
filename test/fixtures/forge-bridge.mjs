@@ -71,3 +71,17 @@ export async function invokeRemote(options = {}) {
   }
   return { status: 404, body: { error: 'Unknown fixture route' } };
 }
+
+
+export async function requestRemote(remoteKey, options = {}) {
+  if (remoteKey !== 'seepsight-cloudflare' || options.path !== '/api/v1/jira/workspace') {
+    return { ok: false, status: 404, async json() { return { linked: false }; } };
+  }
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return { linked: false, mode: 'preview', has_snapshot: false, findings: [], analysis_tables: {}, analysis_context: {} };
+    }
+  };
+}

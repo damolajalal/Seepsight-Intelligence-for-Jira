@@ -88,5 +88,6 @@ remotes:
     operations:
       - compute
       - storage
+      - fetch
     storage:
       inScopeEUD: true
