@@ -45,9 +45,11 @@ jobs:
         run: npm run build:ui:test
 
       - name: Install Chromium for browser tests
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium
 
       - name: Run Chromium UI interaction tests
+        timeout-minutes: 10
         run: npm run test:browser
 
       - name: Validate Forge manifest structure offline
