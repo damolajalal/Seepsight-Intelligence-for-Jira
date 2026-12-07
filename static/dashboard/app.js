@@ -448,15 +448,18 @@ refreshButton.addEventListener('click', async () => {
 });
 
 async function loadContext() {
+  let forgeHealthLabel = 'Forge status unavailable';
   connectionLabel.textContent = 'Checking Forge connection…';
   connectionLabel.dataset.state = 'checking';
   try {
     const health = await invoke('getHealth');
     if (health?.status === 'scaffold') {
-      connectionLabel.textContent = 'Forge connected · integrations pending';
+      forgeHealthLabel = 'Forge connected';
+      connectionLabel.textContent = forgeHealthLabel;
       connectionLabel.dataset.state = 'connected';
     } else {
-      connectionLabel.textContent = 'Forge status unavailable';
+      forgeHealthLabel = 'Forge status unavailable';
+      connectionLabel.textContent = forgeHealthLabel;
       connectionLabel.dataset.state = 'warning';
     }
     const context = await view.getContext();
@@ -473,7 +476,7 @@ async function loadContext() {
       connectionLabel.dataset.state = 'connected';
     } else {
       workspaceData = { mode: 'preview', linked: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
-      connectionLabel.textContent = 'Jira connected · Preview data';
+      connectionLabel.textContent = forgeHealthLabel + ' · Preview data';
       connectionLabel.dataset.state = 'warning';
     }
     const active = document.querySelector('.nav-item[aria-current="page"]')?.dataset.view;
