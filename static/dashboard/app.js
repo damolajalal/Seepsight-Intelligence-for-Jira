@@ -49,6 +49,33 @@ function liveRowsForView(viewName) {
   return [];
 }
 
+function appendLiveAnalysisTables(container) {
+  Object.entries(workspaceData.analysisTables || {}).forEach(([name, rows]) => {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    const section = document.createElement('section'); section.className = 'panel table-panel live-analysis-table';
+    const heading = document.createElement('h3'); heading.textContent = name.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+    const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = rows.length + ' supporting row(s) received';
+    const wrap = document.createElement('div'); wrap.className = 'table-wrap';
+    const table = document.createElement('table');
+    const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : []))].slice(0, 8);
+    if (!columns.length) return;
+    const thead = document.createElement('thead'); const headRow = document.createElement('tr');
+    columns.forEach((column) => { const th = document.createElement('th'); th.textContent = column.replaceAll('_', ' ').toUpperCase(); headRow.append(th); });
+    thead.append(headRow); table.append(thead);
+    const tbody = document.createElement('tbody');
+    rows.slice(0, 10).forEach((row) => {
+      const tr = document.createElement('tr');
+      columns.forEach((column) => {
+        const td = document.createElement('td'); const value = row?.[column];
+        td.textContent = value === null || value === undefined ? '—' : (typeof value === 'object' ? JSON.stringify(value) : String(value));
+        tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    table.append(tbody); wrap.append(table); section.append(heading, caption, wrap); container.append(section);
+  });
+}
+
 function renderLiveOverview() {
   secondaryView.replaceChildren();
   const head = document.createElement('div'); head.className = 'panel-head';
@@ -61,6 +88,7 @@ function renderLiveOverview() {
   secondaryView.append(summary);
   const counts = Object.entries(workspaceData.analysisTables || {}).filter(([, rows]) => Array.isArray(rows) && rows.length).map(([name, rows]) => name.replaceAll('_', ' ') + ': ' + rows.length + ' rows');
   if (counts.length) { const list = document.createElement('p'); list.className = 'view-note'; list.textContent = 'Supporting analysis tables received: ' + counts.join(' · ') + '.'; secondaryView.append(list); }
+  appendLiveAnalysisTables(secondaryView);
 }
 
 function getLiveFinding(reference) {
