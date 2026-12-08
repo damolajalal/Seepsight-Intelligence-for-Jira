@@ -17,7 +17,7 @@
     "@forge/bridge": "7.4.0",
     "@forge/resolver": "latest",
     "@forge/kvs": "latest",
-    "fflate": "0.8.2"
+    "fflate": "0.8.4"
   },
   "devDependencies": {
     "@forge/cli": "latest",
