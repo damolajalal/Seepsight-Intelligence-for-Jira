@@ -51,7 +51,7 @@ test('dashboard handles a project resolver failure without exposing internal err
   url.searchParams.set('dashboardState', 'project-failure');
   await page.goto(url.href);
   await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'warning');
-  await expect(page.locator('#connection-label')).toHaveText('Live connection unavailable · Preview data');
+  await expect(page.locator('#connection-label')).toHaveText('Jira connection unavailable');
   await expect(page.locator('#project-chip')).toHaveText('Jira project · DEMO');
   await expect(page.locator('body')).not.toContainText('SIMULATED_PROJECT_FAILURE_SECRET');
 });
