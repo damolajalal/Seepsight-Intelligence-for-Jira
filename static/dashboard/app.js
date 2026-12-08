@@ -1,5 +1,5 @@
 import { view, invoke } from '@forge/bridge';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
@@ -505,12 +505,17 @@ function renderUploadView() {
       let records;
       if (extension === 'csv') records = parseCsv(await file.text());
       else if (extension === 'json') records = parseJsonRecords(await file.text());
-      else if (['xlsx','xls'].includes(extension)) {
-        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      else if (extension === 'xlsx') {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const firstSheet = workbook.worksheets[0];
         if (!firstSheet) throw new Error('The Excel workbook does not contain a worksheet.');
-        records = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
-      } else throw new Error('Choose a CSV, Excel (.xlsx/.xls), or JSON file.');
+        const matrix = [];
+        firstSheet.eachRow({ includeEmpty: false }, (row) => matrix.push(row.values.slice(1)));
+        const headers = (matrix.shift() || []).map((value) => String(value ?? '').trim());
+        if (!headers.length || headers.some((value) => !value)) throw new Error('The first Excel row must contain column headers.');
+        records = matrix.map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ''])));
+      } else throw new Error('Choose a CSV, Excel workbook (.xlsx), or JSON file.');
       if (!Array.isArray(records) || !records.length) throw new Error('The selected worksheet contains no data rows.');
       if (records.length > 5000) throw new Error('This upload contains more than 5,000 rows. Please split it into smaller files.');
       const analysis = analyseProcurementRecords(records,file.name);
