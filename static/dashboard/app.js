@@ -1,5 +1,5 @@
 import { view, invoke } from '@forge/bridge';
-import ExcelJS from 'exceljs';
+import { unzipSync } from 'fflate';
 import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
@@ -476,6 +476,54 @@ async function loadContext() {
     return false;
   }
 }
+
+function parseXlsx(arrayBuffer) {
+  const files = unzipSync(new Uint8Array(arrayBuffer));
+  const read = (path) => {
+    const bytes = files[path];
+    return bytes ? new TextDecoder().decode(bytes) : null;
+  };
+  const parseXml = (source, label) => {
+    if (!source) throw new Error(`The Excel workbook is missing ${label}.`);
+    const xml = new DOMParser().parseFromString(source, 'application/xml');
+    if (xml.querySelector('parsererror')) throw new Error(`The Excel workbook contains invalid ${label} XML.`);
+    return xml;
+  };
+  const workbook = parseXml(read('xl/workbook.xml'), 'workbook');
+  const firstSheet = workbook.getElementsByTagNameNS('*', 'sheet')[0];
+  if (!firstSheet) throw new Error('The Excel workbook does not contain a worksheet.');
+  const relationshipId = firstSheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+  const relationships = parseXml(read('xl/_rels/workbook.xml.rels'), 'worksheet relationship');
+  const relation = [...relationships.getElementsByTagNameNS('*', 'Relationship')].find((item) => item.getAttribute('Id') === relationshipId);
+  if (!relation) throw new Error('The first worksheet could not be located.');
+  const target = relation.getAttribute('Target') || '';
+  const sheetPath = target.startsWith('/') ? target.slice(1) : target.startsWith('xl/') ? target : `xl/${target.replace(/^\.\//, '')}`;
+  const sheet = parseXml(read(sheetPath), 'worksheet');
+  const sharedSource = read('xl/sharedStrings.xml');
+  const sharedStrings = sharedSource ? [...parseXml(sharedSource, 'shared strings').getElementsByTagNameNS('*', 'si')].map((item) => [...item.getElementsByTagNameNS('*', 't')].map((node) => node.textContent || '').join('')) : [];
+  const matrix = [];
+  const columnIndex = (reference) => {
+    const letters = String(reference || '').match(/^[A-Z]+/i)?.[0] || 'A';
+    return [...letters.toUpperCase()].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  };
+  [...sheet.getElementsByTagNameNS('*', 'row')].forEach((rowNode) => {
+    const row = [];
+    [...rowNode.getElementsByTagNameNS('*', 'c')].forEach((cell) => {
+      const index = columnIndex(cell.getAttribute('r'));
+      const type = cell.getAttribute('t');
+      let value = cell.getElementsByTagNameNS('*', 'v')[0]?.textContent ?? '';
+      if (type === 's') value = sharedStrings[Number(value)] ?? '';
+      else if (type === 'inlineStr') value = [...cell.getElementsByTagNameNS('*', 't')].map((node) => node.textContent || '').join('');
+      else if (type === 'b') value = value === '1';
+      row[index] = value;
+    });
+    matrix.push(row);
+  });
+  const headers = (matrix.shift() || []).map((value) => String(value ?? '').trim());
+  if (!headers.length || headers.some((value) => !value)) throw new Error('The first Excel row must contain column headers.');
+  return matrix.filter((row) => row.some((value) => value !== undefined && value !== '')).map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ''])));
+}
+
 function renderUploadView() {
   secondaryView.replaceChildren();
   const heading = document.createElement('div'); heading.className = 'panel-head';
@@ -483,11 +531,11 @@ function renderUploadView() {
   const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'JIRA-NATIVE PROCUREMENT ANALYSIS';
   const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement records';
   group.append(eyebrow,h2); heading.append(group); secondaryView.append(heading);
-  const intro = document.createElement('p'); intro.className = 'view-note'; intro.textContent = 'Upload a CSV, Excel workbook (.xlsx or .xls), or JSON records file. The analysis runs inside this Jira app; no external Seepsight Hub connection is required.';
+  const intro = document.createElement('p'); intro.className = 'view-note'; intro.textContent = 'Upload a CSV, Excel workbook (.xlsx), or JSON records file. The analysis runs inside this Jira app; no external Seepsight Hub connection is required.';
   secondaryView.append(intro);
   const form = document.createElement('form'); form.className = 'upload-form';
   const label = document.createElement('label'); label.htmlFor = 'procurement-file'; label.textContent = 'Procurement dataset';
-  const input = document.createElement('input'); input.id = 'procurement-file'; input.type = 'file'; input.accept = '.csv,.xlsx,.xls,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'; input.required = true;
+  const input = document.createElement('input'); input.id = 'procurement-file'; input.type = 'file'; input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; input.required = true;
   const help = document.createElement('small'); help.textContent = 'Maximum 5 MB · Up to 5,000 rows · Excel uses the first worksheet.';
   const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse procurement data';
   const status = document.createElement('p'); status.id = 'analysis-status'; status.className = 'view-note'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
