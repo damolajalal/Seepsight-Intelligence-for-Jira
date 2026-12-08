@@ -4,7 +4,7 @@ const HEADER_ALIASES = {
   ordered: ['quantity_ordered','ordered_quantity','po_quantity','order_quantity','quantity','qty_ordered'],
   received: ['quantity_received','received_quantity','grn_quantity','delivered_quantity','qty_received'],
   unitPrice: ['unit_price','invoice_unit_price','price_per_unit','rate','unit_cost'],
-  invoicePrice: ['invoice_price','invoiced_unit_price','billed_unit_price'],
+  invoicePrice: ['invoice_price','invoice_unit_price','invoiced_unit_price','billed_unit_price'],
   currency: ['currency','currency_code'],
   invoice: ['invoice_number','invoice_id','invoice_no'],
   date: ['date','invoice_date','order_date','delivery_date']
