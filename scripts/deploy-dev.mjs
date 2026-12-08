@@ -4,11 +4,19 @@ import { dirname, resolve } from 'node:path';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-const run = (command, args) => spawnSync(command, args, {
-  cwd: root,
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-});
+const run = (command, args) => {
+  if (process.platform === 'win32' && command === 'npx') {
+    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `npx ${args.join(' ')}`], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+  }
+
+  return spawnSync(command, args, {
+    cwd: root,
+    stdio: 'inherit',
+  });
+};
 
 console.log('Deploying Seepsight Intelligence to the Jira development environment.');
 console.log('Cloudflare Hub deployment is intentionally skipped.');
