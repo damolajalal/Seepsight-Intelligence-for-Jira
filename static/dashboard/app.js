@@ -1,4 +1,6 @@
-import { view, invoke, requestRemote } from '@forge/bridge';
+import { view, invoke } from '@forge/bridge';
+import * as XLSX from 'xlsx';
+import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
 
@@ -12,7 +14,8 @@ const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.tab
 let dialogOpener = null;
 let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
-const labels = { overview: 'Overview', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
+const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
+let currentAnalysis = null;
 
 const demoRows = {
   investigations: [
@@ -377,6 +380,7 @@ function setView(nextView) {
   overviewNodes.forEach((node) => { node.hidden = !isOverview || (liveOverview && node !== secondaryView); });
   secondaryView.hidden = !(!isOverview || liveOverview);
   if (liveOverview) renderLiveOverview();
+  else if (nextView === 'analysis') renderUploadView();
   else if (!isOverview) renderTable(nextView);
 }
 
@@ -448,58 +452,112 @@ refreshButton.addEventListener('click', async () => {
 });
 
 async function loadContext() {
-  let forgeHealthLabel = 'Forge status unavailable';
-  connectionLabel.textContent = 'Checking Forge connection…';
+  connectionLabel.textContent = 'Checking Jira connection…';
   connectionLabel.dataset.state = 'checking';
   try {
     const health = await invoke('getHealth');
-    if (health?.status === 'scaffold') {
-      forgeHealthLabel = 'Forge connected';
-      connectionLabel.textContent = forgeHealthLabel;
-      connectionLabel.dataset.state = 'connected';
-    } else {
-      forgeHealthLabel = 'Forge status unavailable';
-      connectionLabel.textContent = forgeHealthLabel;
-      connectionLabel.dataset.state = 'warning';
-    }
+    if (health?.status !== 'scaffold') throw new Error('Forge resolver unavailable');
     const context = await view.getContext();
     const projectKey = context?.extension?.project?.key;
     if (projectKey) projectChip.textContent = `Jira project · ${projectKey}`;
     const project = await invoke('getProjectContext');
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
-    const response = await requestRemote('seepsight-cloudflare', { path: '/api/v1/jira/workspace', method: 'GET' });
-    if (!response.ok) throw new Error('Live workspace request failed (' + response.status + ').');
-    const live = await response.json();
-    if (live?.linked === true && live?.mode === 'live') {
-      workspaceData = { mode: 'live', linked: true, stale: false, hasSnapshot: live.has_snapshot === true, findings: Array.isArray(live.findings) ? live.findings : [], analysisTables: live.analysis_tables && typeof live.analysis_tables === 'object' ? live.analysis_tables : {}, analysisContext: live.analysis_context && typeof live.analysis_context === 'object' ? live.analysis_context : {}, syncedAt: live.synced_at || null, analysisId: live.analysis_id || null, companyName: live.company_name || null };
-      connectionLabel.textContent = live.has_snapshot ? 'Live data · ' + (workspaceData.companyName || 'Workspace') : 'Workspace linked · awaiting first sync';
-      connectionLabel.dataset.state = 'connected';
-    } else {
-      workspaceData = { mode: 'preview', linked: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
-      connectionLabel.textContent = forgeHealthLabel + ' · Preview data';
-      connectionLabel.dataset.state = 'warning';
-    }
-    const active = document.querySelector('.nav-item[aria-current="page"]')?.dataset.view;
-    if (active === 'overview' && workspaceData.mode === 'live') setView('overview');
-    else if (active && active !== 'overview') renderTable(active);
+    const saved = await invoke('getProcurementAnalysis');
+    currentAnalysis = saved?.analysis || null;
+    connectionLabel.textContent = 'Jira connected · Native analysis';
+    connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
-    if (notice) notice.textContent = workspaceData.mode === 'live' ? 'Live workspace · Company-specific Seepsight analysis and supporting tables.' : 'Preview workspace · Figures are illustrative sample data, not live procurement findings.';
-    const footerNote = document.querySelector('footer span');
-    if (footerNote) footerNote.textContent = workspaceData.mode === 'live' ? 'Evidence-first procurement intelligence · Live workspace' : 'Evidence-first procurement intelligence · Preview build';
+    if (notice) notice.textContent = 'Jira-native workspace · Procurement files are analysed in this app. External Hub sync is paused.';
+    if (currentAnalysis) notify('Your latest saved procurement analysis is ready.');
     return true;
   } catch {
-    if (workspaceData.mode === 'live') {
-      workspaceData.stale = true;
-      connectionLabel.textContent = 'Last synced live data · refresh unavailable';
-      const active = document.querySelector('.nav-item[aria-current="page"]')?.dataset.view;
-      if (active === 'overview') renderLiveOverview();
-      else if (active) renderTable(active);
-    } else {
-      connectionLabel.textContent = 'Live connection unavailable · Preview data';
-    }
+    connectionLabel.textContent = 'Jira connection unavailable';
     connectionLabel.dataset.state = 'warning';
     return false;
   }
+}
+function renderUploadView() {
+  secondaryView.replaceChildren();
+  const heading = document.createElement('div'); heading.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'JIRA-NATIVE PROCUREMENT ANALYSIS';
+  const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement records';
+  group.append(eyebrow,h2); heading.append(group); secondaryView.append(heading);
+  const intro = document.createElement('p'); intro.className = 'view-note'; intro.textContent = 'Upload a CSV, Excel workbook (.xlsx or .xls), or JSON records file. The analysis runs inside this Jira app; no external Seepsight Hub connection is required.';
+  secondaryView.append(intro);
+  const form = document.createElement('form'); form.className = 'upload-form';
+  const label = document.createElement('label'); label.htmlFor = 'procurement-file'; label.textContent = 'Procurement dataset';
+  const input = document.createElement('input'); input.id = 'procurement-file'; input.type = 'file'; input.accept = '.csv,.xlsx,.xls,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'; input.required = true;
+  const help = document.createElement('small'); help.textContent = 'Maximum 5 MB · Up to 5,000 rows · Excel uses the first worksheet.';
+  const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse procurement data';
+  const status = document.createElement('p'); status.id = 'analysis-status'; status.className = 'view-note'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
+  form.append(label,input,help,submit,status); secondaryView.append(form);
+  const resultHost = document.createElement('div'); resultHost.id = 'analysis-results'; secondaryView.append(resultHost);
+  if (currentAnalysis) renderAnalysisResults(resultHost,currentAnalysis);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { status.textContent = 'This file exceeds the 5 MB upload limit.'; return; }
+    submit.disabled = true; submit.textContent = 'Analysing…'; status.textContent = 'Reading and validating the uploaded records…';
+    try {
+      const extension = file.name.split('.').pop().toLowerCase();
+      let records;
+      if (extension === 'csv') records = parseCsv(await file.text());
+      else if (extension === 'json') records = parseJsonRecords(await file.text());
+      else if (['xlsx','xls'].includes(extension)) {
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        if (!firstSheet) throw new Error('The Excel workbook does not contain a worksheet.');
+        records = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
+      } else throw new Error('Choose a CSV, Excel (.xlsx/.xls), or JSON file.');
+      if (!Array.isArray(records) || !records.length) throw new Error('The selected worksheet contains no data rows.');
+      if (records.length > 5000) throw new Error('This upload contains more than 5,000 rows. Please split it into smaller files.');
+      const analysis = analyseProcurementRecords(records,file.name);
+      const saved = await invoke('saveProcurementAnalysis',{analysis});
+      if (!saved?.success) throw new Error(saved?.error || 'The analysis could not be saved to this Jira project.');
+      currentAnalysis = saved.analysis || analysis;
+      status.textContent = `Analysis complete · ${analysis.rowCount.toLocaleString()} rows reviewed.`;
+      renderAnalysisResults(resultHost,currentAnalysis);
+      notify('Procurement analysis saved to this Jira project.');
+    } catch (error) {
+      status.textContent = error?.message || 'The file could not be analysed. Check its format and column headers.';
+    } finally { submit.disabled = false; submit.textContent = 'Analyse procurement data'; }
+  });
+}
+
+function renderAnalysisResults(host,analysis) {
+  host.replaceChildren();
+  const summary = document.createElement('section'); summary.className = 'analysis-summary';
+  const heading = document.createElement('h3'); heading.textContent = 'Analysis results';
+  const meta = document.createElement('p'); meta.className = 'view-note'; meta.textContent = `${analysis.sourceName} · ${analysis.rowCount} rows · ${new Date(analysis.analysedAt).toLocaleString()}`;
+  summary.append(heading,meta);
+  const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
+  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString()]];
+  values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
+  summary.append(metrics);
+  const caveat=document.createElement('p');caveat.className='analysis-caveat';caveat.textContent=analysis.disclaimer;summary.append(caveat);
+  if(analysis.warnings?.length){const warnings=document.createElement('ul');warnings.className='analysis-warnings';analysis.warnings.forEach((message)=>{const li=document.createElement('li');li.textContent=message;warnings.append(li);});summary.append(warnings);}
+  host.append(summary);
+  const findingsTitle=document.createElement('h3');findingsTitle.textContent='Evidence-based indicators';host.append(findingsTitle);
+  if(!analysis.findings.length){const empty=document.createElement('p');empty.className='view-note';empty.textContent='No indicators were detected by the available checks. This is not a guarantee that the dataset is free of procurement risk.';host.append(empty);}
+  analysis.findings.forEach((finding)=>{
+    const card=document.createElement('article');card.className='finding-card';
+    const top=document.createElement('div');top.className='finding-top';
+    const title=document.createElement('b');title.textContent=finding.title;
+    const severity=document.createElement('span');severity.className=finding.severity==='High'?'risk-high':'risk-medium';severity.textContent=finding.severity;
+    top.append(title,severity);
+    const detail=document.createElement('p');detail.textContent=`${finding.category} · Supplier: ${finding.supplier} · Reference: ${finding.reference} · Source row: ${finding.sourceRow}`;
+    const evidence=document.createElement('pre');evidence.textContent=JSON.stringify(finding.evidence,null,2);
+    const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
+    action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
+    card.append(top,detail,evidence,action);host.append(card);
+  });
+  const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
+  const supplierTable=document.createElement('div');supplierTable.className='table-wrap';
+  const table=document.createElement('table');const head=document.createElement('thead');const tr=document.createElement('tr');
+  ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'].forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
+  const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');[supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure).toLocaleString(),supplier.risk].forEach(value=>{const td=document.createElement('td');td.textContent=String(value);row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
 }
 
 loadContext();
