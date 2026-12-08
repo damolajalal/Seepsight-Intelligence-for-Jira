@@ -16,7 +16,8 @@
     "@forge/api": "latest",
     "@forge/bridge": "7.4.0",
     "@forge/resolver": "latest",
-    "@forge/kvs": "latest"
+    "@forge/kvs": "latest",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@forge/cli": "latest",
