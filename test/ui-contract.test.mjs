@@ -186,7 +186,7 @@ test('dashboard supports Jira-native CSV, Excel and JSON uploads without a remot
   assert.match(app, /parseJsonRecords/);
   assert.match(app, /parseXlsx\(await file\.arrayBuffer\(\)\)/);
   assert.match(html, /data-view="analysis"/);
-  assert.match(app, /input\.accept = '\.csv,\.xlsx,\.json'/);
+  assert.match(app, /input\.accept = '\.csv,\.xlsx,\.json,/);
   assert.match(source, /resolver\.define\('saveProcurementAnalysis'/);
   assert.match(source, /resolver\.define\('getProcurementAnalysis'/);
   assert.match(source, /resolver\.define\('createFindingIssue'/);
