@@ -17,7 +17,7 @@
     "@forge/bridge": "7.4.0",
     "@forge/resolver": "latest",
     "@forge/kvs": "latest",
-    "xlsx": "0.18.5"
+    "exceljs": "4.4.0"
   },
   "devDependencies": {
     "@forge/cli": "latest",
