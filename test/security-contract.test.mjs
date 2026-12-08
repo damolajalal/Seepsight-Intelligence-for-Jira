@@ -38,7 +38,7 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
     read('../static/dashboard/index.html'),
     read('../static/issue-panel/index.html')
   ]);
-  assert.match(dashboard, /illustrative sample data, not live procurement findings/);
+  assert.match(dashboard, /Preview figures remain clearly labelled as examples/);
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
