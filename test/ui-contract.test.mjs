@@ -38,7 +38,7 @@ test('dashboard and issue panel explicitly identify preview-only content', async
     read('../static/issue-panel/index.html')
   ]);
   assert.match(dashboard, /Jira-native workspace/);
-  assert.match(dashboard, /illustrative sample data, not live procurement findings/);
+  assert.match(dashboard, /Preview figures remain clearly labelled as examples/);
   assert.match(issuePanel, /SAMPLE ONLY/);
   assert.match(issuePanel, /Forge app workspace · Checklist progress persists per Jira issue · Sample source documents only/);
 });
