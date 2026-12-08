@@ -145,15 +145,15 @@ test('Hub credentials expire quickly without invalidating concurrent admin actio
   assert.doesNotMatch(worker, /UPDATE hub_credentials SET status = 'revoked'.*role = 'admin'/);
 });
 
-test('Forge deployment is blocked until the real Worker and D1 are configured', async () => {
+test('Forge development deployment is independent of the postponed Hub and Cloudflare Worker', async () => {
   const [script, packageJson] = await Promise.all([
     read('../scripts/deploy-dev.mjs'),
     read('../package.json')
   ]);
-  assert.match(script, /example\.workers\.dev/);
-  assert.match(script, /REPLACE_AFTER_CREATING_D1/);
-  assert.match(script, /readyz/);
-  assert.match(script, /AbortSignal\.timeout/);
+  assert.match(script, /Cloudflare Hub deployment is intentionally skipped/);
+  assert.doesNotMatch(script, /example\.workers\.dev|REPLACE_AFTER_CREATING_D1|readyz|AbortSignal\.timeout/);
+  assert.match(script, /scripts\/build-ui\.mjs/);
+  assert.match(script, /forge', 'lint'/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
