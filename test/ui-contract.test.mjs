@@ -37,7 +37,7 @@ test('dashboard and issue panel explicitly identify preview-only content', async
     read('../static/dashboard/index.html'),
     read('../static/issue-panel/index.html')
   ]);
-  assert.match(dashboard, /Preview workspace/);
+  assert.match(dashboard, /Jira-native workspace/);
   assert.match(dashboard, /illustrative sample data, not live procurement findings/);
   assert.match(issuePanel, /SAMPLE ONLY/);
   assert.match(issuePanel, /Forge app workspace · Checklist progress persists per Jira issue · Sample source documents only/);
@@ -78,7 +78,7 @@ test('dashboard provides keyboard skip navigation and a main landmark target', a
 
 test('dashboard navigation glyphs are hidden from assistive technology', async () => {
   const html = await read('../static/dashboard/index.html');
-  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 6);
+  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 7);
 });
 
 test('dashboard record dialog describes its content and focuses a clear close control', async () => {
@@ -176,20 +176,19 @@ test('mobile navigation has an explicit, keyboard-operable toggle and controlled
   assert.match(css, /\.sidebar\.mobile-nav-open \.nav\{display:grid/);
 });
 
-test('dashboard retrieves authenticated live workspace data and keeps preview rows separate', async () => {
-  const [app, manifest, worker] = await Promise.all([
-    read('../static/dashboard/app.js'),
-    read('../manifest.yml'),
-    read('../cloudflare/src/index.ts')
+test('dashboard supports Jira-native CSV, Excel and JSON uploads without a remote Hub dependency', async () => {
+  const [app, html, source, pkg] = await Promise.all([
+    read('../static/dashboard/app.js'), read('../static/dashboard/index.html'),
+    read('../src/index.js'), read('../package.json')
   ]);
-  assert.match(app, /requestRemote\('seepsight-cloudflare'/);
-  assert.match(app, /\/api\/v1\/jira\/workspace/);
-  assert.match(app, /LIVE DATA · VERIFIED WORKSPACE/);
-  assert.match(app, /PREVIEW DATA · NOT LIVE/);
-  assert.match(app, /const isLive = workspaceData\.mode === 'live';[\s\S]*const rows = isLive \? liveRowsForView\(viewName\)/);
-  assert.match(manifest, /- fetch/);
-  assert.match(worker, /async function jiraWorkspace/);
-  assert.match(worker, /identity\.accountId/);
-  assert.match(worker, /analysis_tables: analysisTables/);
-  assert.match(worker, /analysis_context: analysisContext/);
+  assert.doesNotMatch(app, /requestRemote/);
+  assert.match(app, /parseCsv/);
+  assert.match(app, /parseJsonRecords/);
+  assert.match(app, /ExcelJS\.Workbook/);
+  assert.match(html, /data-view="analysis"/);
+  assert.match(html, /\.csv,\.xlsx,\.json/);
+  assert.match(source, /resolver\.define\('saveProcurementAnalysis'/);
+  assert.match(source, /resolver\.define\('getProcurementAnalysis'/);
+  assert.match(source, /resolver\.define\('createFindingIssue'/);
+  assert.equal(JSON.parse(pkg).dependencies.exceljs, '4.4.0');
 });
