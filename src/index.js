@@ -196,4 +196,74 @@ resolver.define('saveEvidenceReview', async ({ payload, context }) => {
   }
 });
 
+
+function getAnalysisKey(context) {
+  const cloudId = context?.cloudId;
+  const projectKey = context?.extension?.project?.key;
+  if (!cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
+  return `procurement-analysis:${cloudId}:${projectKey}`;
+}
+
+resolver.define('getProcurementAnalysis', async ({ context }) => {
+  const key = getAnalysisKey(context);
+  if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
+  try {
+    const saved = await kvs.get(key);
+    return { analysis: saved?.analysis || null };
+  } catch {
+    return { analysis: null, error: 'Saved procurement analysis is temporarily unavailable.' };
+  }
+});
+
+resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const analysis = payload?.analysis;
+  if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
+  if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
+    return { success: false, error: 'The submitted analysis is incomplete.' };
+  }
+  const compact = { ...analysis, findings: analysis.findings.slice(0, 120), suppliers: analysis.suppliers.slice(0, 100) };
+  if (JSON.stringify(compact).length > 24000) return { success: false, error: 'This analysis is too large to save in the project workspace. Please upload a smaller dataset.' };
+  try {
+    await kvs.set(key, { analysis: compact, updatedAt: new Date().toISOString() });
+    return { success: true, analysis: compact };
+  } catch {
+    return { success: false, error: 'Could not save this analysis to Jira storage. Try a smaller file.' };
+  }
+});
+
+resolver.define('createFindingIssue', async ({ payload, context }) => {
+  const projectKey = context?.extension?.project?.key;
+  const finding = payload?.finding;
+  if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
+    return { success: false, error: 'A valid project and procurement finding are required.' };
+  }
+  try {
+    const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`);
+    if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project.' };
+    const project = await projectResponse.json();
+    const typesResponse = await api.asUser().requestJira(route`/rest/api/3/issuetype/project?projectId=${project.id}`);
+    if (!typesResponse.ok) return { success: false, error: 'Could not load Jira issue types for this project.' };
+    const types = await typesResponse.json();
+    const taskType = Array.isArray(types) ? types.find((item) => item?.name?.toLowerCase() === 'task' && item?.id) : null;
+    if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
+    const evidenceText = JSON.stringify(finding.evidence || {});
+    const description = { type: 'doc', version: 1, content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from an uploaded project dataset. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Supplier: ${finding.supplier || 'Unspecified'} | Source reference: ${finding.reference || 'Not supplied'} | Source row: ${finding.sourceRow || 'Not supplied'}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Evidence values: ${evidenceText}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the signed purchase order, invoice, delivery confirmation, goods-received note and approved price schedule. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
+    ] };
+    const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title}`.slice(0, 250), description } })
+    });
+    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create this investigation issue.' };
+    const created = await createdResponse.json();
+    return { success: true, issueKey: created.key, message: `Investigation ${created.key} created in ${projectKey}.` };
+  } catch {
+    return { success: false, error: 'Jira investigation creation failed. Please try again.' };
+  }
+});
+
 export const handler = resolver.getDefinitions();
