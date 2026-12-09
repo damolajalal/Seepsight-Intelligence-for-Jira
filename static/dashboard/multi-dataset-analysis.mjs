@@ -372,11 +372,16 @@ export function analyseProcurementDatasets(files) {
   for (const payment of activePayments) {
     const invoiceKey = key(payment.invoiceId), amount = num(payment.amount);
     if (!invoiceKey || amount === null || amount < 0) continue;
-    const match = [...invoiceTotals.entries()].find(([context]) => {
+    const match = [...invoiceTotals.entries()].find(([context, item]) => {
       const [id, supplier, currency] = context.split('|');
-      return id === invoiceKey
-        && (!payment.supplierId && !payment.supplier || supplier === key(payment.supplierId || payment.supplier))
+      const invoice = item.invoice;
+      const paymentSupplier = payment.supplierId || payment.supplier;
+      const invoiceSupplier = invoice.supplierId || invoice.supplier;
+      const supplierComparable = Boolean(paymentSupplier) === Boolean(invoiceSupplier)
+        && (!paymentSupplier || supplier === key(paymentSupplier));
+      const currencyComparable = Boolean(payment.currency) === Boolean(invoice.currency)
         && (!payment.currency || currency === key(payment.currency));
+      return id === invoiceKey && supplierComparable && currencyComparable;
     });
     if (match) paidTotals.set(match[0], (paidTotals.get(match[0]) || 0) + amount);
   }
