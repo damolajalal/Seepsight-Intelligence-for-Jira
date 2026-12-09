@@ -14,7 +14,11 @@ const DATASETS = {
       receivedDate: ['received_date','actual_delivery_date','delivery_date'],
       contractId: ['contract_id','agreement_id'],
       currency: ['currency','currency_code'],
-      department: ['department','dept','cost_centre','cost_center']
+      department: ['department','dept','cost_centre','cost_center'],
+      branchId: ['branch_id','site_id','location_id'],
+      category: ['category','commodity_category'],
+      requisitionId: ['requisition_id','requisition_number','request_id'],
+      status: ['po_status','order_status']
     }
   },
   receipts: {
@@ -27,7 +31,7 @@ const DATASETS = {
       received: ['received_qty','quantity_received','delivered_qty','qty_received','grn_qty'],
       accepted: ['accepted_qty','quantity_accepted','approved_qty'],
       rejected: ['rejected_qty','quantity_rejected'],
-      quality: ['quality_status','inspection_status','receipt_status'],
+      quality: ['quality_status','inspection_status'],
       date: ['received_date','receipt_date','delivery_date','grn_date']
     }
   },
@@ -86,12 +90,15 @@ const DATASETS = {
   budgets: {
     label: 'Approved budgets',
     aliases: {
+      budgetId: ['budget_id','budget_reference'],
       amount: ['budget_amount','approved_budget','budget','amount'],
       start: ['period_start','start_date','budget_start'],
       end: ['period_end','end_date','budget_end'],
       status: ['budget_status','approval_status','status'],
       currency: ['currency','currency_code'],
-      department: ['department','dept','cost_centre','cost_center']
+      department: ['department','dept','cost_centre','cost_center'],
+      category: ['category','commodity_category'],
+      branchId: ['branch_id','site_id','location_id']
     }
   },
   requisitions: {
@@ -428,6 +435,83 @@ export function analyseProcurementDatasets(files) {
     const billed = num(invoice.quantity);
     if (billed !== null && billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice ${invoice.invoiceId || ''} bills more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
   }
+  for (const receipt of receipts) {
+    const status = String(receipt.quality || '').trim().toLowerCase();
+    if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(status)) {
+      push('Rejected or poor-quality receipt', `Receipt ${receipt.receiptId || ''} is explicitly marked ${status}`, receipt.supplier || receipt.supplierId, receipt.poId, { receiptId: receipt.receiptId || null, qualityStatus: receipt.quality, acceptedQuantity: num(receipt.accepted), rejectedQuantity: num(receipt.rejected), sourceFile: receipt._file, sourceRow: receipt._sourceRow }, 'receipts', receipt);
+    }
+  }
+  const returnGroups = new Map();
+  for (const record of tables.returns || []) {
+    const supplierId = key(record.supplierId), returnId = key(record.returnId);
+    if (!supplierId || !returnId) continue;
+    const group = returnGroups.get(supplierId) || [];
+    if (!group.some((item) => key(item.returnId) === returnId)) group.push(record);
+    returnGroups.set(supplierId, group);
+  }
+  for (const group of returnGroups.values()) {
+    if (group.length >= 2) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${group[0].supplier || group[0].supplierId}`, group[0].supplier || group[0].supplierId, group[0].returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId), returnFiles: [...new Set(group.map((item) => item._file))] }, 'returns', group[0]);
+  }
+  for (const inventory of tables.inventory || []) {
+    const stock = num(inventory.onHand), threshold = num(inventory.reorder), snapshot = dateValue(inventory.date);
+    if (stock === null || threshold === null || !snapshot || stock < 0 || threshold < 0 || stock > threshold) continue;
+    push('Inventory at or below reorder level', `Stock for ${inventory.product || inventory.productId || 'an item'} is at or below its reorder threshold`, inventory.supplier || inventory.product || inventory.productId, inventory.productId, { productId: inventory.productId || null, product: inventory.product || null, stockOnHand: stock, reorderLevel: threshold, shortfallToReorder: threshold - stock, asOfDate: inventory.date }, 'inventory', inventory);
+  }
+  const requisitionStatuses = new Map();
+  for (const requisition of tables.requisitions || []) {
+    const id = key(requisition.requisitionId), status = String(requisition.status || '').trim().toLowerCase();
+    if (!id || !status) continue;
+    const statuses = requisitionStatuses.get(id) || new Set();
+    statuses.add(status); requisitionStatuses.set(id, statuses);
+  }
+  for (const order of orders) {
+    const id = key(order.requisitionId), statuses = requisitionStatuses.get(id);
+    if (!id || !statuses || statuses.size !== 1) continue;
+    const status = [...statuses][0];
+    if (['rejected','declined','denied'].includes(status)) push('Purchase against rejected requisition', `Purchase order ${order.poId || ''} references a requisition explicitly marked ${status}`, order.supplier, order.poId, { requisitionId: order.requisitionId, requisitionStatus: status }, 'orders', order);
+  }
+  const validBudgets = (tables.budgets || []).filter((budget) => {
+    const start = dateValue(budget.start), end = dateValue(budget.end), amount = num(budget.amount);
+    return start && end && end >= start && amount !== null && amount >= 0
+      && ['approved','active','authorised','authorized'].includes(String(budget.status || '').trim().toLowerCase())
+      && Boolean(String(budget.currency || '').trim());
+  });
+  const orderCommitments = orders.filter((order) => {
+    const date = dateValue(order.date), currency = key(order.currency);
+    const amount = num(order.total) ?? ((num(order.quantity) ?? null) !== null && (num(order.unitPrice) ?? null) !== null ? num(order.quantity) * num(order.unitPrice) : null);
+    return date && currency && amount !== null && amount >= 0 && !['cancelled','canceled','void','voided','rejected'].includes(String(order.status || '').trim().toLowerCase());
+  });
+  const ambiguousBudget = new Set();
+  for (let left = 0; left < validBudgets.length; left += 1) {
+    const first = validBudgets[left], firstStart = dateValue(first.start), firstEnd = dateValue(first.end);
+    for (let right = left + 1; right < validBudgets.length; right += 1) {
+      const second = validBudgets[right], secondStart = dateValue(second.start), secondEnd = dateValue(second.end);
+      if (key(first.currency) !== key(second.currency) || firstStart > secondEnd || secondStart > firstEnd) continue;
+      const scopes = ['department','category','branchId'];
+      const conflict = scopes.some((field) => first[field] && second[field] && key(first[field]) !== key(second[field]));
+      if (!conflict) { ambiguousBudget.add(left); ambiguousBudget.add(right); }
+    }
+  }
+  for (let index = 0; index < validBudgets.length; index += 1) {
+    if (ambiguousBudget.has(index)) continue;
+    const budget = validBudgets[index], start = dateValue(budget.start), end = dateValue(budget.end);
+    let commitments = orderCommitments.filter((order) => {
+      const date = dateValue(order.date);
+      return date >= start && date <= end && key(order.currency) === key(budget.currency);
+    });
+    let scopeMissing = false;
+    for (const field of ['department','category','branchId']) {
+      if (!budget[field]) continue;
+      if (!commitments.length || !Object.hasOwn(commitments[0], field)) { scopeMissing = true; break; }
+      commitments = commitments.filter((order) => key(order[field]) === key(budget[field]));
+    }
+    if (scopeMissing || !commitments.length) continue;
+    const ids = commitments.map((order) => key(order.poId)).filter(Boolean);
+    if (ids.length && new Set(ids).size !== ids.length) continue;
+    const committed = commitments.reduce((sum, order) => sum + (num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0))), 0);
+    const overrun = committed - num(budget.amount);
+    if (overrun > 0) push('Purchase commitments exceed approved budget', `Approved budget ${budget.budgetId || ''} is exceeded by dated purchase-order commitments`, 'Multiple suppliers', budget.budgetId, { budgetId: budget.budgetId || null, budgetAmount: num(budget.amount), committedAmount: committed, overrunAmount: overrun, currency: budget.currency, periodStart: budget.start, periodEnd: budget.end, commitmentBasis: 'Purchase-order commitments, not paid expenditure' }, 'budgets', budget);
+  }
   for (const order of orders) {
     if (!order.contractId) continue;
     const contract = contracts.find((r) => key(r.contractId) === key(order.contractId));
@@ -440,7 +524,7 @@ export function analyseProcurementDatasets(files) {
   const supplierStatus = new Map(suppliers.map((r) => [key(r.supplierId || r.supplier), r.status]));
   for (const order of orders) {
     const status = supplierStatus.get(key(order.supplierId || order.supplier));
-    if (status && /suspend|inactive|blocked|blacklist|reject/i.test(String(status))) push('Purchase from non-approved supplier', `Purchase order ${order.poId || ''} is linked to supplier status ${status}`, order.supplier, order.poId, { supplierStatus: status, supplierId: order.supplierId }, 'orders', order);
+    if (status && /suspend|inactive|blocked|blacklist|unapproved|not approved|reject|declined|denied/i.test(String(status))) push('Purchase from non-approved supplier', `Purchase order ${order.poId || ''} is linked to supplier status ${status}`, order.supplier, order.poId, { supplierStatus: status, supplierId: order.supplierId }, 'orders', order);
   }
   const supplierTotals = new Map();
   for (const order of orders) {
