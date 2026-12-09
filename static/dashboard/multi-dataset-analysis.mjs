@@ -349,7 +349,7 @@ export function analyseProcurementDatasets(files) {
     const orderedMonths = [...months.entries()].sort(([a], [b]) => a.localeCompare(b));
     if (orderedMonths.length < 6) continue;
     const window = 3;
-    const average = (entries) => entries.flatMap(([, values]) => values).reduce((sum, value, _, all) => sum + value / all.length, 0);
+    const average = (entries) => entries.reduce((sum, [, values]) => sum + values.reduce((total, value) => total + value, 0) / values.length, 0) / entries.length;
     const early = average(orderedMonths.slice(0, window));
     const recent = average(orderedMonths.slice(-window));
     const deterioration = recent - early;
