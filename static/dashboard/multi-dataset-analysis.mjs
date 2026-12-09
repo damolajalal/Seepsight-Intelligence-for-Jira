@@ -314,14 +314,18 @@ export function analyseProcurementDatasets(files) {
         const daysLate = Math.ceil((latest - promised) / 86400000);
         push('Late delivery', `Purchase order ${order.poId || ''} arrived ${daysLate} day(s) after its promised date`, order.supplier, order.poId, { promisedDate: order.promised, latestReceiptDate: latest.toISOString().slice(0,10), daysLate, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
       }
-    } else if (promised < asOf) {
+    } else if (tables.receipts && promised < asOf) {
       const daysOverdue = Math.floor((asOf - promised) / 86400000);
       push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
     }
     if (matchingReceipts.length) {
-      const accepted = matchingReceipts.reduce((sum, r) => sum + (num(r.accepted) ?? num(r.received) ?? 0), 0);
+      const receiptConfirmed = matchingReceipts.some((r) => (num(r.accepted) ?? num(r.received) ?? 0) > 0 || Boolean(dateValue(r.date)));
+      const accepted = matchingReceipts.reduce((sum, r) => {
+        if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(r.quality || '').trim().toLowerCase())) return sum;
+        return sum + (num(r.accepted) ?? num(r.received) ?? 0);
+      }, 0);
       const ordered = num(order.quantity);
-      if (ordered !== null && accepted < ordered && promised < asOf) {
+      if (receiptConfirmed && ordered !== null && accepted < ordered && promised < asOf) {
         push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
       }
     }
@@ -519,7 +523,8 @@ export function analyseProcurementDatasets(files) {
     const orderDate = dateValue(order.date), start = dateValue(contract.start), end = dateValue(contract.end);
     if (end && orderDate && orderDate > end) push('Purchase against expired contract', `Purchase order ${order.poId || ''} is dated after the linked contract expiry`, order.supplier || contract.supplier, order.poId, { contractId: order.contractId, orderDate: order.date, contractEndDate: contract.end }, 'orders', order);
     const poPrice = num(order.unitPrice), contractPrice = num(contract.unitPrice);
-    if (poPrice !== null && contractPrice !== null && poPrice > contractPrice && (!start || !orderDate || orderDate >= start) && (!end || !orderDate || orderDate <= end)) push('Contract price variance', `Purchase order ${order.poId || ''} exceeds its linked contract unit price`, order.supplier || contract.supplier, order.poId, { purchaseOrderUnitPrice: poPrice, contractUnitPrice: contractPrice, variancePerUnit: poPrice - contractPrice, contractId: order.contractId }, 'orders', order);
+    const contractDateComparable = (!start && !end) || (Boolean(orderDate) && (!start || orderDate >= start) && (!end || orderDate <= end));
+    if (poPrice !== null && contractPrice !== null && poPrice > contractPrice && contractDateComparable) push('Contract price variance', `Purchase order ${order.poId || ''} exceeds its linked contract unit price`, order.supplier || contract.supplier, order.poId, { purchaseOrderUnitPrice: poPrice, contractUnitPrice: contractPrice, variancePerUnit: poPrice - contractPrice, contractId: order.contractId }, 'orders', order);
   }
   const supplierStatus = new Map(suppliers.map((r) => [key(r.supplierId || r.supplier), r.status]));
   for (const order of orders) {
