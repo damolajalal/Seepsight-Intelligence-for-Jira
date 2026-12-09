@@ -209,7 +209,7 @@ const REQUIRED_FIELDS = {
   returns: ['returnId', 'supplierId'],
   budgets: ['amount', 'start', 'end', 'status', 'currency']
 };
-const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals']);
+const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals', 'inventory', 'requisitions', 'returns', 'budgets']);
 
 const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
