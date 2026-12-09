@@ -215,15 +215,37 @@ const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const num = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  const s = String(value ?? '').replace(/[,$₦€£\s]/g, '').replace(/\((.*)\)/, '-$1');
-  if (!s || !/^-?\d+(\.\d+)?$/.test(s)) return null;
-  const n = Number(s);
+  let raw = String(value ?? '').trim().replace(/[₦$€£\\s]/g, '').replace(/\((.*)\)/, '-$1');
+  if (!raw) return null;
+  const lastComma = raw.lastIndexOf(','), lastDot = raw.lastIndexOf('.');
+  if (lastComma >= 0 && lastDot >= 0) {
+    raw = lastComma > lastDot ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+  } else if (lastComma >= 0) {
+    raw = /,\d{1,2}$/.test(raw) ? raw.replace(',', '.') : raw.replace(/,/g, '');
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(raw)) return null;
+  const n = Number(raw);
   return Number.isFinite(n) ? n : null;
 };
 const dateValue = (value) => {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value >= 20000 && value <= 100000) return new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+    const numericDate = new Date(value);
+    return Number.isNaN(numericDate.getTime()) ? null : numericDate;
+  }
+  const raw = String(value).trim();
+  const dayFirst = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (dayFirst) {
+    const first = Number(dayFirst[1]), second = Number(dayFirst[2]), year = Number(dayFirst[3]);
+    const day = first > 12 ? first : second > 12 ? second : first;
+    const month = first > 12 ? second : second > 12 ? first : second;
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day ? parsed : null;
+  }
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
 export function classifyProcurementDataset(filename, records) {
@@ -271,6 +293,13 @@ export function analyseProcurementDatasets(files) {
       continue;
     }
     const parsed = mapRows(type, file.records);
+    const dateFields = ['date','promised','receivedDate','start','end','requested','completed'];
+    const ambiguousDate = parsed.rows.some((row) => dateFields.some((field) => {
+      const raw = String(row[field] ?? '').trim();
+      const match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+      return match && Number(match[1]) <= 12 && Number(match[2]) <= 12;
+    }));
+    if (ambiguousDate) warnings.push(`${file.name}: ambiguous slash dates are interpreted day-first (DD/MM/YYYY); confirm the source date convention before relying on date-based findings.`);
     const missingRequired = (REQUIRED_FIELDS[type] || []).filter((field) => !parsed.mapped[field]);
     if (missingRequired.length) warnings.push(`${file.name}: required fields not mapped (${missingRequired.join(', ')}); dependent checks may be skipped.`);
     if (!ACTIVE_DATASET_CHECKS.has(type)) warnings.push(`${file.name}: this dataset was retained, but its dedicated control checks are not yet enabled in the Jira-native port.`);
