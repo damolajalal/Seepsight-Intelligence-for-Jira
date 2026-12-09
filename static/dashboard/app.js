@@ -263,6 +263,35 @@ function renderTable(viewName) {
 
 function openRecordDetails(viewName, record) {
   if (!record) return;
+  if (currentAnalysis && viewName === 'findings') {
+    const finding = currentAnalysis.findings.find((item) => String(item.id) === String(record[0]));
+    if (!finding) return;
+    const dialog = document.getElementById('record-dialog');
+    if (!dialog.open) { dialogOpener = document.activeElement; dialogFallbackFocus = document.querySelector('.nav-item[aria-current="page"]'); }
+    document.getElementById('record-dialog-title').textContent = String(finding.title || finding.category);
+    document.getElementById('record-dialog-reference').textContent = String(finding.id) + ' · JIRA-NATIVE FINDING';
+    document.getElementById('record-dialog-summary').textContent = 'Evidence-based indicator for human review. This is not a confirmed loss or proof of misconduct.';
+    const detailNode = document.getElementById('record-dialog-fields');
+    detailNode.replaceChildren();
+    const fields = [
+      ['Category', finding.category], ['Severity', finding.severity], ['Supplier', finding.supplier],
+      ['Reference', finding.reference], ['Source dataset', finding.sourceDataset], ['Source file', finding.sourceFile],
+      ['Source row', finding.sourceRow], ['Review status', finding.status]
+    ];
+    fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
+      const item = document.createElement('div'); item.className = 'record-field';
+      const key = document.createElement('span'); key.textContent = label;
+      const detail = document.createElement('b'); detail.textContent = String(value);
+      item.append(key, detail); detailNode.append(item);
+    });
+    const evidence = document.createElement('pre'); evidence.className = 'record-dialog-note';
+    evidence.textContent = 'Evidence details: ' + JSON.stringify(finding.evidence || {}, null, 2);
+    detailNode.append(evidence);
+    document.getElementById('record-dialog-related').replaceChildren();
+    document.getElementById('record-dialog-related-section').hidden = true;
+    if (!dialog.open) dialog.showModal(); else document.getElementById('record-dialog-title').focus();
+    return;
+  }
   if (workspaceData.mode === 'live') {
     const finding = getLiveFinding(record[0]);
     const dialog = document.getElementById('record-dialog');
