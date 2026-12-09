@@ -43,3 +43,23 @@ test('reports missing datasets and preserves source dataset metadata', () => {
   assert.equal(result.datasets[0].type, 'orders');
   assert.ok(result.warnings.some((warning) => warning.includes('Supplier master is missing')));
 });
+
+test('uses promised dates and receipt evidence for late and short delivery indicators', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{ 'PO Number': 'PO-LATE', Supplier: 'Acme', 'Ordered Qty': 10, 'Promised Date': '2026-01-01' }] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [{ 'PO Number': 'PO-LATE', 'Accepted Qty': 7, 'Received Date': '2026-01-10' }] }
+  ]);
+  assert.ok(result.findings.some((f) => f.category === 'Late delivery'));
+  assert.ok(result.findings.some((f) => f.category === 'Short delivery' && f.evidence.shortfall === 3));
+});
+
+test('reports slow approvals only when both request and completion timestamps exist', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'approvals.csv', dataset: 'approvals', records: [
+      { 'PO Number': 'PO-1', 'Requested At': '2026-01-01', 'Completed At': '2026-01-10' },
+      { 'PO Number': 'PO-2', 'Requested At': '2026-01-01' }
+    ] }
+  ]);
+  assert.equal(result.findings.filter((f) => f.category === 'Slow approvals').length, 1);
+  assert.equal(result.findings.find((f) => f.category === 'Slow approvals').evidence.elapsedDays, 9);
+});
