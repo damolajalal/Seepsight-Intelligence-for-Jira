@@ -1,0 +1,267 @@
+const DATASETS = {
+  orders: {
+    label: 'Purchase orders',
+    aliases: {
+      poId: ['po_id','po_number','purchase_order','purchase_order_id','order_id','order_number','po_no'],
+      supplier: ['supplier','supplier_name','vendor','vendor_name','payee'],
+      supplierId: ['supplier_id','vendor_id','vendor_code'],
+      product: ['product','product_name','item','item_description','sku','material'],
+      quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
+      unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
+      total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
+      date: ['po_date','order_date','date_ordered','created_date'],
+      contractId: ['contract_id','agreement_id'],
+      currency: ['currency','currency_code'],
+      department: ['department','dept','cost_centre','cost_center']
+    }
+  },
+  receipts: {
+    label: 'Goods receipts',
+    aliases: {
+      poId: ['po_id','po_number','purchase_order','order_id'],
+      receiptId: ['receipt_id','grn_number','grn','goods_receipt_id'],
+      supplierId: ['supplier_id','vendor_id'],
+      product: ['product','product_name','item','sku','material'],
+      received: ['received_qty','quantity_received','delivered_qty','qty_received','grn_qty'],
+      accepted: ['accepted_qty','quantity_accepted','approved_qty'],
+      rejected: ['rejected_qty','quantity_rejected'],
+      quality: ['quality_status','inspection_status','receipt_status'],
+      date: ['received_date','receipt_date','delivery_date','grn_date']
+    }
+  },
+  invoices: {
+    label: 'Supplier invoices',
+    aliases: {
+      invoiceId: ['invoice_id','invoice_number','invoice_no','bill_number','document_number'],
+      poId: ['po_id','po_number','purchase_order','order_id'],
+      supplier: ['supplier','supplier_name','vendor','vendor_name','payee'],
+      supplierId: ['supplier_id','vendor_id'],
+      product: ['product','product_name','item','sku','material'],
+      quantity: ['invoice_qty','invoiced_qty','billed_qty','quantity_billed','quantity'],
+      unitPrice: ['invoice_unit_price','unit_price','billed_unit_price','invoice_price','rate'],
+      amount: ['invoice_amount','invoice_total','total_amount','gross_amount','amount'],
+      currency: ['currency','currency_code'],
+      date: ['invoice_date','bill_date','date_invoiced']
+    }
+  },
+  payments: {
+    label: 'Payments',
+    aliases: {
+      paymentId: ['payment_id','payment_reference','transaction_id','bank_reference','reference'],
+      invoiceId: ['invoice_id','invoice_number','invoice_no','bill_number'],
+      poId: ['po_id','po_number','purchase_order','order_id'],
+      supplier: ['supplier','supplier_name','vendor','payee'],
+      supplierId: ['supplier_id','vendor_id'],
+      amount: ['payment_amount','amount_paid','paid_amount','amount','transaction_amount'],
+      currency: ['currency','currency_code'],
+      status: ['payment_status','status','transaction_status'],
+      date: ['payment_date','paid_date','transaction_date']
+    }
+  },
+  suppliers: {
+    label: 'Supplier master',
+    aliases: {
+      supplier: ['supplier','supplier_name','vendor','vendor_name'],
+      supplierId: ['supplier_id','vendor_id','supplier_code'],
+      status: ['supplier_status','approval_status','status','vendor_status'],
+      country: ['supplier_country','country']
+    }
+  },
+  contracts: {
+    label: 'Contracts',
+    aliases: {
+      contractId: ['contract_id','agreement_id','contract_number'],
+      supplier: ['supplier','supplier_name','vendor'],
+      supplierId: ['supplier_id','vendor_id'],
+      product: ['product','item','sku','material'],
+      unitPrice: ['contract_unit_price','unit_price','agreed_price','contract_price'],
+      start: ['contract_start_date','start_date','valid_from'],
+      end: ['contract_end_date','end_date','valid_to','expiry_date'],
+      status: ['contract_status','status'],
+      currency: ['currency','currency_code']
+    }
+  },
+  budgets: {
+    label: 'Approved budgets',
+    aliases: {
+      amount: ['budget_amount','approved_budget','budget','amount'],
+      start: ['period_start','start_date','budget_start'],
+      end: ['period_end','end_date','budget_end'],
+      status: ['budget_status','approval_status','status'],
+      currency: ['currency','currency_code'],
+      department: ['department','dept','cost_centre','cost_center']
+    }
+  },
+  requisitions: {
+    label: 'Purchase requisitions',
+    aliases: {
+      requisitionId: ['requisition_id','requisition_number','request_id'],
+      poId: ['po_id','po_number','purchase_order'],
+      status: ['requisition_status','approval_status','status'],
+      supplier: ['supplier','supplier_name','vendor'],
+      date: ['requisition_date','request_date']
+    }
+  },
+  returns: {
+    label: 'Supplier returns',
+    aliases: {
+      returnId: ['return_id','return_number','credit_note'],
+      poId: ['po_id','po_number','purchase_order'],
+      supplier: ['supplier','supplier_name','vendor'],
+      supplierId: ['supplier_id','vendor_id'],
+      date: ['return_date','date_returned']
+    }
+  }
+};
+
+const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\\s\\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
+const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const num = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const s = String(value ?? '').replace(/[,$₦€£\\s]/g, '').replace(/\\((.*)\\)/, '-$1');
+  if (!s || !/^-?\\d+(\\.\\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+const dateValue = (value) => {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+export function classifyProcurementDataset(filename, records) {
+  const name = norm(filename);
+  const headers = new Set((records || []).flatMap((row) => Object.keys(row || {}).map(norm)));
+  const scores = Object.entries(DATASETS).map(([type, config]) => {
+    const nameHit = name.includes(type.slice(0, -1)) || name.includes(type);
+    const aliasHits = Object.values(config.aliases).flat().filter((alias) => headers.has(norm(alias))).length;
+    return { type, score: aliasHits + (nameHit ? 3 : 0) };
+  }).sort((a, b) => b.score - a.score);
+  return scores[0]?.score > 0 ? scores[0].type : null;
+}
+
+function mapRows(type, records) {
+  const aliases = DATASETS[type].aliases;
+  const headers = [...new Set(records.flatMap((row) => Object.keys(row || {})))];
+  const mapped = {};
+  for (const [field, candidates] of Object.entries(aliases)) {
+    const match = headers.find((header) => candidates.includes(norm(header)));
+    if (match) mapped[field] = match;
+  }
+  return {
+    rows: records.map((row, index) => ({ ...Object.fromEntries(Object.entries(mapped).map(([field, column]) => [field, row[column]])), _sourceRow: index + 2 })),
+    mapped: Object.fromEntries(Object.entries(mapped).map(([field, column]) => [field, column])),
+    unmapped: headers.filter((header) => !Object.values(mapped).includes(header))
+  };
+}
+
+function finding(category, title, supplier, reference, evidence, source) {
+  return { id: 'MULTI-' + (source.findings.length + 1), category, title, supplier: supplier || 'Unspecified supplier', reference: reference || 'Not supplied', severity: 'Medium', evidence, sourceDataset: source.dataset, sourceRow: source.row || null, status: 'Needs verification' };
+}
+
+export function analyseProcurementDatasets(files) {
+  if (!Array.isArray(files) || !files.length) throw new Error('Select at least one procurement dataset.');
+  const tables = {}, mappings = {}, warnings = [], datasetSummary = [];
+  let totalRows = 0;
+  for (const file of files) {
+    const type = file.dataset || classifyProcurementDataset(file.name, file.records);
+    if (!type || !DATASETS[type]) {
+      warnings.push(`Could not identify the dataset type for ${file.name}. Choose its type before analysis.`);
+      continue;
+    }
+    if (!Array.isArray(file.records) || !file.records.length) {
+      warnings.push(`${file.name} contains no data rows and was skipped.`);
+      continue;
+    }
+    const parsed = mapRows(type, file.records);
+    tables[type] ||= [];
+    const offset = tables[type].length;
+    tables[type].push(...parsed.rows.map((row) => ({ ...row, _file: file.name, _sourceRow: row._sourceRow })));
+    mappings[type] = parsed.mapped;
+    totalRows += parsed.rows.length;
+    datasetSummary.push({ name: file.name, type, label: DATASETS[type].label, rows: parsed.rows.length, mappedFields: Object.keys(parsed.mapped), unmappedFields: parsed.unmapped });
+    if (!Object.keys(parsed.mapped).length) warnings.push(`${file.name}: no recognised columns were mapped; review its headers.`);
+  }
+
+  const findings = [];
+  const push = (category, title, supplier, reference, evidence, dataset, row) => findings.push({
+    id: `MULTI-${findings.length + 1}`, category, title,
+    supplier: supplier || 'Unspecified supplier', reference: reference || 'Not supplied',
+    severity: 'Medium', evidence, sourceDataset: dataset, sourceFile: row?._file || null,
+    sourceRow: row?._sourceRow || null, status: 'Needs verification'
+  });
+  const orders = tables.orders || [], invoices = tables.invoices || [], receipts = tables.receipts || [], payments = tables.payments || [];
+  const suppliers = tables.suppliers || [], contracts = tables.contracts || [];
+  const invoicesById = new Map();
+  for (const inv of invoices) {
+    const id = key(inv.invoiceId);
+    if (id) {
+      const group = invoicesById.get(id) || [];
+      group.push(inv); invoicesById.set(id, group);
+    }
+  }
+  for (const [id, group] of invoicesById) {
+    if (group.length < 2) continue;
+    const contexts = new Set(group.map((r) => [key(r.supplierId || r.supplier), key(r.currency), num(r.amount)].join('|')));
+    if (contexts.size === 1) push('Duplicate invoice', `Invoice ${group[0].invoiceId} appears in ${group.length} source rows`, group[0].supplier, group[0].poId, { invoiceId: group[0].invoiceId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'invoices', group[0]);
+  }
+  const poGroups = new Map();
+  for (const order of orders) {
+    const id = key(order.poId);
+    if (id) { const group = poGroups.get(id) || []; group.push(order); poGroups.set(id, group); }
+  }
+  for (const [id, group] of poGroups) {
+    if (group.length > 1) {
+      const signatures = new Set(group.map((r) => [key(r.supplierId || r.supplier), key(r.product), num(r.quantity), num(r.unitPrice)].join('|')));
+      if (signatures.size === 1) push('Duplicate purchase order', `Purchase order ${group[0].poId} has repeated matching records`, group[0].supplier, group[0].poId, { purchaseOrder: group[0].poId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'orders', group[0]);
+    }
+  }
+  const invoiceIds = new Set(invoices.map((r) => key(r.invoiceId)).filter(Boolean));
+  for (const payment of payments) {
+    const invoiceId = key(payment.invoiceId);
+    if (invoiceId && !invoiceIds.has(invoiceId)) push('Payment without matching invoice', `Payment ${payment.paymentId || 'record'} has no matching invoice in the uploaded datasets`, payment.supplier, payment.poId, { paymentReference: payment.paymentId, invoiceReference: payment.invoiceId, amount: num(payment.amount), currency: payment.currency }, 'payments', payment);
+  }
+  for (const invoice of invoices) {
+    const po = key(invoice.poId);
+    const matchingReceipts = receipts.filter((r) => key(r.poId) === po && (!invoice.product || !r.product || key(invoice.product) === key(r.product)));
+    if (!po || !matchingReceipts.length) continue;
+    const accepted = matchingReceipts.reduce((sum, r) => sum + (num(r.accepted) ?? num(r.received) ?? 0), 0);
+    const billed = num(invoice.quantity);
+    if (billed !== null && billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice ${invoice.invoiceId || ''} bills more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
+  }
+  for (const order of orders) {
+    if (!order.contractId) continue;
+    const contract = contracts.find((r) => key(r.contractId) === key(order.contractId));
+    if (!contract) continue;
+    const orderDate = dateValue(order.date), start = dateValue(contract.start), end = dateValue(contract.end);
+    if (end && orderDate && orderDate > end) push('Purchase against expired contract', `Purchase order ${order.poId || ''} is dated after the linked contract expiry`, order.supplier || contract.supplier, order.poId, { contractId: order.contractId, orderDate: order.date, contractEndDate: contract.end }, 'orders', order);
+    const poPrice = num(order.unitPrice), contractPrice = num(contract.unitPrice);
+    if (poPrice !== null && contractPrice !== null && poPrice > contractPrice && (!start || !orderDate || orderDate >= start) && (!end || !orderDate || orderDate <= end)) push('Contract price variance', `Purchase order ${order.poId || ''} exceeds its linked contract unit price`, order.supplier || contract.supplier, order.poId, { purchaseOrderUnitPrice: poPrice, contractUnitPrice: contractPrice, variancePerUnit: poPrice - contractPrice, contractId: order.contractId }, 'orders', order);
+  }
+  const supplierStatus = new Map(suppliers.map((r) => [key(r.supplierId || r.supplier), r.status]));
+  for (const order of orders) {
+    const status = supplierStatus.get(key(order.supplierId || order.supplier));
+    if (status && /suspend|inactive|blocked|blacklist|reject/i.test(String(status))) push('Purchase from non-approved supplier', `Purchase order ${order.poId || ''} is linked to supplier status ${status}`, order.supplier, order.poId, { supplierStatus: status, supplierId: order.supplierId }, 'orders', order);
+  }
+  const supplierTotals = new Map();
+  for (const order of orders) {
+    const supplier = order.supplier || order.supplierId || 'Unspecified supplier';
+    const item = supplierTotals.get(supplier) || { supplier, records: 0, value: 0, currency: order.currency || null, flags: 0 };
+    item.records += 1;
+    item.value += num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0));
+    supplierTotals.set(supplier, item);
+  }
+  for (const item of supplierTotals.values()) item.risk = findings.some((f) => f.supplier === item.supplier) ? 'Review needed' : 'No flags detected';
+  if (!tables.orders) warnings.push('Purchase-order dataset is missing. Upload the orders file to enable cross-dataset reconciliation.');
+  if (tables.invoices && !tables.receipts) warnings.push('Goods-receipt dataset is missing; invoice quantity matching was not run.');
+  if (tables.invoices && !tables.payments) warnings.push('Payment dataset is missing; payment reconciliation was not run.');
+  if (tables.orders && !tables.suppliers) warnings.push('Supplier master is missing; supplier approval checks were not run.');
+  const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
+  return {
+    sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
+    rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
+    mappings, findings, suppliers: [...supplierTotals.values()], warnings,
+    summary: { findings: findings.length, highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: supplierTotals.size, potentialExposure: 0, currency: currencies.join(', ') || null, datasets: datasetSummary.length, rows: totalRows },
+    disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
+  };
+}
