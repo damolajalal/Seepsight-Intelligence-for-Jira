@@ -111,6 +111,79 @@ const DATASETS = {
       supplierId: ['supplier_id','vendor_id'],
       date: ['return_date','date_returned']
     }
+  },
+  approvals: {
+    label: 'Approval history',
+    aliases: {
+      approvalId: ['approval_event_id','approval_id','event_id'],
+      poId: ['po_id','po_number','purchase_order'],
+      invoiceId: ['invoice_id','invoice_number'],
+      requested: ['approval_requested_at','requested_at','submitted_at','request_date'],
+      completed: ['approval_completed_at','completed_at','approved_at','decision_date'],
+      status: ['approval_status','status','decision'],
+      approver: ['approver_name','approver','approved_by']
+    }
+  },
+  products: {
+    label: 'Products / items',
+    aliases: {
+      productId: ['product_id','sku','item_id','material_id'],
+      product: ['product','product_name','item','description','material'],
+      unitPrice: ['standard_unit_cost','unit_cost','standard_price'],
+      reorder: ['reorder_level','reorder_point','minimum_stock']
+    }
+  },
+  inventory: {
+    label: 'Inventory / stock',
+    aliases: {
+      productId: ['product_id','sku','item_id'],
+      product: ['product','product_name','item'],
+      onHand: ['stock_on_hand','quantity_on_hand','on_hand','available_stock'],
+      reorder: ['reorder_level','reorder_point','minimum_stock'],
+      date: ['as_of_date','snapshot_date','stock_date']
+    }
+  },
+  quotations: {
+    label: 'Quotations / bids',
+    aliases: {
+      quoteId: ['quote_id','quotation_id','bid_id'],
+      requisitionId: ['requisition_id','request_id'],
+      supplier: ['supplier','supplier_name','vendor'],
+      product: ['product','item','sku'],
+      unitPrice: ['quote_unit_price','unit_price','quoted_price'],
+      currency: ['currency','currency_code']
+    }
+  },
+  branches: {
+    label: 'Branches / locations',
+    aliases: {
+      branchId: ['branch_id','site_id','location_id'],
+      branch: ['branch','branch_name','site','location'],
+      region: ['region','state','province']
+    }
+  },
+  price_amendments: {
+    label: 'PO price amendments',
+    aliases: {
+      amendmentId: ['amendment_id','price_amendment_id'],
+      poId: ['po_id','po_number','purchase_order'],
+      contractId: ['contract_id','agreement_id'],
+      originalPrice: ['original_unit_price','old_unit_price'],
+      amendedPrice: ['amended_unit_price','new_unit_price','revised_price'],
+      approvalStatus: ['approval_status','amendment_status','status'],
+      effectiveDate: ['effective_date','amendment_date']
+    }
+  },
+  market_prices: {
+    label: 'Market prices',
+    aliases: {
+      productId: ['product_id','sku','item_id'],
+      product: ['product','product_name','item','commodity'],
+      marketPrice: ['market_price','benchmark_price','reference_price'],
+      currency: ['currency','currency_code'],
+      date: ['market_price_date','price_date','date'],
+      source: ['market_source','source','provider']
+    }
   }
 };
 
