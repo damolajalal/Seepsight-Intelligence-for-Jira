@@ -8,7 +8,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
   const manifest = await read('../manifest.yml');
   const scopeBlock = manifest.match(/permissions:\s*\n\s+scopes:([\s\S]*?)(?:\n\S|$)/)?.[1] ?? '';
   const scopes = [...scopeBlock.matchAll(/^\s+-\s+([^\s#]+)/gm)].map((match) => match[1]);
-  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'read:app-user-token', 'storage:app']);
+  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app']);
   assert.doesNotMatch(scopeBlock, /manage:jira|delete:/i);
 });
 
