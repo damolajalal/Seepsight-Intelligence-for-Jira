@@ -369,7 +369,7 @@ function getRovoProjectContext(payload, context) {
   return {
     key: getAnalysisKey(appContext),
     cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    projectKey: appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
   };
 }
 
