@@ -138,3 +138,25 @@ test('dashboard opens the native Seepsight Rovo agent with procurement context',
     agentKey: 'seepsight-procurement-agent'
   });
 });
+
+test('analyses multiple related CSV datasets in one Jira upload', async ({ page }) => {
+  await page.locator('.nav-item[data-view="analysis"]').click();
+  await page.locator('#procurement-files').setInputFiles([
+    {
+      name: 'orders.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('PO Number,Supplier,PO Date,Promised Date,Ordered Qty,PO Unit Price\\nPO-1,Acme,2026-01-01,2026-01-02,10,100')
+    },
+    {
+      name: 'receipts.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('PO Number,Accepted Qty,Received Date\\nPO-1,10,2026-01-10')
+    }
+  ]);
+  await expect(page.locator('.dataset-file-row')).toHaveCount(2);
+  await expect(page.locator('#analysis-status')).toContainText('2 dataset(s) ready');
+  await page.getByRole('button', { name: 'Analyse all datasets' }).click();
+  await expect(page.locator('#analysis-status')).toContainText('2 datasets · 2 rows reviewed');
+  await expect(page.locator('#analysis-results')).toContainText('Late delivery');
+  await expect(page.locator('#analysis-results')).toContainText('Uploaded datasets');
+});
