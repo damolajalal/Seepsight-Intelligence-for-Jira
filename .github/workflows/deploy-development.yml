@@ -65,3 +65,6 @@ jobs:
 
       - name: Validate and deploy Forge development app
         run: npm run deploy:dev
+
+      - name: Upgrade the existing Jira installation
+        run: forge install --upgrade --site seepsight.atlassian.net --product Jira --environment development --non-interactive --confirm-scopes
