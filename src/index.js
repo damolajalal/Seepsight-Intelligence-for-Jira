@@ -297,7 +297,9 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
     return { success: false, error: 'The submitted analysis is incomplete.' };
   }
-  const chunks = makeFindingChunks(analysis.findings);
+  const severityRank = { High: 3, Medium: 2, Low: 1 };
+  const orderedFindings = [...analysis.findings].sort((a, b) => (severityRank[b?.severity] || 0) - (severityRank[a?.severity] || 0));
+  const chunks = makeFindingChunks(orderedFindings);
   const descriptors = [];
   let start = 0;
   chunks.forEach((chunk, index) => {
@@ -307,7 +309,7 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const compact = {
     ...analysis,
     findings: [],
-    findingCount: analysis.findings.length,
+    findingCount: orderedFindings.length,
     suppliers: analysis.suppliers.slice(0, 100),
     datasets: Array.isArray(analysis.datasets) ? analysis.datasets.slice(0, 20) : []
   };
@@ -318,10 +320,10 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
         kvs.set(`${key}:findings:${index + offset}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: analysis.findings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
-    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: analysis.findings.length } };
+    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
   }
