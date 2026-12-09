@@ -108,7 +108,9 @@ function notify(message) {
 
 function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
-  const rows = isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
+  const hasLocalAnalysis = Boolean(currentAnalysis);
+  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.title || finding.category || 'Procurement indicator'), String(finding.category || 'Procurement'), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || supplier.value || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
+  const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','FINDING','CATEGORY','RISK','STATUS'],
@@ -121,10 +123,11 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE UPLOADED ANALYSIS' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
+  if (hasLocalAnalysis && localRows) { const note = document.createElement('p'); note.className = 'view-note'; note.textContent = 'Showing findings from your latest multi-dataset analysis saved in this Jira project.'; headingGroup.append(note); }
   const tools = document.createElement('div');
   tools.className = 'table-tools';
   const searchInput = document.createElement('input');
