@@ -186,3 +186,8 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .dataset-file-row span{min-width:0;overflow-wrap:anywhere;font-size:13px}
 .dataset-file-row select{max-width:220px;min-width:160px;padding:8px;border:1px solid var(--border,#dfe3e8);border-radius:8px;background:var(--surface,#fff);color:inherit}
 @media(max-width:600px){.dataset-file-row{align-items:stretch;flex-direction:column}.dataset-file-row select{max-width:none;width:100%}}
+
+
+#ask-rovo{white-space:nowrap;border:1px solid #28564b;border-radius:7px;padding:8px 10px}
+#ask-rovo:disabled{opacity:.65;cursor:wait}
+@media(max-width:620px){.topbar{flex-wrap:wrap}.top-actions{max-width:100%;flex-wrap:wrap;justify-content:flex-start;gap:7px}.project-chip{max-width:125px}}
