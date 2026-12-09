@@ -199,10 +199,10 @@ const DATASETS = {
 const REQUIRED_FIELDS = {
   orders: ['poId', 'supplier', 'date', 'quantity', 'unitPrice'],
   receipts: ['poId'],
-  invoices: ['invoiceId', 'poId', 'quantity', 'unitPrice'],
-  payments: ['invoiceId', 'amount'],
-  suppliers: ['supplier'],
-  contracts: ['contractId'],
+  invoices: ['invoiceId', 'poId', 'quantity', 'unitPrice', 'amount'],
+  payments: ['paymentId', 'invoiceId', 'amount'],
+  suppliers: ['supplier', 'status'],
+  contracts: ['contractId', 'unitPrice'],
   approvals: ['requested', 'completed'],
   inventory: ['productId', 'onHand', 'reorder', 'date'],
   requisitions: ['requisitionId', 'status'],
@@ -301,6 +301,7 @@ export function analyseProcurementDatasets(files) {
     }));
     if (ambiguousDate) warnings.push(`${file.name}: ambiguous slash dates are interpreted day-first (DD/MM/YYYY); confirm the source date convention before relying on date-based findings.`);
     const missingRequired = (REQUIRED_FIELDS[type] || []).filter((field) => !parsed.mapped[field]);
+    if (type === 'receipts' && !parsed.mapped.accepted && !parsed.mapped.received) warnings.push(`${file.name}: accepted/received quantity is missing; three-way quantity matching cannot run reliably.`);
     if (missingRequired.length) warnings.push(`${file.name}: required fields not mapped (${missingRequired.join(', ')}); dependent checks may be skipped.`);
     if (!ACTIVE_DATASET_CHECKS.has(type)) warnings.push(`${file.name}: this dataset was retained, but its dedicated control checks are not yet enabled in the Jira-native port.`);
     tables[type] ||= [];
