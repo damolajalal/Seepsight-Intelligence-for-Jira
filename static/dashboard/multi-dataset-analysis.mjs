@@ -330,6 +330,31 @@ export function analyseProcurementDatasets(files) {
       }
     }
   }
+  const supplierMonthlyDelays = new Map();
+  for (const order of orders) {
+    const supplier = String(order.supplier || '').trim();
+    const orderDate = dateValue(order.date), promised = dateValue(order.promised);
+    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const actualDates = matchingReceipts.map((receipt) => dateValue(receipt.date)).filter(Boolean);
+    if (!supplier || !orderDate || !promised || !actualDates.length) continue;
+    const actual = new Date(Math.max(...actualDates.map((date) => date.getTime())));
+    const delay = (actual - promised) / 86400000;
+    if (delay <= 0) continue;
+    const month = orderDate.toISOString().slice(0, 7);
+    const group = supplierMonthlyDelays.get(supplier) || new Map();
+    const values = group.get(month) || [];
+    values.push(delay); group.set(month, values); supplierMonthlyDelays.set(supplier, group);
+  }
+  for (const [supplier, months] of supplierMonthlyDelays) {
+    const orderedMonths = [...months.entries()].sort(([a], [b]) => a.localeCompare(b));
+    if (orderedMonths.length < 6) continue;
+    const window = 3;
+    const average = (entries) => entries.flatMap(([, values]) => values).reduce((sum, value, _, all) => sum + value / all.length, 0);
+    const early = average(orderedMonths.slice(0, window));
+    const recent = average(orderedMonths.slice(-window));
+    const deterioration = recent - early;
+    if (deterioration > 2) push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 }, 'orders', null);
+  }
   for (const approval of tables.approvals || []) {
     const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
     if (!requested || !completed || completed < requested) continue;
