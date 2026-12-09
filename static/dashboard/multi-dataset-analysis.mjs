@@ -187,12 +187,12 @@ const DATASETS = {
   }
 };
 
-const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\\s\\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
+const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const num = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  const s = String(value ?? '').replace(/[,$₦€£\\s]/g, '').replace(/\\((.*)\\)/, '-$1');
-  if (!s || !/^-?\\d+(\\.\\d+)?$/.test(s)) return null;
+  const s = String(value ?? '').replace(/[,$₦€£\s]/g, '').replace(/\((.*)\)/, '-$1');
+  if (!s || !/^-?\d+(\.\d+)?$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 };
