@@ -339,7 +339,6 @@ export function analyseProcurementDatasets(files) {
     if (!supplier || !orderDate || !promised || !actualDates.length) continue;
     const actual = new Date(Math.max(...actualDates.map((date) => date.getTime())));
     const delay = (actual - promised) / 86400000;
-    if (delay <= 0) continue;
     const month = orderDate.toISOString().slice(0, 7);
     const group = supplierMonthlyDelays.get(supplier) || new Map();
     const values = group.get(month) || [];
@@ -353,7 +352,7 @@ export function analyseProcurementDatasets(files) {
     const early = average(orderedMonths.slice(0, window));
     const recent = average(orderedMonths.slice(-window));
     const deterioration = recent - early;
-    if (deterioration > 2) push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 }, 'orders', null);
+    if (deterioration > 2) { push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 }, 'orders', null); if (deterioration >= 5) findings[findings.length - 1].severity = 'High'; }
   }
   for (const approval of tables.approvals || []) {
     const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
