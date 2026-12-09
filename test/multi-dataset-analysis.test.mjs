@@ -96,3 +96,29 @@ test('skips payment overage when the invoice identifier is duplicated and ambigu
   ]);
   assert.equal(result.findings.some((f) => f.category === 'Invoice payment overage'), false);
 });
+
+test('runs inventory, supplier-return, rejected receipt and requisition, and approved-budget controls', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'PO Date': '2026-03-01', 'Ordered Qty': 10, 'PO Unit Price': 100, Currency: 'NGN', 'Requisition ID': 'REQ-1', Department: 'Operations' },
+      { 'PO Number': 'PO-2', Supplier: 'Acme', 'PO Date': '2026-03-02', 'Ordered Qty': 10, 'PO Unit Price': 100, Currency: 'NGN', 'Requisition ID': 'REQ-1', Department: 'Operations' }
+    ] },
+    { name: 'inventory.csv', dataset: 'inventory', records: [{ 'Product ID': 'ITEM-1', 'Stock on Hand': 4, 'Reorder Level': 10, 'As Of Date': '2026-03-01' }] },
+    { name: 'returns.csv', dataset: 'returns', records: [
+      { 'Supplier ID': 'SUP-1', 'Return ID': 'RET-1', Supplier: 'Acme' },
+      { 'Supplier ID': 'SUP-1', 'Return ID': 'RET-2', Supplier: 'Acme' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [{ 'PO Number': 'PO-1', 'Quality Status': 'Rejected', 'Rejected Qty': 2 }] },
+    { name: 'requisitions.csv', dataset: 'requisitions', records: [{ 'Requisition ID': 'REQ-1', 'Requisition Status': 'Rejected' }] },
+    { name: 'budgets.csv', dataset: 'budgets', records: [{ 'Budget ID': 'BUD-1', 'Budget Amount': 1000, 'Period Start': '2026-01-01', 'Period End': '2026-12-31', 'Budget Status': 'Approved', Currency: 'NGN', Department: 'Operations' }] }
+  ]);
+  const categories = new Set(result.findings.map((finding) => finding.category));
+  for (const category of [
+    'Inventory at or below reorder level',
+    'Repeated supplier returns',
+    'Rejected or poor-quality receipt',
+    'Purchase against rejected requisition',
+    'Purchase commitments exceed approved budget'
+  ]) assert.ok(categories.has(category), `missing ${category}`);
+  assert.equal(result.findings.find((f) => f.category === 'Purchase commitments exceed approved budget').evidence.overrunAmount, 1000);
+});
