@@ -462,7 +462,8 @@ export function analyseProcurementDatasets(files) {
   }
   for (const item of exposureByInvoice.values()) {
     const supplierKey = item.supplier + '|' + (item.currency || 'Currency not supplied');
-    const supplier = supplierTotals.get(supplierKey);
+    const matchingSuppliers = [...supplierTotals.values()].filter((candidate) => candidate.supplier === item.supplier);
+    const supplier = supplierTotals.get(supplierKey) || (matchingSuppliers.length === 1 ? matchingSuppliers[0] : null);
     if (supplier) supplier.potentialExposure += item.amount;
   }
   for (const item of supplierTotals.values()) {
