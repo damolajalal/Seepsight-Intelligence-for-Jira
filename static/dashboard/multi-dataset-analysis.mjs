@@ -189,6 +189,21 @@ const DATASETS = {
   }
 };
 
+const REQUIRED_FIELDS = {
+  orders: ['poId', 'supplier', 'date', 'quantity', 'unitPrice'],
+  receipts: ['poId'],
+  invoices: ['invoiceId', 'poId', 'quantity', 'unitPrice'],
+  payments: ['invoiceId', 'amount'],
+  suppliers: ['supplier'],
+  contracts: ['contractId'],
+  approvals: ['requested', 'completed'],
+  inventory: ['productId', 'onHand', 'reorder', 'date'],
+  requisitions: ['requisitionId', 'status'],
+  returns: ['returnId', 'supplierId'],
+  budgets: ['amount', 'start', 'end', 'status', 'currency']
+};
+const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals']);
+
 const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const num = (value) => {
@@ -249,6 +264,9 @@ export function analyseProcurementDatasets(files) {
       continue;
     }
     const parsed = mapRows(type, file.records);
+    const missingRequired = (REQUIRED_FIELDS[type] || []).filter((field) => !parsed.mapped[field]);
+    if (missingRequired.length) warnings.push(`${file.name}: required fields not mapped (${missingRequired.join(', ')}); dependent checks may be skipped.`);
+    if (!ACTIVE_DATASET_CHECKS.has(type)) warnings.push(`${file.name}: this dataset was retained, but its dedicated control checks are not yet enabled in the Jira-native port.`);
     tables[type] ||= [];
     const offset = tables[type].length;
     tables[type].push(...parsed.rows.map((row) => ({ ...row, _file: file.name, _sourceRow: row._sourceRow })));
@@ -352,7 +370,7 @@ export function analyseProcurementDatasets(files) {
     const billedPrice = num(invoice.unitPrice), agreedPrice = num(order?.unitPrice), quantity = num(invoice.quantity);
     if (order && billedPrice !== null && agreedPrice !== null && quantity !== null && billedPrice > agreedPrice) {
       const variance = billedPrice - agreedPrice;
-      push('Invoice price above PO price', `Invoice ${invoice.invoiceId || ''} is priced above the linked purchase order`, invoice.supplier || order.supplier, invoice.poId, { purchaseOrderUnitPrice: agreedPrice, invoiceUnitPrice: billedPrice, variancePerUnit: variance, invoicedQuantity: quantity, potentialExposure: variance * quantity, currency: invoice.currency || order.currency || null }, 'invoices', invoice);
+      push('Invoice price above PO price', `Invoice ${invoice.invoiceId || ''} is priced above the linked purchase order`, invoice.supplier || order.supplier, invoice.poId, { invoiceId: invoice.invoiceId || null, purchaseOrderUnitPrice: agreedPrice, invoiceUnitPrice: billedPrice, variancePerUnit: variance, invoicedQuantity: quantity, potentialExposure: variance * quantity, currency: invoice.currency || order.currency || null }, 'invoices', invoice);
     }
   }
   const invoiceIds = new Set(invoices.map((r) => key(r.invoiceId)).filter(Boolean));
@@ -395,7 +413,7 @@ export function analyseProcurementDatasets(files) {
   }
   for (const [context, paid] of paidTotals) {
     const item = invoiceTotals.get(context);
-    if (item && paid > item.amount) push('Invoice payment overage', `Payments exceed the recorded total for invoice ${item.invoice.invoiceId}`, item.invoice.supplier, item.invoice.poId, { invoiceAmount: item.amount, paidAmount: paid, overpayment: paid - item.amount, currency: item.invoice.currency || null }, 'payments', item.invoice);
+    if (item && paid > item.amount) push('Invoice payment overage', `Payments exceed the recorded total for invoice ${item.invoice.invoiceId}`, item.invoice.supplier, item.invoice.poId, { invoiceId: item.invoice.invoiceId, invoiceAmount: item.amount, paidAmount: paid, overpayment: paid - item.amount, currency: item.invoice.currency || null }, 'payments', item.invoice);
   }
   for (const payment of payments) {
     const invoiceId = key(payment.invoiceId);
@@ -426,22 +444,43 @@ export function analyseProcurementDatasets(files) {
   const supplierTotals = new Map();
   for (const order of orders) {
     const supplier = order.supplier || order.supplierId || 'Unspecified supplier';
-    const item = supplierTotals.get(supplier) || { supplier, records: 0, value: 0, currency: order.currency || null, flags: 0 };
+    const currency = order.currency || 'Currency not supplied';
+    const supplierKey = supplier + '|' + currency;
+    const item = supplierTotals.get(supplierKey) || { supplier, records: 0, value: 0, potentialExposure: 0, currency, flags: 0 };
     item.records += 1;
     item.value += num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0));
-    supplierTotals.set(supplier, item);
+    supplierTotals.set(supplierKey, item);
   }
-  for (const item of supplierTotals.values()) item.risk = findings.some((f) => f.supplier === item.supplier) ? 'Review needed' : 'No flags detected';
+  const exposureByInvoice = new Map();
+  for (const item of findings) {
+    const evidence = item.evidence || {};
+    const amount = Math.max(0, num(evidence.potentialExposure) ?? num(evidence.overpayment) ?? 0);
+    if (!amount) continue;
+    const invoiceKey = key(evidence.invoiceId || item.id);
+    const previous = exposureByInvoice.get(invoiceKey);
+    if (!previous || amount > previous.amount) exposureByInvoice.set(invoiceKey, { amount, supplier: item.supplier, currency: evidence.currency || null });
+  }
+  for (const item of exposureByInvoice.values()) {
+    const supplierKey = item.supplier + '|' + (item.currency || 'Currency not supplied');
+    const supplier = supplierTotals.get(supplierKey);
+    if (supplier) supplier.potentialExposure += item.amount;
+  }
+  for (const item of supplierTotals.values()) {
+    item.flags = findings.filter((finding) => finding.supplier === item.supplier).length;
+    item.risk = item.flags ? 'Review needed' : 'No flags detected';
+  }
   if (!tables.orders) warnings.push('Purchase-order dataset is missing. Upload the orders file to enable cross-dataset reconciliation.');
   if (tables.invoices && !tables.receipts) warnings.push('Goods-receipt dataset is missing; invoice quantity matching was not run.');
   if (tables.invoices && !tables.payments) warnings.push('Payment dataset is missing; payment reconciliation was not run.');
   if (tables.orders && !tables.suppliers) warnings.push('Supplier master is missing; supplier approval checks were not run.');
   const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
+  const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
+  if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
   return {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { findings: findings.length, highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: supplierTotals.size, potentialExposure: 0, currency: currencies.join(', ') || null, datasets: datasetSummary.length, rows: totalRows },
+    summary: { findings: findings.length, highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: supplierTotals.size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }
