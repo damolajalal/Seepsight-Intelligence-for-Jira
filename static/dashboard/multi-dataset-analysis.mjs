@@ -334,7 +334,56 @@ export function analyseProcurementDatasets(files) {
       if (signatures.size === 1) push('Duplicate purchase order', `Purchase order ${group[0].poId} has repeated matching records`, group[0].supplier, group[0].poId, { purchaseOrder: group[0].poId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'orders', group[0]);
     }
   }
+  for (const invoice of invoices) {
+    const candidates = ordersByPo.get(key(invoice.poId)) || [];
+    const order = candidates.find((candidate) =>
+      (!invoice.product || !candidate.product || key(invoice.product) === key(candidate.product))
+      && (!invoice.supplierId || !candidate.supplierId || key(invoice.supplierId) === key(candidate.supplierId))
+      && (!invoice.currency || !candidate.currency || key(invoice.currency) === key(candidate.currency))
+    );
+    const billedPrice = num(invoice.unitPrice), agreedPrice = num(order?.unitPrice), quantity = num(invoice.quantity);
+    if (order && billedPrice !== null && agreedPrice !== null && quantity !== null && billedPrice > agreedPrice) {
+      const variance = billedPrice - agreedPrice;
+      push('Invoice price above PO price', `Invoice ${invoice.invoiceId || ''} is priced above the linked purchase order`, invoice.supplier || order.supplier, invoice.poId, { purchaseOrderUnitPrice: agreedPrice, invoiceUnitPrice: billedPrice, variancePerUnit: variance, invoicedQuantity: quantity, potentialExposure: variance * quantity, currency: invoice.currency || order.currency || null }, 'invoices', invoice);
+    }
+  }
   const invoiceIds = new Set(invoices.map((r) => key(r.invoiceId)).filter(Boolean));
+  const activePayments = payments.filter((p) => !/void|revers|fail|cancel|reject/i.test(String(p.status || '')));
+  const paymentReferences = new Map();
+  for (const payment of activePayments) {
+    const reference = key(payment.paymentId);
+    if (!reference) continue;
+    const context = [reference, key(payment.supplierId || payment.supplier), key(payment.currency)].join('|');
+    const group = paymentReferences.get(context) || [];
+    group.push(payment); paymentReferences.set(context, group);
+  }
+  for (const group of paymentReferences.values()) {
+    if (group.length > 1) push('Duplicate payment reference', `Payment reference ${group[0].paymentId} appears in multiple active records`, group[0].supplier, group[0].poId, { paymentReference: group[0].paymentId, recordCount: group.length, amounts: group.map((p) => num(p.amount)).filter((v) => v !== null), currency: group[0].currency || null }, 'payments', group[0]);
+  }
+  const invoiceTotals = new Map();
+  for (const invoice of invoices) {
+    const invoiceKey = key(invoice.invoiceId), amount = num(invoice.amount);
+    if (!invoiceKey || amount === null) continue;
+    const context = [invoiceKey, key(invoice.supplierId || invoice.supplier), key(invoice.currency)].join('|');
+    const current = invoiceTotals.get(context) || { invoice, amount: 0 };
+    current.amount += amount; invoiceTotals.set(context, current);
+  }
+  const paidTotals = new Map();
+  for (const payment of activePayments) {
+    const invoiceKey = key(payment.invoiceId), amount = num(payment.amount);
+    if (!invoiceKey || amount === null || amount < 0) continue;
+    const match = [...invoiceTotals.entries()].find(([context]) => {
+      const [id, supplier, currency] = context.split('|');
+      return id === invoiceKey
+        && (!payment.supplierId && !payment.supplier || supplier === key(payment.supplierId || payment.supplier))
+        && (!payment.currency || currency === key(payment.currency));
+    });
+    if (match) paidTotals.set(match[0], (paidTotals.get(match[0]) || 0) + amount);
+  }
+  for (const [context, paid] of paidTotals) {
+    const item = invoiceTotals.get(context);
+    if (item && paid > item.amount) push('Invoice payment overage', `Payments exceed the recorded total for invoice ${item.invoice.invoiceId}`, item.invoice.supplier, item.invoice.poId, { invoiceAmount: item.amount, paidAmount: paid, overpayment: paid - item.amount, currency: item.invoice.currency || null }, 'payments', item.invoice);
+  }
   for (const payment of payments) {
     const invoiceId = key(payment.invoiceId);
     if (invoiceId && !invoiceIds.has(invoiceId)) push('Payment without matching invoice', `Payment ${payment.paymentId || 'record'} has no matching invoice in the uploaded datasets`, payment.supplier, payment.poId, { paymentReference: payment.paymentId, invoiceReference: payment.invoiceId, amount: num(payment.amount), currency: payment.currency }, 'payments', payment);
