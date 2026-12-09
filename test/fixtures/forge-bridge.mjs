@@ -3,6 +3,7 @@ const issueState = params.get('issueState');
 const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
 let jiraLinked = false;
+let savedProcurementAnalysis = null;
 
 export const view = {
   async getContext() {
@@ -16,6 +17,15 @@ export async function invoke(resolverName, payload = {}) {
     if (dashboardState === 'health-failure') throw new Error('SIMULATED_HEALTH_FAILURE_SECRET');
     if (dashboardState === 'health-warning') return { status: 'unavailable' };
     return { status: 'scaffold' };
+  }
+  if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'saveProcurementAnalysis') {
+    savedProcurementAnalysis = payload.analysis;
+    return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
+  }
+  if (resolverName === 'getProcurementAnalysisPage') {
+    const offset = Number(payload.offset || 0);
+    return { findings: (savedProcurementAnalysis?.findings || []).slice(offset, offset + 100), offset, total: savedProcurementAnalysis?.findings?.length || 0 };
   }
   if (resolverName === 'getProjectContext') {
     if (dashboardState === 'project-failure') throw new Error('SIMULATED_PROJECT_FAILURE_SECRET');
