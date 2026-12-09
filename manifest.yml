@@ -6,12 +6,6 @@ modules:
         function: resolver
       title: Seepsight Intelligence
       layout: blank
-    - key: seepsight-user-pairing
-      resource: config
-      resolver:
-        endpoint: seepsight-pair-endpoint
-      title: Connect Seepsight
-      layout: blank
   jira:issuePanel:
     - key: seepsight-issue-panel
       resource: issue-panel
@@ -56,6 +50,9 @@ modules:
       auth:
         appUserToken:
           enabled: true
+  function:
+    - key: resolver
+      handler: index.handler
 resources:
   - key: dashboard
     path: static/dashboard/build
@@ -63,9 +60,6 @@ resources:
     path: static/issue-panel/build
   - key: config
     path: static/config/build
-function:
-  - key: resolver
-    handler: index.handler
 app:
   id: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
   runtime:
