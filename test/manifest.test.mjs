@@ -43,6 +43,6 @@ test('Jira-native manifest has no external Hub, Cloudflare or A2A dependency', (
 test('all declared Custom UI resources have build output paths', () => {
   for (const resource of manifest.resources) {
     assert.ok(resource.path.startsWith('static/'));
-    assert.ok(existsSync(new URL('../' + resource.path.replace(/\\/build$/, '/index.html'), import.meta.url)));
+    assert.ok(existsSync(new URL('../' + resource.path.replace('/build', '/index.html'), import.meta.url)));
   }
 });
