@@ -204,14 +204,88 @@ function getAnalysisKey(context) {
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
 
+const FINDING_CHUNK_LIMIT = 18000;
+const FINDING_PAGE_SIZE = 100;
+
+function compactAnalysisFinding(finding) {
+  const safe = {
+    id: String(finding?.id || ''),
+    category: String(finding?.category || 'Procurement indicator'),
+    title: String(finding?.title || finding?.category || 'Procurement indicator'),
+    supplier: String(finding?.supplier || 'Unspecified supplier'),
+    reference: String(finding?.reference || ''),
+    severity: String(finding?.severity || 'Review'),
+    evidence: finding?.evidence ?? {},
+    sourceDataset: finding?.sourceDataset || null,
+    sourceFile: finding?.sourceFile || null,
+    sourceRow: finding?.sourceRow ?? null,
+    status: String(finding?.status || 'Needs verification')
+  };
+  if (JSON.stringify(safe.evidence).length > 2800) {
+    safe.evidence = { evidenceSummary: JSON.stringify(safe.evidence).slice(0, 2700) + '…' };
+  }
+  return safe;
+}
+
+function makeFindingChunks(findings) {
+  const chunks = [];
+  let current = [];
+  for (const raw of findings) {
+    const item = compactAnalysisFinding(raw);
+    const candidate = [...current, item];
+    if (current.length && JSON.stringify(candidate).length > FINDING_CHUNK_LIMIT) {
+      chunks.push(current);
+      current = [item];
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_SIZE) {
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  const size = Math.min(FINDING_PAGE_SIZE, Math.max(1, Math.floor(Number(limit) || FINDING_PAGE_SIZE)));
+  const end = Math.min(metadata?.findingCount || 0, start + size);
+  if (end <= start) return [];
+  const descriptors = Array.isArray(metadata?.findingChunks) ? metadata.findingChunks : [];
+  const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > start);
+  const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:findings:${item.index}`)));
+  const all = [];
+  relevant.forEach((descriptor, index) => {
+    const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
+    all.push(...chunk.map((finding, row) => ({ finding, position: descriptor.start + row })));
+  });
+  return all.filter((item) => item.position >= start && item.position < end).sort((a, b) => a.position - b.position).map((item) => item.finding);
+}
+
 resolver.define('getProcurementAnalysis', async ({ context }) => {
   const key = getAnalysisKey(context);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
-    return { analysis: saved?.analysis || null };
+    if (!saved?.analysis) return { analysis: null };
+    const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
+    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0 } };
   } catch {
     return { analysis: null, error: 'Saved procurement analysis is temporarily unavailable.' };
+  }
+});
+
+resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
+  try {
+    const saved = await kvs.get(key);
+    if (!saved?.analysis) return { findings: [], total: 0 };
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const findings = saved.findingChunks
+      ? await readFindingPage(key, saved, offset, payload?.limit)
+      : (saved.analysis.findings || []).slice(offset, offset + FINDING_PAGE_SIZE);
+    return { findings, offset, total: saved.findingCount ?? saved.analysis.findings?.length ?? 0 };
+  } catch {
+    return { findings: [], error: 'Additional procurement findings could not be loaded. Please try again.' };
   }
 });
 
@@ -222,13 +296,33 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
     return { success: false, error: 'The submitted analysis is incomplete.' };
   }
-  const compact = { ...analysis, findings: analysis.findings.slice(0, 120), suppliers: analysis.suppliers.slice(0, 100) };
-  if (JSON.stringify(compact).length > 24000) return { success: false, error: 'This analysis is too large to save in the project workspace. Please upload a smaller dataset.' };
+  const chunks = makeFindingChunks(analysis.findings);
+  const descriptors = [];
+  let start = 0;
+  chunks.forEach((chunk, index) => {
+    descriptors.push({ index, start, count: chunk.length });
+    start += chunk.length;
+  });
+  const compact = {
+    ...analysis,
+    findings: [],
+    findingCount: analysis.findings.length,
+    suppliers: analysis.suppliers.slice(0, 100),
+    datasets: Array.isArray(analysis.datasets) ? analysis.datasets.slice(0, 20) : []
+  };
+  if (JSON.stringify(compact).length > 20000) return { success: false, error: 'The dataset summary is too large to save. Reduce the number of files or columns and try again.' };
   try {
-    await kvs.set(key, { analysis: compact, updatedAt: new Date().toISOString() });
-    return { success: true, analysis: compact };
+    for (let index = 0; index < chunks.length; index += 20) {
+      await Promise.all(chunks.slice(index, index + 20).map((chunk, offset) =>
+        kvs.set(`${key}:findings:${index + offset}`, chunk)
+      ));
+    }
+    const metadata = { analysis: compact, findingCount: analysis.findings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    await kvs.set(key, metadata);
+    const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
+    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: analysis.findings.length } };
   } catch {
-    return { success: false, error: 'Could not save this analysis to Jira storage. Try a smaller file.' };
+    return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
   }
 });
 
