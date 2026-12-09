@@ -691,8 +691,13 @@ function renderAnalysisResults(host,analysis) {
   const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
   const supplierTable=document.createElement('div');supplierTable.className='table-wrap';
   const table=document.createElement('table');const head=document.createElement('thead');const tr=document.createElement('tr');
-  ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'].forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
-  const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');[supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure).toLocaleString(),supplier.risk].forEach(value=>{const td=document.createElement('td');td.textContent=String(value);row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
+  const multiDataset = Number(analysis.datasetCount || 0) > 0;
+  const supplierHeadings = multiDataset ? ['Supplier','Records','Indicators','Purchasing value','Potential exposure','Risk'] : ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'];
+  supplierHeadings.forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
+  const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');const values=multiDataset
+    ? [supplier.supplier,supplier.records,supplier.flags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.value || 0).toLocaleString(),(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk]
+    : [supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk];
+    values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value ?? '—');row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
 }
 
 loadContext();
