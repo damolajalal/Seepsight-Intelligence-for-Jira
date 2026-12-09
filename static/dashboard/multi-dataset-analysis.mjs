@@ -498,6 +498,16 @@ export function analyseProcurementDatasets(files) {
   });
   const ambiguousBudget = new Set();
   for (let left = 0; left < validBudgets.length; left += 1) {
+    const id = key(validBudgets[left].budgetId);
+    if (!id) continue;
+    for (let right = left + 1; right < validBudgets.length; right += 1) {
+      if (key(validBudgets[right].budgetId) === id) {
+        ambiguousBudget.add(left);
+        ambiguousBudget.add(right);
+      }
+    }
+  }
+  for (let left = 0; left < validBudgets.length; left += 1) {
     const first = validBudgets[left], firstStart = dateValue(first.start), firstEnd = dateValue(first.end);
     for (let right = left + 1; right < validBudgets.length; right += 1) {
       const second = validBudgets[right], secondStart = dateValue(second.start), secondEnd = dateValue(second.end);
