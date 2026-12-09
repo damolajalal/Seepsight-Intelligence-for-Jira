@@ -5,16 +5,22 @@ import { parse } from 'yaml';
 
 const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
 
-test('Forge manifest declares the expected Seepsight app and Rovo connector', () => {
+test('Forge manifest declares the native Seepsight Rovo agent and its Jira actions', () => {
   assert.equal(manifest.app.id, 'ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a');
-  const [agent] = manifest.modules['rovo:agentConnector'];
+  const [agent] = manifest.modules['rovo:agent'];
   assert.equal(agent.key, 'seepsight-procurement-agent');
   assert.equal(agent.name, 'Seepsight Procurement');
   assert.ok(agent.name.length <= 30);
-  assert.deepEqual(agent.productContexts, ['jira']);
-  assert.equal(agent.protocols.agent2Agent.version, '1.0');
-  assert.equal(agent.protocols.agent2Agent.jsonRpcTransport.endpoint, 'seepsight-a2a-endpoint');
-  assert.equal(agent.protocols.agent2Agent.jsonRpcTransport.streaming, false);
+  assert.ok(agent.prompt.includes('Never invent findings'));
+  assert.deepEqual(agent.actions, ['get-procurement-summary', 'search-procurement-findings', 'create-procurement-investigation']);
+  const actions = new Map(manifest.modules.action.map((action) => [action.key, action]));
+  assert.equal(actions.get('get-procurement-summary').function, 'getProcurementSummary');
+  assert.equal(actions.get('search-procurement-findings').function, 'searchProcurementFindings');
+  assert.equal(actions.get('create-procurement-investigation').actionVerb, 'CREATE');
+  const functions = new Map(manifest.modules.function.map((item) => [item.key, item.handler]));
+  assert.equal(functions.get('getProcurementSummary'), 'index.getProcurementSummary');
+  assert.equal(functions.get('searchProcurementFindings'), 'index.searchProcurementFindings');
+  assert.equal(functions.get('createProcurementInvestigation'), 'index.createProcurementInvestigation');
 });
 
 test('Forge manifest declares a single project page and its resolver function', () => {
@@ -26,42 +32,17 @@ test('Forge manifest declares a single project page and its resolver function', 
   assert.ok(functions.some((item) => item.key === 'resolver' && item.handler === 'index.handler'));
 });
 
-test('Forge remote endpoints and user authentication are wired correctly', () => {
-  const endpoints = new Map(manifest.modules.endpoint.map((endpoint) => [endpoint.key, endpoint]));
-  const a2a = endpoints.get('seepsight-a2a-endpoint');
-  assert.ok(a2a);
-  assert.equal(a2a.remote, 'seepsight-cloudflare');
-  assert.equal(a2a.route.path, '/a2a/json-rpc');
-  assert.equal(a2a.auth.appUserToken.enabled, true);
-
-  const pairing = endpoints.get('seepsight-pair-endpoint');
-  assert.ok(pairing);
-  assert.equal(pairing.remote, 'seepsight-cloudflare');
-  assert.equal(pairing.auth.appUserToken.enabled, true);
-
-  const [config] = manifest.modules['jira:adminPage'];
-  assert.equal(config.useAsConfig, true);
-  assert.equal(config.resolver.endpoint, 'seepsight-pair-endpoint');
-  assert.equal(config.resource, 'config');
-});
-
-test('Forge scopes and remote operations cover the integration', () => {
-  const scopes = new Set(manifest.permissions.scopes);
-  for (const scope of ['read:jira-work', 'read:jira-user', 'read:app-user-token']) {
-    assert.ok(scopes.has(scope), `missing required scope: ${scope}`);
-  }
-  const [remote] = manifest.remotes;
-  assert.equal(remote.key, 'seepsight-cloudflare');
-  assert.ok(remote.operations.includes('compute'));
-  assert.ok(remote.operations.includes('storage'));
+test('Jira-native manifest has no external Hub, Cloudflare or A2A dependency', () => {
+  assert.equal(manifest.modules.endpoint, undefined);
+  assert.equal(manifest.remotes, undefined);
+  assert.equal(manifest.modules['jira:adminPage'], undefined);
+  assert.ok(!manifest.permissions.scopes.includes('read:app-user-token'));
+  assert.ok(manifest.permissions.scopes.includes('storage:app'));
 });
 
 test('all declared Custom UI resources have build output paths', () => {
   for (const resource of manifest.resources) {
     assert.ok(resource.path.startsWith('static/'));
+    assert.ok(existsSync(new URL('../' + resource.path.replace('/build', '/index.html'), import.meta.url)));
   }
-  const config = manifest.resources.find((resource) => resource.key === 'config');
-  assert.equal(config.path, 'static/config/build');
-  assert.ok(existsSync(new URL('../static/config/index.html', import.meta.url)));
-  assert.ok(existsSync(new URL('../static/config/app.js', import.meta.url)));
 });

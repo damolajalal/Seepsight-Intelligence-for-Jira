@@ -129,3 +129,41 @@ test('dashboard remains within a narrow mobile viewport', async ({ page }) => {
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 });
+
+test('dashboard opens the native Seepsight Rovo agent with procurement context', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload || null)).toMatchObject({
+    type: 'forge',
+    agentName: 'Seepsight Procurement',
+    agentKey: 'seepsight-procurement-agent'
+  });
+});
+
+test('analyses multiple related CSV datasets in one Jira upload', async ({ page }) => {
+  await page.locator('.nav-item[data-view="analysis"]').click();
+  await page.locator('#procurement-files').setInputFiles([
+    {
+      name: 'orders.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('PO Number,Supplier,PO Date,Promised Date,Ordered Qty,PO Unit Price\nPO-1,Acme,2026-01-01,2026-01-02,10,100')
+    },
+    {
+      name: 'receipts.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('PO Number,Accepted Qty,Received Date\nPO-1,10,2026-01-10')
+    }
+  ]);
+  await expect(page.locator('.dataset-file-row')).toHaveCount(2);
+  await expect(page.locator('#analysis-status')).toContainText('2 dataset(s) ready');
+  await page.getByRole('button', { name: 'Analyse all datasets' }).click();
+  await expect(page.locator('#analysis-status')).toContainText('2 datasets · 2 rows reviewed');
+  await expect(page.locator('#analysis-results')).toContainText('Late delivery');
+  await expect(page.locator('#analysis-results')).toContainText('Uploaded datasets');
+  await page.locator('.nav-item[data-view="findings"]').click();
+  await expect(page.locator('#page-title')).toHaveText('Findings');
+  const localFindingRows = page.locator('tbody').filter({ hasText: 'MULTI-1' });
+  await expect(localFindingRows).toContainText('Purchase order PO-1');
+  await page.getByRole('button', { name: 'View details for MULTI-1' }).click();
+  await expect(page.getByRole('dialog')).toContainText('JIRA-NATIVE FINDING');
+  await expect(page.getByRole('dialog')).toContainText('promisedDate');
+});

@@ -8,7 +8,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
   const manifest = await read('../manifest.yml');
   const scopeBlock = manifest.match(/permissions:\s*\n\s+scopes:([\s\S]*?)(?:\n\S|$)/)?.[1] ?? '';
   const scopes = [...scopeBlock.matchAll(/^\s+-\s+([^\s#]+)/gm)].map((match) => match[1]);
-  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'read:app-user-token', 'storage:app']);
+  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app']);
   assert.doesNotMatch(scopeBlock, /manage:jira|delete:/i);
 });
 
@@ -42,33 +42,27 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
-test('Rovo connector uses a fixed Cloudflare remote and user-scoped A2A auth', async () => {
-  const manifest = await read('../manifest.yml');
-  assert.match(manifest, /rovo:agentConnector:/);
-  assert.match(manifest, /name: Seepsight Procurement/);
-  assert.match(manifest, /version: '1\.0'/);
-  assert.match(manifest, /jsonRpcTransport:\s*\n\s+endpoint: seepsight-a2a-endpoint/);
-  assert.match(manifest, /key: seepsight-a2a-endpoint[\s\S]*?auth:\s*\n\s+appUserToken:\s*\n\s+enabled: true/);
-  assert.match(manifest, /baseUrl: https:\/\/seepsight-rovo-api\.damolajalal\.workers\.dev/);
-  assert.doesNotMatch(manifest, /permissions:\s*\n\s+external:\s*\n\s+configurable/);
-  assert.match(manifest, /storage:\s*\n\s+inScopeEUD: true/);
+test('Rovo uses native Forge agent actions without an external connector', async () => {
+  const [manifest, resolver] = await Promise.all([
+    read('../manifest.yml'),
+    read('../src/index.js')
+  ]);
+  assert.match(manifest, /rovo:agent:/);
+  assert.match(manifest, /key: get-procurement-summary/);
+  assert.match(manifest, /key: search-procurement-findings/);
+  assert.match(manifest, /key: create-procurement-investigation/);
+  assert.match(resolver, /export async function getProcurementSummary/);
+  assert.match(resolver, /export async function searchProcurementFindings/);
+  assert.match(resolver, /export async function createProcurementInvestigation/);
+  assert.doesNotMatch(manifest, /rovo:agentConnector|seepsight-a2a-endpoint|seepsight-cloudflare|seepsight-rovo-api/);
+  assert.doesNotMatch(manifest, /read:app-user-token/);
 });
 
-test('Jira configuration page consumes a one-time code through Forge Remote', async () => {
-  const [manifest, page, build] = await Promise.all([
-    read('../manifest.yml'),
-    read('../static/config/app.js'),
-    read('../scripts/build-ui.mjs')
-  ]);
-  assert.match(manifest, /jira:adminPage:/);
-  assert.match(manifest, /useAsConfig: true/);
-  assert.match(manifest, /endpoint: seepsight-pair-endpoint/);
-  assert.doesNotMatch(page, /permissions\.remote\.set/);
-  assert.match(page, /invokeRemote/);
-  assert.match(page, /\/api\/v1\/jira\/pair/);
-  assert.match(page, /body: \{ code \}/);
-  assert.match(page, /\/api\/v1\/jira\/unlink/);
-  assert.match(build, /name: 'config', directory: 'static\/config'/);
+test('External Hub pairing page is no longer exposed by the Jira-native Forge manifest', async () => {
+  const manifest = await read('../manifest.yml');
+  assert.doesNotMatch(manifest, /jira:adminPage:/);
+  assert.doesNotMatch(manifest, /seepsight-pair-endpoint/);
+  assert.doesNotMatch(manifest, /baseUrl: https:\/\/seepsight-rovo-api/);
 });
 
 test('D1 schema enforces company, Jira identity and task isolation', async () => {
@@ -146,9 +140,10 @@ test('Hub credentials expire quickly without invalidating concurrent admin actio
 });
 
 test('Forge development deployment is independent of the postponed Hub and Cloudflare Worker', async () => {
-  const [script, packageJson] = await Promise.all([
+  const [script, packageJson, workflow] = await Promise.all([
     read('../scripts/deploy-dev.mjs'),
-    read('../package.json')
+    read('../package.json'),
+    read('../.github/workflows/deploy-development.yml')
   ]);
   assert.match(script, /Cloudflare Hub deployment is intentionally skipped/);
   assert.doesNotMatch(script, /example\.workers\.dev|REPLACE_AFTER_CREATING_D1|readyz|AbortSignal\.timeout/);
@@ -156,5 +151,10 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(script, /forge', 'lint'/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
+  assert.match(workflow, /FORGE_EMAIL/);
+  assert.match(workflow, /FORGE_API_TOKEN/);
+  assert.match(workflow, /npm run deploy:dev/);
+  assert.match(workflow, /forge install --upgrade --site seepsight\.atlassian\.net --product Jira --environment development/);
+  assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });

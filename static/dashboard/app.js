@@ -1,6 +1,7 @@
-import { view, invoke } from '@forge/bridge';
+import { view, invoke, rovo } from '@forge/bridge';
 import { unzipSync } from 'fflate';
-import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
+import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
+import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
 
@@ -9,6 +10,22 @@ const toast = document.getElementById('toast');
 const projectChip = document.getElementById('project-chip');
 const connectionLabel = document.getElementById('connection-label');
 const refreshButton = document.getElementById('refresh');
+const rovoButton = document.getElementById('ask-rovo');
+rovoButton?.addEventListener('click', async () => {
+  rovoButton.disabled = true;
+  try {
+    const enabled = await rovo.isEnabled();
+    if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
+    const prompt = currentAnalysis
+      ? 'Review the latest saved Seepsight procurement analysis in this Jira project. Summarise the highest-priority evidence-based findings, missing data and recommended verification steps.'
+      : 'Help me begin a procurement review in this Jira project. Explain how to upload the procurement datasets and what evidence you can review once analysis is saved.';
+    await rovo.open({ type: 'forge', agentName: 'Seepsight Procurement', agentKey: 'seepsight-procurement-agent', prompt });
+  } catch (error) {
+    notify(error?.message || 'Could not open the Seepsight Rovo agent.');
+  } finally {
+    rovoButton.disabled = false;
+  }
+});
 const secondaryView = document.getElementById('secondary-view');
 const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.table-panel')];
 let dialogOpener = null;
@@ -107,7 +124,9 @@ function notify(message) {
 
 function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
-  const rows = isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
+  const hasLocalAnalysis = Boolean(currentAnalysis);
+  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.title || finding.category || 'Procurement indicator'), String(finding.category || 'Procurement'), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
+  const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','FINDING','CATEGORY','RISK','STATUS'],
@@ -120,10 +139,11 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE UPLOADED ANALYSIS' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
+  if (hasLocalAnalysis && localRows) { const note = document.createElement('p'); note.className = 'view-note'; note.textContent = 'Showing findings from your latest multi-dataset analysis saved in this Jira project.'; headingGroup.append(note); }
   const tools = document.createElement('div');
   tools.className = 'table-tools';
   const searchInput = document.createElement('input');
@@ -197,6 +217,23 @@ function renderTable(viewName) {
   note.className = 'view-note';
   note.textContent = isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
+  if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'upload-submit'; more.textContent = `Load more findings (${currentAnalysis.findings.length} of ${currentAnalysis.findingCount})`;
+    more.addEventListener('click', async () => {
+      more.disabled = true; more.textContent = 'Loading findings…';
+      try {
+        const page = await invoke('getProcurementAnalysisPage', { offset: currentAnalysis.findings.length, limit: 100 });
+        if (page?.error) throw new Error(page.error);
+        currentAnalysis.findings.push(...(page?.findings || []));
+        renderTable('findings');
+      } catch (error) {
+        more.disabled = false; more.textContent = 'Retry loading findings';
+        notify(error?.message || 'Could not load additional findings.');
+      }
+    });
+    secondaryView.append(more);
+  }
   const tableRows = [...secondaryView.querySelectorAll('tbody tr')];
   const resultCount = resultCountNode;
   searchInput.addEventListener('input', () => {
@@ -226,6 +263,35 @@ function renderTable(viewName) {
 
 function openRecordDetails(viewName, record) {
   if (!record) return;
+  if (currentAnalysis && viewName === 'findings') {
+    const finding = currentAnalysis.findings.find((item) => String(item.id) === String(record[0]));
+    if (!finding) return;
+    const dialog = document.getElementById('record-dialog');
+    if (!dialog.open) { dialogOpener = document.activeElement; dialogFallbackFocus = document.querySelector('.nav-item[aria-current="page"]'); }
+    document.getElementById('record-dialog-title').textContent = String(finding.title || finding.category);
+    document.getElementById('record-dialog-reference').textContent = String(finding.id) + ' · JIRA-NATIVE FINDING';
+    document.getElementById('record-dialog-summary').textContent = 'Evidence-based indicator for human review. This is not a confirmed loss or proof of misconduct.';
+    const detailNode = document.getElementById('record-dialog-fields');
+    detailNode.replaceChildren();
+    const fields = [
+      ['Category', finding.category], ['Severity', finding.severity], ['Supplier', finding.supplier],
+      ['Reference', finding.reference], ['Source dataset', finding.sourceDataset], ['Source file', finding.sourceFile],
+      ['Source row', finding.sourceRow], ['Review status', finding.status]
+    ];
+    fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
+      const item = document.createElement('div'); item.className = 'record-field';
+      const key = document.createElement('span'); key.textContent = label;
+      const detail = document.createElement('b'); detail.textContent = String(value);
+      item.append(key, detail); detailNode.append(item);
+    });
+    const evidence = document.createElement('pre'); evidence.className = 'record-dialog-note';
+    evidence.textContent = 'Evidence details: ' + JSON.stringify(finding.evidence || {}, null, 2);
+    detailNode.append(evidence);
+    document.getElementById('record-dialog-related').replaceChildren();
+    document.getElementById('record-dialog-related-section').hidden = true;
+    if (!dialog.open) dialog.showModal(); else document.getElementById('record-dialog-title').focus();
+    return;
+  }
   if (workspaceData.mode === 'live') {
     const finding = getLiveFinding(record[0]);
     const dialog = document.getElementById('record-dialog');
@@ -529,44 +595,82 @@ function renderUploadView() {
   const heading = document.createElement('div'); heading.className = 'panel-head';
   const group = document.createElement('div');
   const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'JIRA-NATIVE PROCUREMENT ANALYSIS';
-  const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement records';
+  const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement datasets';
   group.append(eyebrow,h2); heading.append(group); secondaryView.append(heading);
-  const intro = document.createElement('p'); intro.className = 'view-note'; intro.textContent = 'Upload a CSV, Excel workbook (.xlsx), or JSON records file. The analysis runs inside this Jira app; no external Seepsight Hub connection is required.';
+  const intro = document.createElement('p'); intro.className = 'view-note';
+  intro.textContent = 'Upload related procurement CSV, Excel (.xlsx), or JSON files together. Each file remains a separate dataset and is correlated using purchase-order, invoice, supplier and product references.';
   secondaryView.append(intro);
   const form = document.createElement('form'); form.className = 'upload-form';
-  const label = document.createElement('label'); label.htmlFor = 'procurement-file'; label.textContent = 'Procurement dataset';
-  const input = document.createElement('input'); input.id = 'procurement-file'; input.type = 'file'; input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; input.required = true;
-  const help = document.createElement('small'); help.textContent = 'Maximum 5 MB · Up to 5,000 rows · Excel uses the first worksheet.';
-  const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse procurement data';
+  const label = document.createElement('label'); label.htmlFor = 'procurement-files'; label.textContent = 'Procurement datasets (select multiple files)';
+  const input = document.createElement('input'); input.id = 'procurement-files'; input.type = 'file'; input.multiple = true;
+  input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const help = document.createElement('small'); help.textContent = 'Up to 12 files · 5 MB per file · 20 MB combined · 20,000 rows combined · Excel uses the first worksheet.';
+  const fileList = document.createElement('div'); fileList.className = 'dataset-file-list';
+  const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse all datasets';
   const status = document.createElement('p'); status.id = 'analysis-status'; status.className = 'view-note'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
-  form.append(label,input,help,submit,status); secondaryView.append(form);
+  form.append(label,input,help,fileList,submit,status); secondaryView.append(form);
   const resultHost = document.createElement('div'); resultHost.id = 'analysis-results'; secondaryView.append(resultHost);
   if (currentAnalysis) renderAnalysisResults(resultHost,currentAnalysis);
+  const types = [
+    ['orders','Purchase orders'],['receipts','Goods receipts'],['invoices','Supplier invoices'],
+    ['approvals','Approvals'],['suppliers','Supplier master'],['products','Products / items'],
+    ['inventory','Inventory / stock'],['payments','Payments'],['requisitions','Purchase requisitions'],
+    ['contracts','Contracts'],['quotations','Quotations / bids'],['returns','Supplier returns'],
+    ['branches','Branches / locations'],['price_amendments','PO price amendments'],['budgets','Approved budgets'],
+    ['market_prices','Market prices']
+  ];
+  let prepared = [];
+  const parseFile = async (file) => {
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (extension === 'csv') return parseCsv(await file.text());
+    if (extension === 'json') return parseJsonRecords(await file.text());
+    if (extension === 'xlsx') return parseXlsx(await file.arrayBuffer());
+    throw new Error('Choose CSV, Excel (.xlsx), or JSON files.');
+  };
+  input.addEventListener('change', async () => {
+    prepared = []; fileList.replaceChildren(); status.textContent = '';
+    const files = [...(input.files || [])];
+    if (files.length > 12) { status.textContent = 'Select no more than 12 files at a time.'; input.value = ''; return; }
+    const totalBytes = files.reduce((sum,file)=>sum+file.size,0);
+    if (files.some(file=>file.size>5*1024*1024) || totalBytes>20*1024*1024) {
+      status.textContent = 'Each file must be 5 MB or less and the combined upload must not exceed 20 MB.'; input.value = ''; return;
+    }
+    try {
+      for (const file of files) {
+        const records = await parseFile(file);
+        if (!Array.isArray(records) || !records.length) throw new Error(file.name + ' contains no data rows.');
+        if (records.length > 20000) throw new Error(file.name + ' exceeds the row limit.');
+        const detected = classifyProcurementDataset(file.name, records);
+        prepared.push({ file, records, detected });
+        const row = document.createElement('div'); row.className = 'dataset-file-row';
+        const name = document.createElement('span'); name.textContent = file.name + ' · ' + records.length.toLocaleString() + ' rows';
+        const select = document.createElement('select'); select.setAttribute('aria-label','Dataset type for ' + file.name);
+        const auto = document.createElement('option'); auto.value = ''; auto.textContent = detected ? 'Auto-detected: ' + (types.find(item=>item[0]===detected)?.[1] || detected) : 'Choose dataset type'; select.append(auto);
+        types.forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;if(value===detected)option.selected=true;select.append(option);});
+        row.append(name,select); fileList.append(row);
+        prepared[prepared.length-1].select = select;
+      }
+      status.textContent = files.length + ' dataset(s) ready. Confirm any dataset type that was not recognised automatically.';
+    } catch(error) { prepared=[]; fileList.replaceChildren(); status.textContent=error?.message||'One or more files could not be read.'; }
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { status.textContent = 'This file exceeds the 5 MB upload limit.'; return; }
-    submit.disabled = true; submit.textContent = 'Analysing…'; status.textContent = 'Reading and validating the uploaded records…';
+    if (!prepared.length) { status.textContent = 'Select your procurement files first.'; return; }
+    const files = prepared.map(item=>({name:item.file.name,records:item.records,dataset:item.select.value||item.detected}));
+    if (files.some(item=>!item.dataset)) { status.textContent='Choose a dataset type for every file that could not be identified.'; return; }
+    const totalRows = files.reduce((sum,item)=>sum+item.records.length,0);
+    if (totalRows>20000) { status.textContent='The combined upload exceeds 20,000 rows.'; return; }
+    submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
-      const extension = file.name.split('.').pop().toLowerCase();
-      let records;
-      if (extension === 'csv') records = parseCsv(await file.text());
-      else if (extension === 'json') records = parseJsonRecords(await file.text());
-      else if (extension === 'xlsx') records = parseXlsx(await file.arrayBuffer());
-      else throw new Error('Choose a CSV, Excel workbook (.xlsx), or JSON file.');
-      if (!Array.isArray(records) || !records.length) throw new Error('The selected worksheet contains no data rows.');
-      if (records.length > 5000) throw new Error('This upload contains more than 5,000 rows. Please split it into smaller files.');
-      const analysis = analyseProcurementRecords(records,file.name);
-      const saved = await invoke('saveProcurementAnalysis',{analysis});
-      if (!saved?.success) throw new Error(saved?.error || 'The analysis could not be saved to this Jira project.');
-      currentAnalysis = saved.analysis || analysis;
-      status.textContent = `Analysis complete · ${analysis.rowCount.toLocaleString()} rows reviewed.`;
+      const analysis=analyseProcurementDatasets(files);
+      const saved=await invoke('saveProcurementAnalysis',{analysis});
+      if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
+      currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
+      status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
-      notify('Procurement analysis saved to this Jira project.');
-    } catch (error) {
-      status.textContent = error?.message || 'The file could not be analysed. Check its format and column headers.';
-    } finally { submit.disabled = false; submit.textContent = 'Analyse procurement data'; }
+      notify('Multi-dataset procurement analysis saved to this Jira project.');
+    } catch(error) { status.textContent=error?.message||'The datasets could not be analysed.'; }
+    finally {submit.disabled=false;submit.textContent='Analyse all datasets';}
   });
 }
 
@@ -577,9 +681,25 @@ function renderAnalysisResults(host,analysis) {
   const meta = document.createElement('p'); meta.className = 'view-note'; meta.textContent = `${analysis.sourceName} · ${analysis.rowCount} rows · ${new Date(analysis.analysedAt).toLocaleString()}`;
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
-  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString()]];
+  const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
+  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',exposureLabel]];
   values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
   summary.append(metrics);
+  if (Array.isArray(analysis.datasets) && analysis.datasets.length) {
+    const datasetsTitle = document.createElement('h3'); datasetsTitle.textContent = 'Uploaded datasets'; summary.append(datasetsTitle);
+    const datasetsList = document.createElement('ul'); datasetsList.className = 'analysis-warnings';
+    analysis.datasets.forEach((dataset) => {
+      const item = document.createElement('li');
+      item.textContent = `${dataset.label || dataset.type}: ${dataset.name} · ${Number(dataset.rows || 0).toLocaleString()} rows · ${(dataset.mappedFields || []).length} mapped fields`;
+      datasetsList.append(item);
+    });
+    summary.append(datasetsList);
+  }
+  if ((analysis.findingCount || 0) > (analysis.findings || []).length) {
+    const pageNote = document.createElement('p'); pageNote.className = 'view-note';
+    pageNote.textContent = `Showing ${analysis.findings.length} of ${analysis.findingCount} saved findings. Open the Findings page to load additional results.`;
+    summary.append(pageNote);
+  }
   const caveat=document.createElement('p');caveat.className='analysis-caveat';caveat.textContent=analysis.disclaimer;summary.append(caveat);
   if(analysis.warnings?.length){const warnings=document.createElement('ul');warnings.className='analysis-warnings';analysis.warnings.forEach((message)=>{const li=document.createElement('li');li.textContent=message;warnings.append(li);});summary.append(warnings);}
   host.append(summary);
@@ -600,8 +720,13 @@ function renderAnalysisResults(host,analysis) {
   const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
   const supplierTable=document.createElement('div');supplierTable.className='table-wrap';
   const table=document.createElement('table');const head=document.createElement('thead');const tr=document.createElement('tr');
-  ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'].forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
-  const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');[supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure).toLocaleString(),supplier.risk].forEach(value=>{const td=document.createElement('td');td.textContent=String(value);row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
+  const multiDataset = Number(analysis.datasetCount || 0) > 0;
+  const supplierHeadings = multiDataset ? ['Supplier','Records','Indicators','Purchasing value','Potential exposure','Risk'] : ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'];
+  supplierHeadings.forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
+  const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');const values=multiDataset
+    ? [supplier.supplier,supplier.records,supplier.flags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.value || 0).toLocaleString(),(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk]
+    : [supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk];
+    values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value ?? '—');row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
 }
 
 loadContext();
