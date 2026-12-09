@@ -72,6 +72,8 @@ test('detects invoice price variance and payment overage using matching supplier
   ]);
   assert.ok(result.findings.some((f) => f.category === 'Invoice price above PO price' && f.evidence.potentialExposure === 40));
   assert.ok(result.findings.some((f) => f.category === 'Invoice payment overage' && f.evidence.overpayment === 60));
+  assert.equal(result.summary.potentialExposure, 60);
+  assert.equal(result.suppliers[0].potentialExposure, 60);
 });
 
 test('does not reconcile payments when supplier or currency context is not comparable', () => {
