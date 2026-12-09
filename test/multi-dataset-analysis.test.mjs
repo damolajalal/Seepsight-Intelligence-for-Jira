@@ -157,3 +157,15 @@ test('does not infer overdue delivery when no goods-receipt dataset was uploaded
   ]);
   assert.equal(result.findings.some((finding) => finding.category === 'Overdue order awaiting receipt confirmation'), false);
 });
+
+test('normalises Nigerian day-first dates and currency-formatted amounts', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{ 'PO Number': 'PO-1', Supplier: 'Acme', 'PO Date': '05/01/2026', 'Ordered Qty': '2', 'PO Unit Price': '₦600.00', Currency: 'NGN', Department: 'Operations' }] },
+    { name: 'budgets.csv', dataset: 'budgets', records: [{ 'Budget ID': 'B-1', 'Budget Amount': '1,000.00', 'Period Start': '01/01/2026', 'Period End': '31/12/2026', 'Budget Status': 'Approved', Currency: 'NGN', Department: 'Operations' }] }
+  ]);
+  const overrun = result.findings.find((finding) => finding.category === 'Purchase commitments exceed approved budget');
+  assert.ok(overrun);
+  assert.equal(overrun.evidence.committedAmount, 1200);
+  assert.equal(overrun.evidence.overrunAmount, 200);
+  assert.ok(result.warnings.some((warning) => warning.includes('day-first')));
+});
