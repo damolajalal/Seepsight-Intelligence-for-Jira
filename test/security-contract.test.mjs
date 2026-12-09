@@ -140,9 +140,10 @@ test('Hub credentials expire quickly without invalidating concurrent admin actio
 });
 
 test('Forge development deployment is independent of the postponed Hub and Cloudflare Worker', async () => {
-  const [script, packageJson] = await Promise.all([
+  const [script, packageJson, workflow] = await Promise.all([
     read('../scripts/deploy-dev.mjs'),
-    read('../package.json')
+    read('../package.json'),
+    read('../.github/workflows/deploy-development.yml')
   ]);
   assert.match(script, /Cloudflare Hub deployment is intentionally skipped/);
   assert.doesNotMatch(script, /example\.workers\.dev|REPLACE_AFTER_CREATING_D1|readyz|AbortSignal\.timeout/);
@@ -150,5 +151,9 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(script, /forge', 'lint'/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
+  assert.match(workflow, /FORGE_EMAIL/);
+  assert.match(workflow, /FORGE_API_TOKEN/);
+  assert.match(workflow, /npm run deploy:dev/);
+  assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
