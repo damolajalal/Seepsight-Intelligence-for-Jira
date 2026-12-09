@@ -391,8 +391,8 @@ export function analyseProcurementDatasets(files) {
     const invoiceKey = key(invoice.invoiceId), amount = num(invoice.amount);
     if (!invoiceKey || amount === null) continue;
     const context = [invoiceKey, key(invoice.supplierId || invoice.supplier), key(invoice.currency)].join('|');
-    const current = invoiceTotals.get(context) || { invoice, amount: 0 };
-    current.amount += amount; invoiceTotals.set(context, current);
+    const current = invoiceTotals.get(context) || { invoice, amount: 0, count: 0 };
+    current.amount += amount; current.count += 1; invoiceTotals.set(context, current);
   }
   const paidTotals = new Map();
   for (const payment of activePayments) {
@@ -401,6 +401,7 @@ export function analyseProcurementDatasets(files) {
     const match = [...invoiceTotals.entries()].find(([context, item]) => {
       const [id, supplier, currency] = context.split('|');
       const invoice = item.invoice;
+      if (item.count !== 1) return false;
       const paymentSupplier = payment.supplierId || payment.supplier;
       const invoiceSupplier = invoice.supplierId || invoice.supplier;
       const supplierComparable = Boolean(paymentSupplier) === Boolean(invoiceSupplier)
