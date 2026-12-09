@@ -85,3 +85,8 @@ export async function requestRemote(remoteKey, options = {}) {
     }
   };
 }
+
+export const rovo = {
+  async isEnabled() { return true; },
+  async open(payload) { globalThis.__lastRovoPayload = payload; }
+};
