@@ -83,3 +83,16 @@ test('does not reconcile payments when supplier or currency context is not compa
   ]);
   assert.equal(result.findings.some((f) => f.category === 'Invoice payment overage'), false);
 });
+
+test('skips payment overage when the invoice identifier is duplicated and ambiguous', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-1', Supplier: 'Acme', 'Invoice Amount': 100, Currency: 'NGN' },
+      { 'Invoice Number': 'INV-1', Supplier: 'Acme', 'Invoice Amount': 100, Currency: 'NGN' }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Invoice Number': 'INV-1', Supplier: 'Acme', Amount: 250, Currency: 'NGN' }
+    ] }
+  ]);
+  assert.equal(result.findings.some((f) => f.category === 'Invoice payment overage'), false);
+});
