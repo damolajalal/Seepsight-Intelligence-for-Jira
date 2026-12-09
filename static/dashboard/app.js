@@ -1,6 +1,7 @@
 import { view, invoke } from '@forge/bridge';
 import { unzipSync } from 'fflate';
 import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
+import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
 
@@ -529,44 +530,82 @@ function renderUploadView() {
   const heading = document.createElement('div'); heading.className = 'panel-head';
   const group = document.createElement('div');
   const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'JIRA-NATIVE PROCUREMENT ANALYSIS';
-  const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement records';
+  const h2 = document.createElement('h2'); h2.textContent = 'Upload procurement datasets';
   group.append(eyebrow,h2); heading.append(group); secondaryView.append(heading);
-  const intro = document.createElement('p'); intro.className = 'view-note'; intro.textContent = 'Upload a CSV, Excel workbook (.xlsx), or JSON records file. The analysis runs inside this Jira app; no external Seepsight Hub connection is required.';
+  const intro = document.createElement('p'); intro.className = 'view-note';
+  intro.textContent = 'Upload related procurement CSV, Excel (.xlsx), or JSON files together. Each file remains a separate dataset and is correlated using purchase-order, invoice, supplier and product references.';
   secondaryView.append(intro);
   const form = document.createElement('form'); form.className = 'upload-form';
-  const label = document.createElement('label'); label.htmlFor = 'procurement-file'; label.textContent = 'Procurement dataset';
-  const input = document.createElement('input'); input.id = 'procurement-file'; input.type = 'file'; input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; input.required = true;
-  const help = document.createElement('small'); help.textContent = 'Maximum 5 MB · Up to 5,000 rows · Excel uses the first worksheet.';
-  const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse procurement data';
+  const label = document.createElement('label'); label.htmlFor = 'procurement-files'; label.textContent = 'Procurement datasets (select multiple files)';
+  const input = document.createElement('input'); input.id = 'procurement-files'; input.type = 'file'; input.multiple = true;
+  input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const help = document.createElement('small'); help.textContent = 'Up to 12 files · 5 MB per file · 20 MB combined · 20,000 rows combined · Excel uses the first worksheet.';
+  const fileList = document.createElement('div'); fileList.className = 'dataset-file-list';
+  const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse all datasets';
   const status = document.createElement('p'); status.id = 'analysis-status'; status.className = 'view-note'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
-  form.append(label,input,help,submit,status); secondaryView.append(form);
+  form.append(label,input,help,fileList,submit,status); secondaryView.append(form);
   const resultHost = document.createElement('div'); resultHost.id = 'analysis-results'; secondaryView.append(resultHost);
   if (currentAnalysis) renderAnalysisResults(resultHost,currentAnalysis);
+  const types = [
+    ['orders','Purchase orders'],['receipts','Goods receipts'],['invoices','Supplier invoices'],
+    ['approvals','Approvals'],['suppliers','Supplier master'],['products','Products / items'],
+    ['inventory','Inventory / stock'],['payments','Payments'],['requisitions','Purchase requisitions'],
+    ['contracts','Contracts'],['quotations','Quotations / bids'],['returns','Supplier returns'],
+    ['branches','Branches / locations'],['price_amendments','PO price amendments'],['budgets','Approved budgets'],
+    ['market_prices','Market prices']
+  ];
+  let prepared = [];
+  const parseFile = async (file) => {
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (extension === 'csv') return parseCsv(await file.text());
+    if (extension === 'json') return parseJsonRecords(await file.text());
+    if (extension === 'xlsx') return parseXlsx(await file.arrayBuffer());
+    throw new Error('Choose CSV, Excel (.xlsx), or JSON files.');
+  };
+  input.addEventListener('change', async () => {
+    prepared = []; fileList.replaceChildren(); status.textContent = '';
+    const files = [...(input.files || [])];
+    if (files.length > 12) { status.textContent = 'Select no more than 12 files at a time.'; input.value = ''; return; }
+    const totalBytes = files.reduce((sum,file)=>sum+file.size,0);
+    if (files.some(file=>file.size>5*1024*1024) || totalBytes>20*1024*1024) {
+      status.textContent = 'Each file must be 5 MB or less and the combined upload must not exceed 20 MB.'; input.value = ''; return;
+    }
+    try {
+      for (const file of files) {
+        const records = await parseFile(file);
+        if (!Array.isArray(records) || !records.length) throw new Error(file.name + ' contains no data rows.');
+        if (records.length > 20000) throw new Error(file.name + ' exceeds the row limit.');
+        const detected = classifyProcurementDataset(file.name, records);
+        prepared.push({ file, records, detected });
+        const row = document.createElement('div'); row.className = 'dataset-file-row';
+        const name = document.createElement('span'); name.textContent = file.name + ' · ' + records.length.toLocaleString() + ' rows';
+        const select = document.createElement('select'); select.setAttribute('aria-label','Dataset type for ' + file.name);
+        const auto = document.createElement('option'); auto.value = ''; auto.textContent = detected ? 'Auto-detected: ' + (types.find(item=>item[0]===detected)?.[1] || detected) : 'Choose dataset type'; select.append(auto);
+        types.forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;if(value===detected)option.selected=true;select.append(option);});
+        row.append(name,select); fileList.append(row);
+        prepared[prepared.length-1].select = select;
+      }
+      status.textContent = files.length + ' dataset(s) ready. Confirm any dataset type that was not recognised automatically.';
+    } catch(error) { prepared=[]; fileList.replaceChildren(); status.textContent=error?.message||'One or more files could not be read.'; }
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { status.textContent = 'This file exceeds the 5 MB upload limit.'; return; }
-    submit.disabled = true; submit.textContent = 'Analysing…'; status.textContent = 'Reading and validating the uploaded records…';
+    if (!prepared.length) { status.textContent = 'Select your procurement files first.'; return; }
+    const files = prepared.map(item=>({name:item.file.name,records:item.records,dataset:item.select.value||item.detected}));
+    if (files.some(item=>!item.dataset)) { status.textContent='Choose a dataset type for every file that could not be identified.'; return; }
+    const totalRows = files.reduce((sum,item)=>sum+item.records.length,0);
+    if (totalRows>20000) { status.textContent='The combined upload exceeds 20,000 rows.'; return; }
+    submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
-      const extension = file.name.split('.').pop().toLowerCase();
-      let records;
-      if (extension === 'csv') records = parseCsv(await file.text());
-      else if (extension === 'json') records = parseJsonRecords(await file.text());
-      else if (extension === 'xlsx') records = parseXlsx(await file.arrayBuffer());
-      else throw new Error('Choose a CSV, Excel workbook (.xlsx), or JSON file.');
-      if (!Array.isArray(records) || !records.length) throw new Error('The selected worksheet contains no data rows.');
-      if (records.length > 5000) throw new Error('This upload contains more than 5,000 rows. Please split it into smaller files.');
-      const analysis = analyseProcurementRecords(records,file.name);
-      const saved = await invoke('saveProcurementAnalysis',{analysis});
-      if (!saved?.success) throw new Error(saved?.error || 'The analysis could not be saved to this Jira project.');
-      currentAnalysis = saved.analysis || analysis;
-      status.textContent = `Analysis complete · ${analysis.rowCount.toLocaleString()} rows reviewed.`;
+      const analysis=analyseProcurementDatasets(files);
+      const saved=await invoke('saveProcurementAnalysis',{analysis});
+      if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
+      currentAnalysis=saved.analysis||analysis;
+      status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
-      notify('Procurement analysis saved to this Jira project.');
-    } catch (error) {
-      status.textContent = error?.message || 'The file could not be analysed. Check its format and column headers.';
-    } finally { submit.disabled = false; submit.textContent = 'Analyse procurement data'; }
+      notify('Multi-dataset procurement analysis saved to this Jira project.');
+    } catch(error) { status.textContent=error?.message||'The datasets could not be analysed.'; }
+    finally {submit.disabled=false;submit.textContent='Analyse all datasets';}
   });
 }
 
