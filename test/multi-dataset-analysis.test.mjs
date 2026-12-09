@@ -122,3 +122,38 @@ test('runs inventory, supplier-return, rejected receipt and requisition, and app
   ]) assert.ok(categories.has(category), `missing ${category}`);
   assert.equal(result.findings.find((f) => f.category === 'Purchase commitments exceed approved budget').evidence.overrunAmount, 1000);
 });
+
+test('detects supplier delivery deterioration only with six months of dated receipt evidence', () => {
+  const orderRows = [], receiptRows = [];
+  const months = [
+    ['2026-01-05','2026-01-06'],['2026-02-05','2026-02-06'],['2026-03-05','2026-03-06'],
+    ['2026-04-05','2026-04-10'],['2026-05-05','2026-05-10'],['2026-06-05','2026-06-10']
+  ];
+  months.forEach(([poDate, receivedDate], index) => {
+    const po = 'PO-' + (index + 1);
+    orderRows.push({ 'PO Number': po, Supplier: 'Acme', 'PO Date': poDate, 'Promised Date': poDate });
+    receiptRows.push({ 'PO Number': po, 'Received Date': receivedDate, 'Received Qty': 10 });
+  });
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: orderRows },
+    { name: 'receipts.csv', dataset: 'receipts', records: receiptRows }
+  ]);
+  const trend = result.findings.find((finding) => finding.category === 'Supplier performance decline');
+  assert.ok(trend);
+  assert.equal(trend.evidence.deteriorationDays, 4);
+});
+
+test('does not flag contract price variance when a dated contract has no comparable purchase-order date', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{ 'PO Number': 'PO-1', Supplier: 'Acme', 'Contract ID': 'C-1', 'PO Unit Price': 150 }] },
+    { name: 'contracts.csv', dataset: 'contracts', records: [{ 'Contract ID': 'C-1', Supplier: 'Acme', 'Contract Unit Price': 100, 'Contract Start Date': '2026-01-01', 'Contract End Date': '2026-12-31' }] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Contract price variance'), false);
+});
+
+test('does not infer overdue delivery when no goods-receipt dataset was uploaded', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{ 'PO Number': 'PO-1', Supplier: 'Acme', 'Promised Date': '2020-01-01' }] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Overdue order awaiting receipt confirmation'), false);
+});
