@@ -63,3 +63,21 @@ test('reports slow approvals only when both request and completion timestamps ex
   assert.equal(result.findings.filter((f) => f.category === 'Slow approvals').length, 1);
   assert.equal(result.findings.find((f) => f.category === 'Slow approvals').evidence.elapsedDays, 9);
 });
+
+test('detects invoice price variance and payment overage using matching supplier and currency', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{ 'PO Number': 'PO-1', Supplier: 'Acme', 'Unit Price': 100 }] },
+    { name: 'invoices.csv', dataset: 'invoices', records: [{ 'Invoice Number': 'INV-1', 'PO Number': 'PO-1', Supplier: 'Acme', 'Invoice Unit Price': 120, 'Invoice Qty': 2, 'Invoice Amount': 240, Currency: 'NGN' }] },
+    { name: 'payments.csv', dataset: 'payments', records: [{ 'Payment Reference': 'PAY-1', 'Invoice Number': 'INV-1', Supplier: 'Acme', Amount: 300, Currency: 'NGN' }] }
+  ]);
+  assert.ok(result.findings.some((f) => f.category === 'Invoice price above PO price' && f.evidence.potentialExposure === 40));
+  assert.ok(result.findings.some((f) => f.category === 'Invoice payment overage' && f.evidence.overpayment === 60));
+});
+
+test('does not reconcile payments when supplier or currency context is not comparable', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'invoices.csv', dataset: 'invoices', records: [{ 'Invoice Number': 'INV-1', Supplier: 'Acme', 'Invoice Amount': 100, Currency: 'NGN' }] },
+    { name: 'payments.csv', dataset: 'payments', records: [{ 'Invoice Number': 'INV-1', Amount: 150 }] }
+  ]);
+  assert.equal(result.findings.some((f) => f.category === 'Invoice payment overage'), false);
+});
