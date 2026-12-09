@@ -161,7 +161,8 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.locator('#analysis-results')).toContainText('Uploaded datasets');
   await page.locator('.nav-item[data-view="findings"]').click();
   await expect(page.locator('#page-title')).toHaveText('Findings');
-  await expect(page.locator('tbody')).toContainText('Late delivery');
+  const localFindingRows = page.locator('tbody').filter({ hasText: 'MULTI-1' });
+  await expect(localFindingRows).toContainText('Purchase order PO-1');
   await page.getByRole('button', { name: 'View details for MULTI-1' }).click();
   await expect(page.getByRole('dialog')).toContainText('JIRA-NATIVE FINDING');
   await expect(page.getByRole('dialog')).toContainText('promisedDate');
