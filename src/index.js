@@ -366,6 +366,7 @@ function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
   return {
     key: getAnalysisKey(appContext),
+    cloudId: appContext?.cloudId ?? null,
     projectKey: appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
   };
 }
@@ -376,14 +377,16 @@ export async function getProcurementSummary(payload, context) {
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
-    const findings = await readFindingPage(project.key, saved, 0, 10);
+    const findings = await readFindingPage(project.key, saved, 0, 100);
+    const priorityRank = { High: 3, Medium: 2, Low: 1 };
+    findings.sort((a, b) => (priorityRank[b.severity] || 0) - (priorityRank[a.severity] || 0));
     return {
       project: project.projectKey,
       summary: saved.analysis.summary,
       datasetCount: saved.analysis.datasetCount ?? saved.analysis.datasets?.length ?? 0,
       datasets: (saved.analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
       totalFindings: saved.findingCount ?? saved.analysis.findings?.length ?? 0,
-      priorityFindings: findings,
+      priorityFindings: findings.slice(0, 10),
       warnings: (saved.analysis.warnings || []).slice(0, 20),
       disclaimer: saved.analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.'
     };
@@ -421,7 +424,16 @@ export async function createProcurementInvestigation(payload, context) {
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
     return { success: false, error: 'A valid Jira project and finding reference are required.' };
   }
+  const investigationKey = project.cloudId
+    ? `procurement-investigation:${project.cloudId}:${project.projectKey}:${findingId}`
+    : null;
   try {
+    if (investigationKey) {
+      const existing = await kvs.get(investigationKey);
+      if (existing?.issueKey && isValidJiraIssueKey(existing.issueKey)) {
+        return { success: true, issueKey: existing.issueKey, findingId, existing: true, message: `Investigation ${existing.issueKey} already exists for ${findingId}.` };
+      }
+    }
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No procurement analysis is saved in this Jira project.' };
     let finding = null;
@@ -456,6 +468,9 @@ export async function createProcurementInvestigation(payload, context) {
     });
     if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : 'Jira could not create the investigation task.' };
     const created = await createdResponse.json();
+    if (investigationKey && isValidJiraIssueKey(created.key)) {
+      try { await kvs.set(investigationKey, { issueKey: created.key, createdAt: new Date().toISOString() }); } catch { /* Jira issue creation remains successful if the idempotency record cannot be stored. */ }
+    }
     return { success: true, issueKey: created.key, findingId, message: `Investigation ${created.key} created for ${findingId}.` };
   } catch {
     return { success: false, error: 'The Jira investigation could not be created. Please try again.' };
