@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_forge_development:
-        description: "Confirm Forge development deployment only; no Cloudflare or paid services"
+        description: "Confirm Forge development deployment only; no external infrastructure or paid services"
         required: true
         type: choice
         options:
