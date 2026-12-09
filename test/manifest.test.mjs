@@ -17,6 +17,15 @@ test('Forge manifest declares the expected Seepsight app and Rovo connector', ()
   assert.equal(agent.protocols.agent2Agent.jsonRpcTransport.streaming, false);
 });
 
+test('Forge manifest declares a single project page and its resolver function', () => {
+  const pages = manifest.modules['jira:projectPage'];
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].key, 'seepsight-project-page');
+  assert.equal(pages[0].resolver.function, 'resolver');
+  const functions = manifest.modules.function;
+  assert.ok(functions.some((item) => item.key === 'resolver' && item.handler === 'index.handler'));
+});
+
 test('Forge remote endpoints and user authentication are wired correctly', () => {
   const endpoints = new Map(manifest.modules.endpoint.map((endpoint) => [endpoint.key, endpoint]));
   const a2a = endpoints.get('seepsight-a2a-endpoint');
@@ -32,10 +41,6 @@ test('Forge remote endpoints and user authentication are wired correctly', () =>
 
   const [config] = manifest.modules['jira:adminPage'];
   assert.equal(config.useAsConfig, true);
-  const pairingPage = manifest.modules['jira:projectPage'].find((page) => page.key === 'seepsight-user-pairing');
-  assert.ok(pairingPage);
-  assert.equal(pairingPage.resolver.endpoint, 'seepsight-pair-endpoint');
-  assert.equal(pairingPage.resource, 'config');
   assert.equal(config.resolver.endpoint, 'seepsight-pair-endpoint');
   assert.equal(config.resource, 'config');
 });
