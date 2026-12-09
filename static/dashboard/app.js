@@ -1,6 +1,6 @@
 import { view, invoke, rovo } from '@forge/bridge';
 import { unzipSync } from 'fflate';
-import { analyseProcurementRecords, parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
+import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
 import { getRelatedRecords } from './workflow-links.mjs';
 import { filterRecords, getVisibleRecordCount } from './table-utils.mjs';
@@ -125,7 +125,7 @@ function notify(message) {
 function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
-  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.title || finding.category || 'Procurement indicator'), String(finding.category || 'Procurement'), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || supplier.value || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
+  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.title || finding.category || 'Procurement indicator'), String(finding.category || 'Procurement'), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
   const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
@@ -652,9 +652,25 @@ function renderAnalysisResults(host,analysis) {
   const meta = document.createElement('p'); meta.className = 'view-note'; meta.textContent = `${analysis.sourceName} · ${analysis.rowCount} rows · ${new Date(analysis.analysedAt).toLocaleString()}`;
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
-  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString()]];
+  const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
+  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',exposureLabel]];
   values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
   summary.append(metrics);
+  if (Array.isArray(analysis.datasets) && analysis.datasets.length) {
+    const datasetsTitle = document.createElement('h3'); datasetsTitle.textContent = 'Uploaded datasets'; summary.append(datasetsTitle);
+    const datasetsList = document.createElement('ul'); datasetsList.className = 'analysis-warnings';
+    analysis.datasets.forEach((dataset) => {
+      const item = document.createElement('li');
+      item.textContent = `${dataset.label || dataset.type}: ${dataset.name} · ${Number(dataset.rows || 0).toLocaleString()} rows · ${(dataset.mappedFields || []).length} mapped fields`;
+      datasetsList.append(item);
+    });
+    summary.append(datasetsList);
+  }
+  if ((analysis.findingCount || 0) > (analysis.findings || []).length) {
+    const pageNote = document.createElement('p'); pageNote.className = 'view-note';
+    pageNote.textContent = `Showing ${analysis.findings.length} of ${analysis.findingCount} saved findings. Open the Findings page to load additional results.`;
+    summary.append(pageNote);
+  }
   const caveat=document.createElement('p');caveat.className='analysis-caveat';caveat.textContent=analysis.disclaimer;summary.append(caveat);
   if(analysis.warnings?.length){const warnings=document.createElement('ul');warnings.className='analysis-warnings';analysis.warnings.forEach((message)=>{const li=document.createElement('li');li.textContent=message;warnings.append(li);});summary.append(warnings);}
   host.append(summary);
