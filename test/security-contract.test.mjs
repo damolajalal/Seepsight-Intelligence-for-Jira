@@ -154,6 +154,7 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(workflow, /FORGE_EMAIL/);
   assert.match(workflow, /FORGE_API_TOKEN/);
   assert.match(workflow, /npm run deploy:dev/);
+  assert.match(workflow, /forge install --upgrade --site seepsight\.atlassian\.net --product Jira --environment development/);
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
