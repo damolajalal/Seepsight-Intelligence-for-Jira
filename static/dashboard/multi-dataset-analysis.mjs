@@ -215,7 +215,7 @@ const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const num = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  let raw = String(value ?? '').trim().replace(/[₦$€£\\s]/g, '').replace(/\((.*)\)/, '-$1');
+  let raw = String(value ?? '').trim().replace(/[₦$€£\s]/g, '').replace(/\((.*)\)/, '-$1');
   if (!raw) return null;
   const lastComma = raw.lastIndexOf(','), lastDot = raw.lastIndexOf('.');
   if (lastComma >= 0 && lastDot >= 0) {
