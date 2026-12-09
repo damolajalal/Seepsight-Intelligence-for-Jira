@@ -129,3 +129,12 @@ test('dashboard remains within a narrow mobile viewport', async ({ page }) => {
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 });
+
+test('dashboard opens the native Seepsight Rovo agent with procurement context', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload || null)).toMatchObject({
+    type: 'forge',
+    agentName: 'Seepsight Procurement',
+    agentKey: 'seepsight-procurement-agent'
+  });
+});
