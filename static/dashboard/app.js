@@ -201,6 +201,23 @@ function renderTable(viewName) {
   note.className = 'view-note';
   note.textContent = isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
+  if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'upload-submit'; more.textContent = `Load more findings (${currentAnalysis.findings.length} of ${currentAnalysis.findingCount})`;
+    more.addEventListener('click', async () => {
+      more.disabled = true; more.textContent = 'Loading findings…';
+      try {
+        const page = await invoke('getProcurementAnalysisPage', { offset: currentAnalysis.findings.length, limit: 100 });
+        if (page?.error) throw new Error(page.error);
+        currentAnalysis.findings.push(...(page?.findings || []));
+        renderTable('findings');
+      } catch (error) {
+        more.disabled = false; more.textContent = 'Retry loading findings';
+        notify(error?.message || 'Could not load additional findings.');
+      }
+    });
+    secondaryView.append(more);
+  }
   const tableRows = [...secondaryView.querySelectorAll('tbody tr')];
   const resultCount = resultCountNode;
   searchInput.addEventListener('input', () => {
@@ -603,7 +620,7 @@ function renderUploadView() {
       const analysis=analyseProcurementDatasets(files);
       const saved=await invoke('saveProcurementAnalysis',{analysis});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
-      currentAnalysis=saved.analysis||analysis;
+      currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
       notify('Multi-dataset procurement analysis saved to this Jira project.');
