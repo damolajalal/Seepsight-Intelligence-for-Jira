@@ -431,13 +431,24 @@ export function analyseProcurementDatasets(files) {
     const invoiceId = key(payment.invoiceId);
     if (invoiceId && !invoiceIds.has(invoiceId)) push('Payment without matching invoice', `Payment ${payment.paymentId || 'record'} has no matching invoice in the uploaded datasets`, payment.supplier, payment.poId, { paymentReference: payment.paymentId, invoiceReference: payment.invoiceId, amount: num(payment.amount), currency: payment.currency }, 'payments', payment);
   }
+  const invoiceQuantityGroups = new Map();
   for (const invoice of invoices) {
-    const po = key(invoice.poId);
-    const matchingReceipts = receipts.filter((r) => key(r.poId) === po && (!invoice.product || !r.product || key(invoice.product) === key(r.product)));
-    if (!po || !matchingReceipts.length) continue;
-    const accepted = matchingReceipts.reduce((sum, r) => sum + (num(r.accepted) ?? num(r.received) ?? 0), 0);
-    const billed = num(invoice.quantity);
-    if (billed !== null && billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice ${invoice.invoiceId || ''} bills more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
+    const po = key(invoice.poId), product = key(invoice.product);
+    if (!po || num(invoice.quantity) === null) continue;
+    const groupKey = po + '|' + product;
+    const group = invoiceQuantityGroups.get(groupKey) || [];
+    group.push(invoice); invoiceQuantityGroups.set(groupKey, group);
+  }
+  for (const group of invoiceQuantityGroups.values()) {
+    const invoice = group[0], po = key(invoice.poId), product = key(invoice.product);
+    const matchingReceipts = receipts.filter((r) => key(r.poId) === po && (!product || !r.product || key(r.product) === product));
+    if (!matchingReceipts.length) continue;
+    const eligibleReceipts = matchingReceipts.filter((r) => !['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(r.quality || '').trim().toLowerCase()));
+    const quantityRows = eligibleReceipts.map((r) => num(r.accepted) ?? num(r.received)).filter((value) => value !== null && value >= 0);
+    if (!quantityRows.length) continue;
+    const accepted = quantityRows.reduce((sum, value) => sum + value, 0);
+    const billed = group.reduce((sum, row) => sum + (num(row.quantity) ?? 0), 0);
+    if (billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice records for purchase order ${invoice.poId} bill more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceIds: group.map((row) => row.invoiceId).filter(Boolean), invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: eligibleReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
   }
   for (const receipt of receipts) {
     const status = String(receipt.quality || '').trim().toLowerCase();
