@@ -249,7 +249,8 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   const size = Math.min(FINDING_PAGE_SIZE, Math.max(1, Math.floor(Number(limit) || FINDING_PAGE_SIZE)));
   const end = Math.min(metadata?.findingCount || 0, start + size);
   if (end <= start) return [];
-  const descriptors = Array.isArray(metadata?.findingChunks) ? metadata.findingChunks : [];
+  if (!Array.isArray(metadata?.findingChunks)) return (metadata?.analysis?.findings || []).slice(start, end);
+  const descriptors = metadata.findingChunks;
   const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > start);
   const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:findings:${item.index}`)));
   const all = [];
