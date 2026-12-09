@@ -320,8 +320,16 @@ export function analyseProcurementDatasets(files) {
   }
   for (const [id, group] of invoicesById) {
     if (group.length < 2) continue;
-    const contexts = new Set(group.map((r) => [key(r.supplierId || r.supplier), key(r.currency), num(r.amount)].join('|')));
-    if (contexts.size === 1) push('Duplicate invoice', `Invoice ${group[0].invoiceId} appears in ${group.length} source rows`, group[0].supplier, group[0].poId, { invoiceId: group[0].invoiceId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'invoices', group[0]);
+    const contexts = new Map();
+    for (const row of group) {
+      const context = [key(row.supplierId || row.supplier), key(row.currency), num(row.amount)].join('|');
+      const matches = contexts.get(context) || [];
+      matches.push(row); contexts.set(context, matches);
+    }
+    for (const matches of contexts.values()) {
+      if (matches.length < 2) continue;
+      push('Duplicate invoice', `Invoice ${matches[0].invoiceId} appears in ${matches.length} matching source rows`, matches[0].supplier, matches[0].poId, { invoiceId: matches[0].invoiceId, matchingRows: matches.length, files: [...new Set(matches.map((r) => r._file))] }, 'invoices', matches[0]);
+    }
   }
   const poGroups = new Map();
   for (const order of orders) {
