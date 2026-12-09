@@ -10,6 +10,8 @@ const DATASETS = {
       unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
       total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
       date: ['po_date','order_date','date_ordered','created_date'],
+      promised: ['promised_date','expected_delivery_date','due_date','delivery_due_date'],
+      receivedDate: ['received_date','actual_delivery_date','delivery_date'],
       contractId: ['contract_id','agreement_id'],
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center']
@@ -265,6 +267,49 @@ export function analyseProcurementDatasets(files) {
   });
   const orders = tables.orders || [], invoices = tables.invoices || [], receipts = tables.receipts || [], payments = tables.payments || [];
   const suppliers = tables.suppliers || [], contracts = tables.contracts || [];
+  const receiptsByPo = new Map();
+  for (const receipt of receipts) {
+    const poKey = key(receipt.poId);
+    if (poKey) { const group = receiptsByPo.get(poKey) || []; group.push(receipt); receiptsByPo.set(poKey, group); }
+  }
+  const ordersByPo = new Map();
+  for (const order of orders) {
+    const poKey = key(order.poId);
+    if (poKey) { const group = ordersByPo.get(poKey) || []; group.push(order); ordersByPo.set(poKey, group); }
+  }
+  const asOf = new Date();
+  for (const order of orders) {
+    const promised = dateValue(order.promised);
+    if (!promised) continue;
+    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const actualDates = matchingReceipts.map((r) => dateValue(r.date)).filter(Boolean);
+    if (actualDates.length) {
+      const latest = new Date(Math.max(...actualDates.map((d) => d.getTime())));
+      if (latest > promised) {
+        const daysLate = Math.ceil((latest - promised) / 86400000);
+        push('Late delivery', `Purchase order ${order.poId || ''} arrived ${daysLate} day(s) after its promised date`, order.supplier, order.poId, { promisedDate: order.promised, latestReceiptDate: latest.toISOString().slice(0,10), daysLate, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+      }
+    } else if (promised < asOf) {
+      const daysOverdue = Math.floor((asOf - promised) / 86400000);
+      push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
+    }
+    if (matchingReceipts.length) {
+      const accepted = matchingReceipts.reduce((sum, r) => sum + (num(r.accepted) ?? num(r.received) ?? 0), 0);
+      const ordered = num(order.quantity);
+      if (ordered !== null && accepted < ordered && promised < asOf) {
+        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+      }
+    }
+  }
+  for (const approval of tables.approvals || []) {
+    const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
+    if (!requested || !completed || completed < requested) continue;
+    const days = (completed - requested) / 86400000;
+    if (days > 5) {
+      const order = (ordersByPo.get(key(approval.poId)) || [])[0];
+      push('Slow approvals', `Approval for ${approval.poId || approval.invoiceId || 'procurement record'} took ${days.toFixed(1)} days`, order?.supplier, approval.poId, { requestedAt: approval.requested, completedAt: approval.completed, elapsedDays: Number(days.toFixed(2)), policyThresholdDays: 5, approver: approval.approver || null }, 'approvals', approval);
+    }
+  }
   const invoicesById = new Map();
   for (const inv of invoices) {
     const id = key(inv.invoiceId);
