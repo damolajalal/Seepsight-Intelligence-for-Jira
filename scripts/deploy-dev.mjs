@@ -27,5 +27,8 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 const lint = run('npx', ['forge', 'lint']);
 if (lint.status !== 0) process.exit(lint.status ?? 1);
 
-const deploy = run('npx', ['forge', 'deploy', '-e', 'development']);
+const deploy = run('npx', [
+  'forge', 'deploy', '-e', 'development', '--non-interactive',
+  '--approve', 'MAJOR_VERSION_RULE', 'SYSTEM_USER_CHANGE_RULE',
+]);
 process.exit(deploy.status ?? 1);
