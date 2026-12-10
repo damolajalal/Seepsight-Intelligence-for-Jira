@@ -51,7 +51,7 @@ jobs:
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} )); then
-            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\n' "${missing[*]}"
+            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\\n' "${missing[*]}"
             exit 1
           fi
 
@@ -62,6 +62,9 @@ jobs:
 
       - name: Install Forge app dependencies
         run: npm install
+
+      - name: Disable Forge CLI analytics prompt for CI
+        run: npx forge settings set usage-analytics false
 
       - name: Validate and deploy Forge development app
         run: npm run deploy:dev
