@@ -261,6 +261,47 @@ function renderTable(viewName) {
   });
 }
 
+async function loadFindingEvidence(finding, listNode, statusNode, offset = 0) {
+  const loadButton = listNode.querySelector('[data-load-evidence]');
+  if (loadButton) { loadButton.disabled = true; loadButton.textContent = 'Loading…'; }
+  try {
+    const result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50 });
+    if (!result || result.error) throw new Error(result?.error || 'Evidence could not be loaded.');
+    (result.records || []).forEach((record, index) => {
+      const card = document.createElement('section'); card.className = 'related-record';
+      const heading = document.createElement('b'); heading.textContent = `${offset + index + 1}. ${record.reference || record.title || 'Affected transaction'}`;
+      const meta = document.createElement('small'); meta.textContent = `${record.supplier || 'Supplier not supplied'} · ${record.sourceDataset || 'Source dataset unavailable'} · ${record.sourceFile || 'Source file unavailable'} · Row ${record.sourceRow ?? 'not recorded'}`;
+      card.append(heading, meta);
+      Object.entries(record.evidence || {}).forEach(([label, value]) => {
+        if (value === null || value === undefined) return;
+        const line = document.createElement('p');
+        const formatted = Array.isArray(value) ? value.map((item) => typeof item === 'object' ? Object.entries(item).map(([key, val]) => key + ': ' + val).join(', ') : String(item)).join('; ') : typeof value === 'object' ? Object.entries(value).map(([key, val]) => key + ': ' + val).join('; ') : String(value);
+        line.textContent = `${label.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())}: ${formatted}`;
+        card.append(line);
+      });
+      listNode.append(card);
+    });
+    const loaded = offset + (result.records || []).length;
+    statusNode.textContent = `Showing ${loaded.toLocaleString()} of ${Number(result.total || 0).toLocaleString()} supporting records.`;
+    const more = listNode.querySelector('[data-load-evidence]');
+    if (more) more.remove();
+    if (loaded < Number(result.total || 0)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-action'; button.dataset.loadEvidence = 'true';
+      button.textContent = 'Load more evidence';
+      button.addEventListener('click', () => loadFindingEvidence(finding, listNode, statusNode, loaded));
+      listNode.append(button);
+    }
+  } catch (error) {
+    statusNode.textContent = error.message || 'Supporting evidence could not be loaded.';
+    const more = listNode.querySelector('[data-load-evidence]');
+    if (more) { more.disabled = false; more.textContent = 'Retry loading evidence'; }
+    else {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-action'; button.textContent = 'Retry loading evidence';
+      button.addEventListener('click', () => loadFindingEvidence(finding, listNode, statusNode, offset)); listNode.append(button);
+    }
+  }
+}
+
 function openRecordDetails(viewName, record) {
   if (!record) return;
   if (currentAnalysis && viewName === 'findings') {
@@ -714,7 +755,7 @@ function renderAnalysisResults(host,analysis) {
     const detail=document.createElement('p');detail.textContent=`${finding.category} · Supplier: ${finding.supplier} · Reference: ${finding.reference} · Source row: ${finding.sourceRow}`;
     const evidence=document.createElement('pre');evidence.textContent=JSON.stringify(finding.evidence,null,2);
     const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
-    action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
+    action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding:{id:finding.id,title:finding.title,category:finding.category,severity:finding.severity,supplier:finding.supplier,supplierNames:finding.supplierNames,reference:finding.reference,sourceFiles:finding.sourceFiles,sourceRow:finding.sourceRow,affectedRecords:finding.affectedRecords,evidence:finding.evidence,evidenceReferences:(finding.evidenceRecords||[]).slice(0,10).map(record=>({reference:record.reference,sourceFile:record.sourceFile,sourceRow:record.sourceRow,supplier:record.supplier}))}});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
     card.append(top,detail,evidence,action);host.append(card);
   });
   const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
