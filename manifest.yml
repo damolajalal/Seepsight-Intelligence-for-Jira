@@ -46,7 +46,7 @@ modules:
       inputs: {}
     - key: search-procurement-findings
       name: Search procurement findings
-      function: searchProcurementFindings
+      function: searchProcFindings
       actionVerb: GET
       description: Search the saved procurement findings by text or severity and return their evidence, source references and pagination information.
       inputs:
@@ -72,7 +72,7 @@ modules:
           description: Maximum number of findings to return, up to 100.
     - key: create-procurement-investigation
       name: Create procurement investigation
-      function: createProcurementInvestigation
+      function: createProcInvestigation
       actionVerb: CREATE
       description: Create a Jira Task investigation for a specific finding already returned by Seepsight. Use only after the user explicitly asks to create the investigation.
       inputs:
@@ -86,9 +86,9 @@ modules:
       handler: index.handler
     - key: getProcurementSummary
       handler: index.getProcurementSummary
-    - key: searchProcurementFindings
+    - key: searchProcFindings
       handler: index.searchProcurementFindings
-    - key: createProcurementInvestigation
+    - key: createProcInvestigation
       handler: index.createProcurementInvestigation
 resources:
   - key: dashboard
