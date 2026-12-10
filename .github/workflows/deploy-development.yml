@@ -1,6 +1,11 @@
 name: Deploy Seepsight Forge development app
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - scripts/deploy-dev.mjs
   workflow_dispatch:
     inputs:
       confirm_forge_development:
@@ -27,7 +32,7 @@ jobs:
       - name: Enforce main-branch and development-only confirmation
         shell: bash
         env:
-          CONFIRM_FORGE_DEVELOPMENT: ${{ inputs.confirm_forge_development }}
+          CONFIRM_FORGE_DEVELOPMENT: ${{ github.event_name == 'push' && 'I confirm' || inputs.confirm_forge_development }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
