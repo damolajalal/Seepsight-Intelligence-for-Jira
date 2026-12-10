@@ -510,8 +510,9 @@ export async function createProcurementInvestigation(payload, context) {
     if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
     const description = { type: 'doc', version: 1, content: [
       { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator created for human investigation. This is not a confirmed loss or proof of misconduct.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity} | Supplier: ${finding.supplier} | Reference: ${finding.reference}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Evidence: ${JSON.stringify(finding.evidence || {})}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity} | Affected records: ${finding.affectedRecords || finding.evidenceRecordCount || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier]).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${JSON.stringify(finding.evidence || {})}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Open the Seepsight finding to review the complete supporting-record register, including source file and row references.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the source purchase order, invoice, receipt, approval and supplier records. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
     ] };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
