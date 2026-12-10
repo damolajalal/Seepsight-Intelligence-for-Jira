@@ -253,7 +253,7 @@ function makeEvidenceChunks(records) {
   const chunks = [];
   let current = [];
   for (const record of records || []) {
-    if (current.length >= 40) { chunks.push(current); current = []; }
+    if (current.length >= 100) { chunks.push(current); current = []; }
     current.push(record);
   }
   if (current.length) chunks.push(current);
@@ -320,11 +320,11 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 50)));
     if (!finding.evidenceChunkCount) return { records: [finding.evidence || {}].slice(offset, offset + limit), total };
-    const firstChunk = Math.floor(offset / 40);
-    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 40);
+    const firstChunk = Math.floor(offset / 100);
+    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
     const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${key}:evidence:${findingId}:${firstChunk + index}`)));
     const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
-    return { records: records.slice(offset % 40, offset % 40 + limit), total, offset };
+    return { records: records.slice(offset % 100, offset % 100 + limit), total, offset };
   } catch {
     return { records: [], total: 0, error: 'Supporting evidence could not be loaded. Please try again.' };
   }
