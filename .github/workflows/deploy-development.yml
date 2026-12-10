@@ -75,4 +75,4 @@ jobs:
         run: npm run deploy:dev
 
       - name: Upgrade the existing Jira installation
-        run: forge install --upgrade --site seepsight.atlassian.net --product Jira --environment development --non-interactive --confirm-scopes
+        run: npx forge install --upgrade --site seepsight.atlassian.net --product Jira --environment development --non-interactive --confirm-scopes
