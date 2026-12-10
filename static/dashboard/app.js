@@ -33,6 +33,7 @@ let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
+let activeWorkspace = 'demo';
 
 const demoRows = {
   investigations: [
@@ -111,6 +112,44 @@ function renderLiveOverview() {
   appendLiveAnalysisTables(secondaryView);
 }
 
+function renderCompanyOverview() {
+  secondaryView.replaceChildren();
+  const analysis = currentAnalysis;
+  const head = document.createElement('div'); head.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'COMPANY WORKSPACE · UPLOADED DATA';
+  const heading = document.createElement('h2'); heading.textContent = 'Company procurement overview';
+  group.append(eyebrow, heading); head.append(group); secondaryView.append(head);
+  if (!analysis) {
+    const empty = document.createElement('p'); empty.className = 'view-note'; empty.textContent = 'No company dataset has been activated in this Jira project. Upload and validate your procurement datasets to begin.'; secondaryView.append(empty); return;
+  }
+  const meta = document.createElement('p'); meta.className = 'view-note';
+  meta.textContent = `${analysis.datasetCount || analysis.datasets?.length || 0} uploaded datasets · ${Number(analysis.rowCount || 0).toLocaleString()} source rows · Analysed ${analysis.analysedAt ? new Date(analysis.analysedAt).toLocaleString() : 'date unavailable'}.`;
+  secondaryView.append(meta);
+  const summary = analysis.summary || {};
+  const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
+  const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
+  const cards = [
+    ['Source rows', Number(analysis.rowCount || 0).toLocaleString()],
+    ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
+    ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
+    ['Potential exposure', exposure],
+    ['Suppliers identified', Number(summary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
+  ];
+  cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
+  secondaryView.append(metrics);
+  const datasets = document.createElement('p'); datasets.className = 'view-note';
+  datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
+  secondaryView.append(datasets);
+  const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
+  relationshipNote.textContent = 'Source-row totals are not unique transactions. Cross-dataset linkage and unmatched-record counts are not yet verified; do not interpret the source-row total as a count of unique purchase orders.';
+  secondaryView.append(relationshipNote);
+  if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
+  const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
+  (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
+}
+
 function getLiveFinding(reference) {
   return workspaceData.findings.find((finding) => String(finding.finding_id || 'Finding') === String(reference));
 }
@@ -126,7 +165,7 @@ function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
-  const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
+  const rows = activeWorkspace === 'company' ? (localRows || []) : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','ISSUE CATEGORY','AFFECTED RECORDS','SUPPLIERS','RISK','STATUS'],
@@ -139,7 +178,7 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE UPLOADED ANALYSIS' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = activeWorkspace === 'company' ? 'COMPANY WORKSPACE · UPLOADED DATA' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
@@ -212,10 +251,10 @@ function renderTable(viewName) {
   emptyState.className = 'empty-state';
   emptyState.hidden = rows.length > 0;
   emptyState.setAttribute('role', 'status');
-  emptyState.textContent = isLive ? `No ${labels[viewName].toLowerCase()} records are included in the latest completed Seepsight analysis.` : 'No matching sample records.';
+  emptyState.textContent = activeWorkspace === 'company' ? `No ${labels[viewName].toLowerCase()} records have been created or ingested for this company workspace yet.` : isLive ? `No ${labels[viewName].toLowerCase()} records are included in the latest completed Seepsight analysis.` : 'No matching sample records.';
   const note = document.createElement('p');
   note.className = 'view-note';
-  note.textContent = isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
+  note.textContent = activeWorkspace === 'company' ? 'Showing company-workspace records only. Demo records are kept separate and are not used as fallback data.' : isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
   if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
     const more = document.createElement('button');
@@ -461,7 +500,7 @@ function openRecordDetails(viewName, record) {
   }
 
   relatedNode.replaceChildren();
-  const relatedRecords = getRelatedRecords(viewName, record[0], demoRows);
+  const relatedRecords = activeWorkspace === 'demo' ? getRelatedRecords(viewName, record[0], demoRows) : [];
   relatedRecords.forEach((related) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -494,9 +533,11 @@ function setView(nextView) {
   });
   const isOverview = nextView === 'overview';
   const liveOverview = isOverview && workspaceData.mode === 'live';
-  overviewNodes.forEach((node) => { node.hidden = !isOverview || (liveOverview && node !== secondaryView); });
-  secondaryView.hidden = !(!isOverview || liveOverview);
-  if (liveOverview) renderLiveOverview();
+  const companyOverview = isOverview && activeWorkspace === 'company';
+  overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview) && node !== secondaryView); });
+  secondaryView.hidden = !(!isOverview || liveOverview || companyOverview);
+  if (companyOverview) renderCompanyOverview();
+  else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
   else if (!isOverview) renderTable(nextView);
 }
@@ -558,7 +599,16 @@ refreshButton.addEventListener('click', async () => {
   refreshButton.disabled = true;
   refreshButton.setAttribute('aria-busy', 'true');
   try {
-    const refreshed = await loadContext();
+    const refreshed = await const workspaceSwitch = document.getElementById('workspace-switch');
+workspaceSwitch?.addEventListener('change', () => {
+  if (workspaceSwitch.value === 'company' && !currentAnalysis) { workspaceSwitch.value = 'demo'; notify('Upload and validate a company dataset before switching to Company workspace.'); return; }
+  activeWorkspace = workspaceSwitch.value;
+  const activeView = document.querySelector('.nav-item.active')?.dataset.view || 'overview';
+  setView(activeView);
+  notify(activeWorkspace === 'company' ? 'Company workspace active. Demo records are excluded.' : 'Demo workspace active. Company data remains saved separately.');
+});
+
+loadContext();
     notify(refreshed
       ? (workspaceData.mode === 'live' ? 'Live Seepsight workspace data refreshed.' : 'Jira context refreshed. Dashboard remains in preview mode.')
       : 'Could not refresh Jira context. Reopen this app inside Jira and try again.');
@@ -581,6 +631,9 @@ async function loadContext() {
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
+    activeWorkspace = currentAnalysis ? 'company' : 'demo';
+    const workspaceSwitch = document.getElementById('workspace-switch');
+    if (workspaceSwitch) { workspaceSwitch.value = activeWorkspace; workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis); }
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
@@ -717,6 +770,9 @@ function renderUploadView() {
       const saved=await invoke('saveProcurementAnalysis',{analysis});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
+      activeWorkspace = 'company';
+      const workspaceSwitch = document.getElementById('workspace-switch');
+      if (workspaceSwitch) { workspaceSwitch.value = 'company'; workspaceSwitch.querySelector('option[value="company"]')?.removeAttribute('disabled'); }
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
       notify('Multi-dataset procurement analysis saved to this Jira project.');
