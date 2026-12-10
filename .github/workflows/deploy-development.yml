@@ -51,7 +51,7 @@ jobs:
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} )); then
-            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\\n' "${missing[*]}"
+            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\n' "${missing[*]}"
             exit 1
           fi
 
