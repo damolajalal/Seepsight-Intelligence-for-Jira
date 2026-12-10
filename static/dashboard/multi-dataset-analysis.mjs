@@ -422,7 +422,7 @@ export function analyseProcurementDatasets(files) {
     }
     for (const matches of contexts.values()) {
       if (matches.length < 2) continue;
-      push('Duplicate invoice', `Invoice ${matches[0].invoiceId} appears in ${matches.length} matching source rows`, matches[0].supplier, matches[0].poId, { invoiceId: matches[0].invoiceId, matchingRows: matches.length, files: [...new Set(matches.map((r) => r._file))] }, 'invoices', matches[0]);
+      for (const match of matches) push('Duplicate invoice', `Invoice ${match.invoiceId} appears in ${matches.length} matching source rows`, match.supplier, match.poId, { invoiceId: match.invoiceId, matchingRows: matches.length, files: [...new Set(matches.map((r) => r._file))] }, 'invoices', match);
     }
   }
   const poGroups = new Map();
@@ -433,7 +433,7 @@ export function analyseProcurementDatasets(files) {
   for (const [id, group] of poGroups) {
     if (group.length > 1) {
       const signatures = new Set(group.map((r) => [key(r.supplierId || r.supplier), key(r.product), num(r.quantity), num(r.unitPrice)].join('|')));
-      if (signatures.size === 1) push('Duplicate purchase order', `Purchase order ${group[0].poId} has repeated matching records`, group[0].supplier, group[0].poId, { purchaseOrder: group[0].poId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'orders', group[0]);
+      if (signatures.size === 1) for (const record of group) push('Duplicate purchase order', `Purchase order ${record.poId} has repeated matching records`, record.supplier, record.poId, { purchaseOrder: record.poId, matchingRows: group.length, files: [...new Set(group.map((r) => r._file))] }, 'orders', record);
     }
   }
   for (const invoice of invoices) {
@@ -460,7 +460,7 @@ export function analyseProcurementDatasets(files) {
     group.push(payment); paymentReferences.set(context, group);
   }
   for (const group of paymentReferences.values()) {
-    if (group.length > 1) push('Duplicate payment reference', `Payment reference ${group[0].paymentId} appears in multiple active records`, group[0].supplier, group[0].poId, { paymentReference: group[0].paymentId, recordCount: group.length, amounts: group.map((p) => num(p.amount)).filter((v) => v !== null), currency: group[0].currency || null }, 'payments', group[0]);
+    if (group.length > 1) for (const record of group) push('Duplicate payment reference', `Payment reference ${record.paymentId} appears in multiple active records`, record.supplier, record.poId, { paymentReference: record.paymentId, recordCount: group.length, amounts: group.map((p) => num(p.amount)).filter((v) => v !== null), currency: record.currency || null }, 'payments', record);
   }
   const invoiceTotals = new Map();
   for (const invoice of invoices) {
@@ -528,7 +528,7 @@ export function analyseProcurementDatasets(files) {
     if (!quantityRows.length) continue;
     const accepted = quantityRows.reduce((sum, value) => sum + value, 0);
     const billed = group.reduce((sum, row) => sum + (num(row.quantity) ?? 0), 0);
-    if (billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice records for purchase order ${invoice.poId} bill more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceIds: group.map((row) => row.invoiceId).filter(Boolean), invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: eligibleReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
+    if (billed > accepted) push('Invoice quantity exceeds accepted receipts', `Invoice records for purchase order ${invoice.poId} bill more units than accepted receipts`, invoice.supplier, invoice.poId, { invoiceIds: group.map((row) => row.invoiceId).filter(Boolean), invoiceRows: group.map((row) => ({ file: row._file, row: row._sourceRow, invoiceId: row.invoiceId })), invoiceQuantity: billed, acceptedReceiptQuantity: accepted, difference: billed - accepted, receiptRows: eligibleReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'invoices', invoice);
   }
   for (const receipt of receipts) {
     const status = String(receipt.quality || '').trim().toLowerCase();
@@ -545,7 +545,7 @@ export function analyseProcurementDatasets(files) {
     returnGroups.set(supplierId, group);
   }
   for (const group of returnGroups.values()) {
-    if (group.length >= 2) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${group[0].supplier || group[0].supplierId}`, group[0].supplier || group[0].supplierId, group[0].returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId), returnFiles: [...new Set(group.map((item) => item._file))] }, 'returns', group[0]);
+    if (group.length >= 2) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${group[0].supplier || group[0].supplierId}`, group[0].supplier || group[0].supplierId, group[0].returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId), returnRecords: group.map((item) => ({ returnId: item.returnId, file: item._file, row: item._sourceRow })), returnFiles: [...new Set(group.map((item) => item._file))] }, 'returns', group[0]);
   }
   for (const inventory of tables.inventory || []) {
     const stock = num(inventory.onHand), threshold = num(inventory.reorder), snapshot = dateValue(inventory.date);
@@ -615,7 +615,7 @@ export function analyseProcurementDatasets(files) {
     if (ids.length && new Set(ids).size !== ids.length) continue;
     const committed = commitments.reduce((sum, order) => sum + (num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0))), 0);
     const overrun = committed - num(budget.amount);
-    if (overrun > 0) push('Purchase commitments exceed approved budget', `Approved budget ${budget.budgetId || ''} is exceeded by dated purchase-order commitments`, 'Multiple suppliers', budget.budgetId, { budgetId: budget.budgetId || null, budgetAmount: num(budget.amount), committedAmount: committed, overrunAmount: overrun, currency: budget.currency, periodStart: budget.start, periodEnd: budget.end, commitmentBasis: 'Purchase-order commitments, not paid expenditure' }, 'budgets', budget);
+    if (overrun > 0) push('Purchase commitments exceed approved budget', `Approved budget ${budget.budgetId || ''} is exceeded by dated purchase-order commitments`, 'Multiple suppliers', budget.budgetId, { budgetId: budget.budgetId || null, budgetAmount: num(budget.amount), committedAmount: committed, overrunAmount: overrun, currency: budget.currency, periodStart: budget.start, periodEnd: budget.end, commitmentBasis: 'Purchase-order commitments, not paid expenditure', commitmentRows: commitments.map((order) => ({ purchaseOrder: order.poId, supplier: order.supplier, file: order._file, row: order._sourceRow, amount: num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0)) })) }, 'budgets', budget);
   }
   for (const order of orders) {
     if (!order.contractId) continue;
