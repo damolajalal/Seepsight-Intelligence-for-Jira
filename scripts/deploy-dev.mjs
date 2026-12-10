@@ -26,7 +26,7 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 
 // Forge deploy runs lint internally; approvals are passed to that deployment check.
 // This guarded main-branch workflow deploys only to the Jira development environment.
-// Trigger the guarded workflow after its Forge install command is corrected.
+// Trigger the guarded workflow after its Forge install command is corrected. // Include the updated multi-file row limit in the next Jira development deployment.
 
 const deploy = run('npx', [
   'forge', 'deploy', '-e', 'development', '--non-interactive',
