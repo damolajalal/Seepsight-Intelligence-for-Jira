@@ -24,8 +24,7 @@ console.log('Cloudflare Hub deployment is intentionally skipped.');
 const build = run(process.execPath, [resolve(root, 'scripts/build-ui.mjs')]);
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const lint = run('npx', ['forge', 'lint']);
-if (lint.status !== 0) process.exit(lint.status ?? 1);
+// Forge deploy runs lint internally; approvals are passed to that deployment check.
 
 const deploy = run('npx', [
   'forge', 'deploy', '-e', 'development', '--non-interactive',
