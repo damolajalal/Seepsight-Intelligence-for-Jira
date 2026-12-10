@@ -60,7 +60,7 @@ const demoRows = {
 
 function liveRowsForView(viewName) {
   if (workspaceData.mode !== 'live' || !workspaceData.hasSnapshot) return [];
-  if (viewName === 'findings') return workspaceData.findings.map((finding) => [String(finding.finding_id || 'Finding'), String(finding.finding_type || 'Procurement finding'), String(finding.entity || 'Entity not specified'), String(finding.severity || 'Not rated'), 'Awaiting review']);
+  if (viewName === 'findings') return workspaceData.findings.map((finding) => [String(finding.finding_id || 'Finding'), String(finding.finding_type || 'Procurement finding'), String(finding.affected_orders ?? finding.affected_records ?? 1), Array.isArray(finding.supplier_names) ? finding.supplier_names.join(', ') : String(finding.entity || 'Entity not specified'), String(finding.severity || 'Not rated'), 'Awaiting review']);
   if (viewName === 'suppliers') {
     const counts = new Map();
     workspaceData.findings.forEach((finding) => (Array.isArray(finding.supplier_names) ? finding.supplier_names : []).forEach((name) => { if (typeof name === 'string' && name.trim()) counts.set(name, (counts.get(name) || 0) + 1); }));
@@ -125,11 +125,11 @@ function notify(message) {
 function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
-  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.title || finding.category || 'Procurement indicator'), String(finding.category || 'Procurement'), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
+  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
   const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
-    findings: ['REFERENCE','FINDING','CATEGORY','RISK','STATUS'],
+    findings: ['REFERENCE','ISSUE CATEGORY','AFFECTED RECORDS','SUPPLIERS','RISK','STATUS'],
     suppliers: ['REFERENCE','SUPPLIER','OPEN ITEMS','EXPOSURE','STATUS'],
     actions: ['REFERENCE','ACTION','OWNER','DUE','STATUS']
   }[viewName];
@@ -261,6 +261,60 @@ function renderTable(viewName) {
   });
 }
 
+async function loadFindingEvidence(finding, listNode, statusNode, offset = 0) {
+  const loadButton = listNode.querySelector('[data-load-evidence]');
+  if (loadButton) { loadButton.disabled = true; loadButton.textContent = 'Loading…'; }
+  try {
+    let result;
+    try {
+      result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50 });
+    } catch (error) {
+      // Local multi-dataset analysis already carries its supporting rows. Use them
+      // when the remote evidence resolver is unavailable (for example, preview mode).
+      if (!Array.isArray(finding.evidenceRecords)) throw error;
+    }
+    if ((!result || result.error) && !Array.isArray(finding.evidenceRecords)) {
+      throw new Error(result?.error || 'Evidence could not be loaded.');
+    }
+    if (!result || result.error) {
+      const records = finding.evidenceRecords || [];
+      result = { records: records.slice(offset, offset + 50), total: records.length };
+    }
+    (result.records || []).forEach((record, index) => {
+      const card = document.createElement('section'); card.className = 'related-record';
+      const heading = document.createElement('b'); heading.textContent = `${offset + index + 1}. ${record.reference || record.title || 'Affected transaction'}`;
+      const meta = document.createElement('small'); meta.textContent = `${record.supplier || 'Supplier not supplied'} · ${record.sourceDataset || 'Source dataset unavailable'} · ${record.sourceFile || 'Source file unavailable'} · Row ${record.sourceRow ?? 'not recorded'}`;
+      card.append(heading, meta);
+      Object.entries(record.evidence || {}).forEach(([label, value]) => {
+        if (value === null || value === undefined) return;
+        const line = document.createElement('p');
+        const formatted = Array.isArray(value) ? value.map((item) => typeof item === 'object' ? Object.entries(item).map(([key, val]) => key + ': ' + val).join(', ') : String(item)).join('; ') : typeof value === 'object' ? Object.entries(value).map(([key, val]) => key + ': ' + val).join('; ') : String(value);
+        line.textContent = `${label.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())}: ${formatted}`;
+        card.append(line);
+      });
+      listNode.append(card);
+    });
+    const loaded = offset + (result.records || []).length;
+    statusNode.textContent = `Showing ${loaded.toLocaleString()} of ${Number(result.total || 0).toLocaleString()} supporting records.`;
+    const more = listNode.querySelector('[data-load-evidence]');
+    if (more) more.remove();
+    if (loaded < Number(result.total || 0)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-action'; button.dataset.loadEvidence = 'true';
+      button.textContent = 'Load more evidence';
+      button.addEventListener('click', () => loadFindingEvidence(finding, listNode, statusNode, loaded));
+      listNode.append(button);
+    }
+  } catch (error) {
+    statusNode.textContent = error.message || 'Supporting evidence could not be loaded.';
+    const more = listNode.querySelector('[data-load-evidence]');
+    if (more) { more.disabled = false; more.textContent = 'Retry loading evidence'; }
+    else {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'detail-action'; button.textContent = 'Retry loading evidence';
+      button.addEventListener('click', () => loadFindingEvidence(finding, listNode, statusNode, offset)); listNode.append(button);
+    }
+  }
+}
+
 function openRecordDetails(viewName, record) {
   if (!record) return;
   if (currentAnalysis && viewName === 'findings') {
@@ -273,20 +327,17 @@ function openRecordDetails(viewName, record) {
     document.getElementById('record-dialog-summary').textContent = 'Evidence-based indicator for human review. This is not a confirmed loss or proof of misconduct.';
     const detailNode = document.getElementById('record-dialog-fields');
     detailNode.replaceChildren();
-    const fields = [
-      ['Category', finding.category], ['Severity', finding.severity], ['Supplier', finding.supplier],
-      ['Reference', finding.reference], ['Source dataset', finding.sourceDataset], ['Source file', finding.sourceFile],
-      ['Source row', finding.sourceRow], ['Review status', finding.status]
-    ];
+    const fields = [['Issue category', finding.category], ['Severity', finding.severity], ['Affected records', finding.affectedRecords || finding.evidenceRecords?.length || 1], ['Suppliers', (finding.supplierNames || [finding.supplier]).join(', ')], ['Review status', finding.status]];
     fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
       const item = document.createElement('div'); item.className = 'record-field';
       const key = document.createElement('span'); key.textContent = label;
       const detail = document.createElement('b'); detail.textContent = String(value);
       item.append(key, detail); detailNode.append(item);
     });
-    const evidence = document.createElement('pre'); evidence.className = 'record-dialog-note';
-    evidence.textContent = 'Evidence details: ' + JSON.stringify(finding.evidence || {}, null, 2);
-    detailNode.append(evidence);
+    const evidenceHeading = document.createElement('h3'); evidenceHeading.textContent = 'Supporting records'; detailNode.append(evidenceHeading);
+    const evidenceList = document.createElement('div'); evidenceList.id = 'finding-evidence-records'; detailNode.append(evidenceList);
+    const evidenceStatus = document.createElement('p'); evidenceStatus.className = 'record-dialog-note'; evidenceStatus.textContent = 'Loading source records…'; detailNode.append(evidenceStatus);
+    loadFindingEvidence(finding, evidenceList, evidenceStatus, 0);
     document.getElementById('record-dialog-related').replaceChildren();
     document.getElementById('record-dialog-related-section').hidden = true;
     if (!dialog.open) dialog.showModal(); else document.getElementById('record-dialog-title').focus();
@@ -682,7 +733,7 @@ function renderAnalysisResults(host,analysis) {
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const values = [['Findings',analysis.summary.findings],['High-risk indicators',analysis.summary.highRisk],['Suppliers reviewed',analysis.summary.suppliers],['Potential exposure',exposureLabel]];
+  const values = [['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
   summary.append(metrics);
   if (Array.isArray(analysis.datasets) && analysis.datasets.length) {
@@ -706,18 +757,21 @@ function renderAnalysisResults(host,analysis) {
   const findingsTitle=document.createElement('h3');findingsTitle.textContent='Evidence-based indicators';host.append(findingsTitle);
   if(!analysis.findings.length){const empty=document.createElement('p');empty.className='view-note';empty.textContent='No indicators were detected by the available checks. This is not a guarantee that the dataset is free of procurement risk.';host.append(empty);}
   analysis.findings.forEach((finding)=>{
-    const card=document.createElement('article');card.className='finding-card';
-    const top=document.createElement('div');top.className='finding-top';
-    const title=document.createElement('b');title.textContent=finding.title;
-    const severity=document.createElement('span');severity.className=finding.severity==='High'?'risk-high':'risk-medium';severity.textContent=finding.severity;
-    top.append(title,severity);
-    const detail=document.createElement('p');detail.textContent=`${finding.category} · Supplier: ${finding.supplier} · Reference: ${finding.reference} · Source row: ${finding.sourceRow}`;
-    const evidence=document.createElement('pre');evidence.textContent=JSON.stringify(finding.evidence,null,2);
-    const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
-    action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
-    card.append(top,detail,evidence,action);host.append(card);
-  });
-  const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
+     const card=document.createElement('article');card.className='finding-card';
+     const top=document.createElement('div');top.className='finding-top';
+     const title=document.createElement('b');title.textContent=finding.category || finding.title;
+     const severity=document.createElement('span');severity.className=finding.severity==='High'?'risk-high':'risk-medium';severity.textContent=finding.severity;
+     top.append(title,severity);
+     const affected=Number(finding.affectedRecords || finding.evidenceRecords?.length || 1);
+     const suppliers=(finding.supplierNames || [finding.supplier]).filter(Boolean);
+     const detail=document.createElement('p');detail.textContent=`${affected.toLocaleString()} affected record(s) · ${suppliers.length > 1 ? suppliers.length + ' suppliers' : suppliers[0] || 'Supplier not supplied'} · ${(finding.sourceFiles || []).length} source file(s)`;
+     const evidenceButton=document.createElement('button');evidenceButton.type='button';evidenceButton.className='detail-action';evidenceButton.textContent='Review supporting evidence';
+     evidenceButton.addEventListener('click',()=>openRecordDetails('findings',[finding.id]));
+     const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
+     action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding:{id:finding.id,title:finding.title,category:finding.category,severity:finding.severity,supplier:finding.supplier,supplierNames:finding.supplierNames,reference:finding.reference,sourceFiles:finding.sourceFiles,sourceRow:finding.sourceRow,affectedRecords:finding.affectedRecords,evidence:finding.evidence,evidenceReferences:(finding.evidenceRecords||[]).slice(0,10).map(record=>({reference:record.reference,sourceFile:record.sourceFile,sourceRow:record.sourceRow,supplier:record.supplier}))}});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
+     card.append(top,detail,evidenceButton,action);host.append(card);
+   });
+   const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
   const supplierTable=document.createElement('div');supplierTable.className='table-wrap';
   const table=document.createElement('table');const head=document.createElement('thead');const tr=document.createElement('tr');
   const multiDataset = Number(analysis.datasetCount || 0) > 0;

@@ -2,6 +2,57 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseProcurementDatasets, classifyProcurementDataset } from '../static/dashboard/multi-dataset-analysis.mjs';
 
+test('consolidates repeated late-delivery exceptions into one category with every affected source row', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'Promised Date': '2026-01-01' },
+      { 'PO Number': 'PO-2', Supplier: 'Acme', 'Promised Date': '2026-01-02' },
+      { 'PO Number': 'PO-3', Supplier: 'Beta', 'Promised Date': '2026-01-03' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-1', 'Received Date': '2026-01-05' },
+      { 'PO Number': 'PO-2', 'Received Date': '2026-01-08' },
+      { 'PO Number': 'PO-3', 'Received Date': '2026-01-10' }
+    ] }
+  ]);
+  const delayed = result.findings.filter((finding) => finding.category === 'Late delivery');
+  assert.equal(delayed.length, 1);
+  assert.equal(delayed[0].affectedRecords, 3);
+  assert.equal(delayed[0].evidenceRecords.length, 3);
+  assert.deepEqual(delayed[0].evidenceRecords.map((record) => record.sourceRow), [2, 3, 4]);
+  assert.deepEqual(delayed[0].supplierNames, ['Acme', 'Beta']);
+  assert.equal(result.summary.affectedRecords, 3);
+});
+
+test('detects and consolidates late payments with invoice due-date and payment-date evidence', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-1', Supplier: 'Acme', 'Due Date': '2026-01-05', 'Invoice Amount': 100, Currency: 'NGN' },
+      { 'Invoice Number': 'INV-2', Supplier: 'Beta', 'Due Date': '2026-01-10', 'Invoice Amount': 200, Currency: 'NGN' }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-1', 'Invoice Number': 'INV-1', Supplier: 'Acme', 'Payment Date': '2026-01-08', Amount: 100, Currency: 'NGN' },
+      { 'Payment Reference': 'PAY-2', 'Invoice Number': 'INV-2', Supplier: 'Beta', 'Payment Date': '2026-01-15', Amount: 200, Currency: 'NGN' }
+    ] }
+  ]);
+  const late = result.findings.find((finding) => finding.category === 'Late payment');
+  assert.ok(late);
+  assert.equal(late.affectedRecords, 2);
+  assert.deepEqual(late.evidenceRecords.map((record) => record.evidence.daysLate), [3, 5]);
+});
+
+test('assigns high risk to strong payment and approval control breaches', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-UNMATCHED', 'Invoice Number': 'INV-MISSING', Amount: 500, Currency: 'NGN' }
+    ] }
+  ]);
+  const finding = result.findings.find((item) => item.category === 'Payment without matching invoice');
+  assert.ok(finding);
+  assert.equal(finding.severity, 'High');
+  assert.equal(result.summary.highRisk, 1);
+});
+
 test('classifies procurement datasets from filenames and headers', () => {
   assert.equal(classifyProcurementDataset('purchase_orders.csv', [{ 'PO Number': 'PO-1', Supplier: 'A' }]), 'orders');
   assert.equal(classifyProcurementDataset('supplier_invoices.csv', [{ 'Invoice Number': 'I-1', 'Invoice Amount': 50 }]), 'invoices');

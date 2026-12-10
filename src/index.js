@@ -216,6 +216,11 @@ function compactAnalysisFinding(finding) {
     reference: String(finding?.reference || ''),
     severity: String(finding?.severity || 'Review'),
     evidence: finding?.evidence ?? {},
+    supplierNames: Array.isArray(finding?.supplierNames) ? finding.supplierNames.slice(0, 200) : [String(finding?.supplier || 'Unspecified supplier')],
+    affectedRecords: Math.max(1, Number(finding?.affectedRecords || finding?.evidenceRecords?.length || 1)),
+    sourceFiles: Array.isArray(finding?.sourceFiles) ? finding.sourceFiles.slice(0, 100) : (finding?.sourceFile ? [finding.sourceFile] : []),
+    evidenceRecordCount: Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1,
+    evidenceChunkCount: Number(finding?.evidenceChunkCount || 0),
     sourceDataset: finding?.sourceDataset || null,
     sourceFile: finding?.sourceFile || null,
     sourceRow: finding?.sourceRow ?? null,
@@ -239,6 +244,17 @@ function makeFindingChunks(findings) {
     } else {
       current = candidate;
     }
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+function makeEvidenceChunks(records) {
+  const chunks = [];
+  let current = [];
+  for (const record of records || []) {
+    if (current.length >= 100) { chunks.push(current); current = []; }
+    current.push(record);
   }
   if (current.length) chunks.push(current);
   return chunks;
@@ -290,6 +306,30 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
   }
 });
 
+resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const findingId = String(payload?.findingId || '');
+  if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
+  try {
+    const saved = await kvs.get(key);
+    if (!saved?.analysis) return { records: [], total: 0 };
+    const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
+    const finding = findings.find((item) => item.id === findingId);
+    if (!finding) return { records: [], total: 0, error: 'The finding could not be found in this project.' };
+    const total = Number(finding.evidenceRecordCount || 1);
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 50)));
+    if (!finding.evidenceChunkCount) return { records: [finding.evidence || {}].slice(offset, offset + limit), total };
+    const firstChunk = Math.floor(offset / 100);
+    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
+    const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${key}:evidence:${findingId}:${firstChunk + index}`)));
+    const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
+    return { records: records.slice(offset % 100, offset % 100 + limit), total, offset };
+  } catch {
+    return { records: [], total: 0, error: 'Supporting evidence could not be loaded. Please try again.' };
+  }
+});
+
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const analysis = payload?.analysis;
@@ -299,7 +339,9 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   }
   const severityRank = { High: 3, Medium: 2, Low: 1 };
   const orderedFindings = [...analysis.findings].sort((a, b) => (severityRank[b?.severity] || 0) - (severityRank[a?.severity] || 0));
-  const chunks = makeFindingChunks(orderedFindings);
+  const evidenceChunksByFinding = new Map();
+  for (const finding of orderedFindings) evidenceChunksByFinding.set(String(finding.id), makeEvidenceChunks(finding.evidenceRecords || []));
+  const chunks = makeFindingChunks(orderedFindings.map((finding) => ({ ...finding, evidenceChunkCount: evidenceChunksByFinding.get(String(finding.id))?.length || 0 })));
   const descriptors = [];
   let start = 0;
   chunks.forEach((chunk, index) => {
@@ -318,6 +360,13 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     for (let index = 0; index < chunks.length; index += 20) {
       await Promise.all(chunks.slice(index, index + 20).map((chunk, offset) =>
         kvs.set(`${key}:findings:${index + offset}`, chunk)
+      ));
+    }
+    const evidenceWrites = [];
+    for (const [findingId, evidenceChunks] of evidenceChunksByFinding.entries()) evidenceChunks.forEach((chunk, index) => evidenceWrites.push({ findingId, index, chunk }));
+    for (let index = 0; index < evidenceWrites.length; index += 20) {
+      await Promise.all(evidenceWrites.slice(index, index + 20).map(({ findingId, index: chunkIndex, chunk }) =>
+        kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
       ));
     }
     const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
@@ -347,8 +396,9 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
     const evidenceText = JSON.stringify(finding.evidence || {});
     const description = { type: 'doc', version: 1, content: [
       { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from an uploaded project dataset. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Supplier: ${finding.supplier || 'Unspecified'} | Source reference: ${finding.reference || 'Not supplied'} | Source row: ${finding.sourceRow || 'Not supplied'}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Evidence values: ${evidenceText}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${evidenceText}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'The full affected-record register is retained in the Seepsight finding evidence view, including source file and row references.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the signed purchase order, invoice, delivery confirmation, goods-received note and approved price schedule. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
     ] };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
@@ -460,8 +510,9 @@ export async function createProcurementInvestigation(payload, context) {
     if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
     const description = { type: 'doc', version: 1, content: [
       { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator created for human investigation. This is not a confirmed loss or proof of misconduct.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity} | Supplier: ${finding.supplier} | Reference: ${finding.reference}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Evidence: ${JSON.stringify(finding.evidence || {})}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity} | Affected records: ${finding.affectedRecords || finding.evidenceRecordCount || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier]).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${JSON.stringify(finding.evidence || {})}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Open the Seepsight finding to review the complete supporting-record register, including source file and row references.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the source purchase order, invoice, receipt, approval and supplier records. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
     ] };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
