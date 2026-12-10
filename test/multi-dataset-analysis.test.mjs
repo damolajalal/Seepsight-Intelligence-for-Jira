@@ -41,6 +41,18 @@ test('detects and consolidates late payments with invoice due-date and payment-d
   assert.deepEqual(late.evidenceRecords.map((record) => record.evidence.daysLate), [3, 5]);
 });
 
+test('assigns high risk to strong payment and approval control breaches', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-UNMATCHED', 'Invoice Number': 'INV-MISSING', Amount: 500, Currency: 'NGN' }
+    ] }
+  ]);
+  const finding = result.findings.find((item) => item.category === 'Payment without matching invoice');
+  assert.ok(finding);
+  assert.equal(finding.severity, 'High');
+  assert.equal(result.summary.highRisk, 1);
+});
+
 test('classifies procurement datasets from filenames and headers', () => {
   assert.equal(classifyProcurementDataset('purchase_orders.csv', [{ 'PO Number': 'PO-1', Supplier: 'A' }]), 'orders');
   assert.equal(classifyProcurementDataset('supplier_invoices.csv', [{ 'Invoice Number': 'I-1', 'Invoice Amount': 50 }]), 'invoices');
