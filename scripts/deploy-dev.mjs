@@ -25,6 +25,7 @@ const build = run(process.execPath, [resolve(root, 'scripts/build-ui.mjs')]);
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 // Forge deploy runs lint internally; approvals are passed to that deployment check.
+// This guarded main-branch workflow deploys only to the Jira development environment.
 
 const deploy = run('npx', [
   'forge', 'deploy', '-e', 'development', '--non-interactive',
