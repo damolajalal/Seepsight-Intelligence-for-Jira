@@ -265,8 +265,21 @@ async function loadFindingEvidence(finding, listNode, statusNode, offset = 0) {
   const loadButton = listNode.querySelector('[data-load-evidence]');
   if (loadButton) { loadButton.disabled = true; loadButton.textContent = 'Loading…'; }
   try {
-    const result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50 });
-    if (!result || result.error) throw new Error(result?.error || 'Evidence could not be loaded.');
+    let result;
+    try {
+      result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50 });
+    } catch (error) {
+      // Local multi-dataset analysis already carries its supporting rows. Use them
+      // when the remote evidence resolver is unavailable (for example, preview mode).
+      if (!Array.isArray(finding.evidenceRecords)) throw error;
+    }
+    if ((!result || result.error) && !Array.isArray(finding.evidenceRecords)) {
+      throw new Error(result?.error || 'Evidence could not be loaded.');
+    }
+    if (!result || result.error) {
+      const records = finding.evidenceRecords || [];
+      result = { records: records.slice(offset, offset + 50), total: records.length };
+    }
     (result.records || []).forEach((record, index) => {
       const card = document.createElement('section'); card.className = 'related-record';
       const heading = document.createElement('b'); heading.textContent = `${offset + index + 1}. ${record.reference || record.title || 'Affected transaction'}`;
