@@ -393,7 +393,7 @@ export function analyseProcurementDatasets(files) {
     const early = average(orderedMonths.slice(0, window));
     const recent = average(orderedMonths.slice(-window));
     const deterioration = recent - early;
-    if (deterioration > 2) { const trendFinding = push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 }, 'orders', null); if (deterioration >= 5) trendFinding.severity = 'High'; }
+    if (deterioration > 2) { const trendFinding = push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6, supportingOrders: orders.filter((order) => key(order.supplier) === key(supplier)).map((order) => ({ purchaseOrder: order.poId, file: order._file, row: order._sourceRow })) }, 'orders', null); if (deterioration >= 5) trendFinding.severity = 'High'; }
   }
   for (const approval of tables.approvals || []) {
     const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
@@ -545,7 +545,7 @@ export function analyseProcurementDatasets(files) {
     returnGroups.set(supplierId, group);
   }
   for (const group of returnGroups.values()) {
-    if (group.length >= 2) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${group[0].supplier || group[0].supplierId}`, group[0].supplier || group[0].supplierId, group[0].returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId), returnRecords: group.map((item) => ({ returnId: item.returnId, file: item._file, row: item._sourceRow })), returnFiles: [...new Set(group.map((item) => item._file))] }, 'returns', group[0]);
+    if (group.length >= 2) for (const record of group) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${record.supplier || record.supplierId}`, record.supplier || record.supplierId, record.returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId) }, 'returns', record);
   }
   for (const inventory of tables.inventory || []) {
     const stock = num(inventory.onHand), threshold = num(inventory.reorder), snapshot = dateValue(inventory.date);
@@ -615,7 +615,7 @@ export function analyseProcurementDatasets(files) {
     if (ids.length && new Set(ids).size !== ids.length) continue;
     const committed = commitments.reduce((sum, order) => sum + (num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0))), 0);
     const overrun = committed - num(budget.amount);
-    if (overrun > 0) push('Purchase commitments exceed approved budget', `Approved budget ${budget.budgetId || ''} is exceeded by dated purchase-order commitments`, 'Multiple suppliers', budget.budgetId, { budgetId: budget.budgetId || null, budgetAmount: num(budget.amount), committedAmount: committed, overrunAmount: overrun, currency: budget.currency, periodStart: budget.start, periodEnd: budget.end, commitmentBasis: 'Purchase-order commitments, not paid expenditure', commitmentRows: commitments.map((order) => ({ purchaseOrder: order.poId, supplier: order.supplier, file: order._file, row: order._sourceRow, amount: num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0)) })) }, 'budgets', budget);
+    if (overrun > 0) for (const order of commitments) push('Purchase commitments exceed approved budget', `Approved budget ${budget.budgetId || ''} is exceeded by dated purchase-order commitments`, order.supplier, budget.budgetId, { budgetId: budget.budgetId || null, budgetAmount: num(budget.amount), committedAmount: committed, overrunAmount: overrun, currency: budget.currency, periodStart: budget.start, periodEnd: budget.end, commitmentBasis: 'Purchase-order commitments, not paid expenditure' }, 'orders', order);
   }
   for (const order of orders) {
     if (!order.contractId) continue;
