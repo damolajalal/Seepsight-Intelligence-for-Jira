@@ -393,7 +393,7 @@ export function analyseProcurementDatasets(files) {
     const early = average(orderedMonths.slice(0, window));
     const recent = average(orderedMonths.slice(-window));
     const deterioration = recent - early;
-    if (deterioration > 2) { const trendFinding = push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 , 'orders', null); if (deterioration >= 5) trendFinding.severity = 'High'; }
+    if (deterioration > 2) { const trendFinding = push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6 }, 'orders', null); if (deterioration >= 5) trendFinding.severity = 'High'; }
   }
   for (const approval of tables.approvals || []) {
     const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
