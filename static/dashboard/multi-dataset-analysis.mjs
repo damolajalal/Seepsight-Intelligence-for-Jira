@@ -314,13 +314,19 @@ export function analyseProcurementDatasets(files) {
     if (!Object.keys(parsed.mapped).length) warnings.push(`${file.name}: no recognised columns were mapped; review its headers.`);
   }
 
+  const highRiskCategories = new Set([
+    'Duplicate invoice', 'Duplicate payment reference', 'Invoice payment overage',
+    'Payment without matching invoice', 'Purchase against rejected requisition',
+    'Purchase from non-approved supplier', 'Purchase against expired contract',
+    'Purchase commitments exceed approved budget'
+  ]);
   const findings = [];
   const push = (category, title, supplier, reference, evidence, dataset, row) => {
     const supplierName = supplier || 'Unspecified supplier';
     const record = { title, supplier: supplierName, reference: reference || 'Not supplied', evidence: evidence || {}, sourceDataset: dataset || null, sourceFile: row?._file || null, sourceRow: row?._sourceRow || null };
     let grouped = findings.find((item) => item.category === category);
     if (!grouped) {
-      grouped = { id: `MULTI-${findings.length + 1}`, category, title: category, supplier: supplierName, supplierNames: [], reference: record.reference, severity: 'Medium', evidence: record.evidence, evidenceRecords: [], affectedRecords: 0, sourceDataset: dataset || null, sourceFile: record.sourceFile, sourceRow: record.sourceRow, sourceFiles: [], status: 'Needs verification' };
+      grouped = { id: `MULTI-${findings.length + 1}`, category, title: category, supplier: supplierName, supplierNames: [], reference: record.reference, severity: highRiskCategories.has(category) ? 'High' : 'Medium', evidence: record.evidence, evidenceRecords: [], affectedRecords: 0, sourceDataset: dataset || null, sourceFile: record.sourceFile, sourceRow: record.sourceRow, sourceFiles: [], status: 'Needs verification' };
       findings.push(grouped);
     }
     grouped.evidenceRecords.push(record);
