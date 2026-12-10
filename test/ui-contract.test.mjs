@@ -192,3 +192,20 @@ test('dashboard supports Jira-native CSV, Excel and JSON uploads without a remot
   assert.match(source, /resolver\.define\('createFindingIssue'/);
   assert.equal(JSON.parse(pkg).dependencies.fflate, '0.8.4');
 });
+
+
+test('company uploads activate a separate workspace without demo-record fallback', async () => {
+  const [app, html] = await Promise.all([
+    read('../static/dashboard/app.js'),
+    read('../static/dashboard/index.html')
+  ]);
+  assert.match(html, /id="workspace-switch"/);
+  assert.match(html, /<option value="demo">Demo<\/option>/);
+  assert.match(html, /<option value="company" disabled>Company<\/option>/);
+  assert.match(app, /let activeWorkspace = 'demo'/);
+  assert.match(app, /activeWorkspace = currentAnalysis \? 'company' : 'demo'/);
+  assert.match(app, /const rows = activeWorkspace === 'company' \? \(localRows \|\| \[\]\)/);
+  assert.match(app, /Demo records are kept separate and are not used as fallback data/);
+  assert.match(app, /function renderCompanyOverview\(\)/);
+  assert.match(app, /Source-row totals are not unique transactions/);
+});
