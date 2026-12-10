@@ -220,3 +220,31 @@ test('normalises Nigerian day-first dates and currency-formatted amounts', () =>
   assert.equal(overrun.evidence.overrunAmount, 200);
   assert.ok(result.warnings.some((warning) => warning.includes('day-first')));
 });
+
+
+test('a dated receipt with no mapped quantity does not create a short-delivery finding', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-100', Supplier: 'Vendor A', 'Ordered Qty': 10, 'Promised Date': '2020-01-10' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-100', 'Received Date': '2020-01-12' }
+    ] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Short delivery'), false);
+  assert.ok(result.warnings.some((warning) => warning.includes('accepted/received quantity is missing')));
+});
+
+test('a verified receipt quantity below the ordered quantity can create a short-delivery finding', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-100', Supplier: 'Vendor A', 'Ordered Qty': 10, 'Promised Date': '2020-01-10' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-100', 'Received Qty': 5, 'Received Date': '2020-01-12' }
+    ] }
+  ]);
+  const finding = result.findings.find((item) => item.category === 'Short delivery');
+  assert.ok(finding);
+  assert.equal(finding.evidenceRecords[0].evidence.shortfall, 5);
+});
