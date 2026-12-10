@@ -604,7 +604,7 @@ function renderUploadView() {
   const label = document.createElement('label'); label.htmlFor = 'procurement-files'; label.textContent = 'Procurement datasets (select multiple files)';
   const input = document.createElement('input'); input.id = 'procurement-files'; input.type = 'file'; input.multiple = true;
   input.accept = '.csv,.xlsx,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  const help = document.createElement('small'); help.textContent = 'Up to 12 files · 5 MB per file · 20 MB combined · 30,000 rows combined · Excel uses the first worksheet.';
+  const help = document.createElement('small'); help.textContent = 'Up to 12 files · 5 MB per file · 20 MB combined · 100,000 rows combined · Excel uses the first worksheet.';
   const fileList = document.createElement('div'); fileList.className = 'dataset-file-list';
   const submit = document.createElement('button'); submit.type = 'submit'; submit.className = 'upload-submit'; submit.textContent = 'Analyse all datasets';
   const status = document.createElement('p'); status.id = 'analysis-status'; status.className = 'view-note'; status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
@@ -659,7 +659,7 @@ function renderUploadView() {
     const files = prepared.map(item=>({name:item.file.name,records:item.records,dataset:item.select.value||item.detected}));
     if (files.some(item=>!item.dataset)) { status.textContent='Choose a dataset type for every file that could not be identified.'; return; }
     const totalRows = files.reduce((sum,item)=>sum+item.records.length,0);
-    if (totalRows>30000) { status.textContent='The combined upload exceeds 30,000 rows.'; return; }
+    if (totalRows>100000) { status.textContent='The combined upload exceeds 100,000 rows.'; return; }
     submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
       const analysis=analyseProcurementDatasets(files);
