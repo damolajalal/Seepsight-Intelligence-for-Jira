@@ -634,6 +634,7 @@ async function loadContext() {
     activeWorkspace = currentAnalysis ? 'company' : 'demo';
     const workspaceSwitch = document.getElementById('workspace-switch');
     if (workspaceSwitch) { workspaceSwitch.value = activeWorkspace; workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis); }
+    setView(document.querySelector('.nav-item.active')?.dataset.view || 'overview');
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
