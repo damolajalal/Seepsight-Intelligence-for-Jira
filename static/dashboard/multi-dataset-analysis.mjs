@@ -366,14 +366,19 @@ export function analyseProcurementDatasets(files) {
       push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
     }
     if (matchingReceipts.length) {
-      const receiptConfirmed = matchingReceipts.some((r) => (num(r.accepted) ?? num(r.received) ?? 0) > 0 || Boolean(dateValue(r.date)));
-      const accepted = matchingReceipts.reduce((sum, r) => {
-        if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(r.quality || '').trim().toLowerCase())) return sum;
-        return sum + (num(r.accepted) ?? num(r.received) ?? 0);
-      }, 0);
       const ordered = num(order.quantity);
-      if (receiptConfirmed && ordered !== null && accepted < ordered && promised < asOf) {
-        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+      // A receipt date proves that a receipt document exists; it does not prove
+      // how many units were received. Missing quantities must never become zero.
+      const receiptQuantities = matchingReceipts.map((receipt) => num(receipt.accepted) ?? num(receipt.received));
+      const quantitiesComplete = receiptQuantities.every((quantity) => quantity !== null);
+      if (ordered !== null && quantitiesComplete && promised < asOf) {
+        const accepted = matchingReceipts.reduce((sum, receipt, index) => {
+          if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(receipt.quality || '').trim().toLowerCase())) return sum;
+          return sum + receiptQuantities[index];
+        }, 0);
+        if (accepted < ordered) {
+          push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+        }
       }
     }
   }
