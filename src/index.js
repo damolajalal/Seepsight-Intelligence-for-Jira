@@ -306,6 +306,34 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
   }
 });
 
+resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const tableName = String(payload?.dataset || '');
+  if (!key || !/^[a-z_]{1,40}$/.test(tableName)) return { rows: [], total: 0, error: 'A valid saved dataset is required.' };
+  try {
+    const saved = await kvs.get(key);
+    const descriptors = saved?.sourceTables?.[tableName];
+    if (!saved?.sourceVersion || !Array.isArray(descriptors)) return { rows: [], total: 0, message: 'No persisted company source table is available.' };
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(payload?.limit) || 100)));
+    const total = descriptors.reduce((sum, item) => sum + item.count, 0);
+    const end = Math.min(total, offset + limit);
+    if (end <= offset) return { rows: [], total, offset };
+    const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > offset);
+    const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:source:${saved.sourceVersion}:${tableName}:${item.index}`)));
+    const positioned = [];
+    relevant.forEach((descriptor, index) => {
+      const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
+      chunk.forEach((row, rowIndex) => positioned.push({ row, position: descriptor.start + rowIndex }));
+    });
+    const rows = positioned.filter((item) => item.position >= offset && item.position < end)
+      .sort((a, b) => a.position - b.position).map((item) => item.row);
+    return { rows, total, offset, dataset: tableName };
+  } catch {
+    return { rows: [], total: 0, error: 'The persisted company dataset could not be loaded.' };
+  }
+});
+
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const findingId = String(payload?.findingId || '');
