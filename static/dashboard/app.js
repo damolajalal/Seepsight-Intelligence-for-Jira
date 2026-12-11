@@ -35,6 +35,15 @@ const labels = { overview: 'Overview', analysis: 'Analyse data', investigations:
 let currentAnalysis = null;
 let activeWorkspace = 'demo';
 
+const workspaceSwitch = document.getElementById('workspace-switch');
+workspaceSwitch?.addEventListener('change', () => {
+  if (workspaceSwitch.value === 'company' && !currentAnalysis) { workspaceSwitch.value = 'demo'; notify('Upload and validate a company dataset before switching to Company workspace.'); return; }
+  activeWorkspace = workspaceSwitch.value;
+  const activeView = document.querySelector('.nav-item.active')?.dataset.view || 'overview';
+  setView(activeView);
+  notify(activeWorkspace === 'company' ? 'Company workspace active. Demo records are excluded.' : 'Demo workspace active. Company data remains saved separately.');
+});
+
 const demoRows = {
   investigations: [
     ['INV-024','Delivery quantity mismatch','Northstar Supplies','High','In review'],
@@ -599,16 +608,7 @@ refreshButton.addEventListener('click', async () => {
   refreshButton.disabled = true;
   refreshButton.setAttribute('aria-busy', 'true');
   try {
-    const refreshed = await const workspaceSwitch = document.getElementById('workspace-switch');
-workspaceSwitch?.addEventListener('change', () => {
-  if (workspaceSwitch.value === 'company' && !currentAnalysis) { workspaceSwitch.value = 'demo'; notify('Upload and validate a company dataset before switching to Company workspace.'); return; }
-  activeWorkspace = workspaceSwitch.value;
-  const activeView = document.querySelector('.nav-item.active')?.dataset.view || 'overview';
-  setView(activeView);
-  notify(activeWorkspace === 'company' ? 'Company workspace active. Demo records are excluded.' : 'Demo workspace active. Company data remains saved separately.');
-});
-
-loadContext();
+    const refreshed = await loadContext();
     notify(refreshed
       ? (workspaceData.mode === 'live' ? 'Live Seepsight workspace data refreshed.' : 'Jira context refreshed. Dashboard remains in preview mode.')
       : 'Could not refresh Jira context. Reopen this app inside Jira and try again.');
