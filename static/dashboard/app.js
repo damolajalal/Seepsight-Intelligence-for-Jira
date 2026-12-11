@@ -84,7 +84,7 @@ function appendLiveAnalysisTables(container) {
     if (!Array.isArray(rows) || rows.length === 0) return;
     const section = document.createElement('section'); section.className = 'panel table-panel live-analysis-table';
     const heading = document.createElement('h3'); heading.textContent = name.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-    const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = rows.length + ' supporting row(s) received';
+    const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = (workspaceData.analysisTableTotals?.[name] ?? rows.length) + ' persisted source row(s) · showing ' + rows.length;
     const wrap = document.createElement('div'); wrap.className = 'table-wrap';
     const table = document.createElement('table');
     const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : []))].slice(0, 8);
@@ -93,7 +93,7 @@ function appendLiveAnalysisTables(container) {
     columns.forEach((column) => { const th = document.createElement('th'); th.textContent = column.replaceAll('_', ' ').toUpperCase(); headRow.append(th); });
     thead.append(headRow); table.append(thead);
     const tbody = document.createElement('tbody');
-    rows.slice(0, 10).forEach((row) => {
+    rows.slice(0, 100).forEach((row) => {
       const tr = document.createElement('tr');
       columns.forEach((column) => {
         const td = document.createElement('td'); const value = row?.[column];
@@ -103,6 +103,8 @@ function appendLiveAnalysisTables(container) {
       tbody.append(tr);
     });
     table.append(tbody); wrap.append(table); section.append(heading, caption, wrap); container.append(section);
+    const total = Number(workspaceData.analysisTableTotals?.[name] ?? rows.length);
+    if (rows.length < total) { const more = document.createElement('button'); more.type = 'button'; more.className = 'upload-submit'; more.textContent = 'Load more ' + name.replaceAll('_', ' '); more.addEventListener('click', async () => { more.disabled = true; more.textContent = 'Loading…'; try { const page = await invoke('getProcurementDatasetPage', { dataset: name, offset: rows.length, limit: 100 }); if (page?.error) throw new Error(page.error); workspaceData.analysisTables[name] = rows.concat(page?.rows || []); currentAnalysis.analysisTables = workspaceData.analysisTables; renderCompanyOverview(); } catch (error) { more.disabled = false; more.textContent = 'Retry loading rows'; notify(error?.message || 'Could not load more source rows.'); } }); container.append(more); }
   });
 }
 
@@ -121,9 +123,25 @@ function renderLiveOverview() {
   appendLiveAnalysisTables(secondaryView);
 }
 
+async function loadCompanySourceTables(analysis) {
+  const descriptors = analysis?.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
+  const tables = {};
+  const totals = {};
+  for (const dataset of Object.keys(descriptors)) {
+    const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100 });
+    if (page?.error) throw new Error(page.error);
+    tables[dataset] = Array.isArray(page?.rows) ? page.rows : [];
+    totals[dataset] = Number(page?.total || 0);
+  }
+  analysis.analysisTables = tables;
+  analysis.analysisTableTotals = totals;
+  return analysis;
+}
+
 function renderCompanyOverview() {
   secondaryView.replaceChildren();
   const analysis = currentAnalysis;
+  if (analysis?.analysisTables) { workspaceData.analysisTables = analysis.analysisTables; workspaceData.analysisTableTotals = analysis.analysisTableTotals || {}; }
   const head = document.createElement('div'); head.className = 'panel-head';
   const group = document.createElement('div');
   const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'COMPANY WORKSPACE · UPLOADED DATA';
@@ -631,6 +649,7 @@ async function loadContext() {
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
+    if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
     activeWorkspace = currentAnalysis ? 'company' : 'demo';
     const workspaceSwitch = document.getElementById('workspace-switch');
     if (workspaceSwitch) { workspaceSwitch.value = activeWorkspace; workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis); }
@@ -805,6 +824,7 @@ function renderUploadView() {
       const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
+      await loadCompanySourceTables(currentAnalysis);
       activeWorkspace = 'company';
       const workspaceSwitch = document.getElementById('workspace-switch');
       if (workspaceSwitch) { workspaceSwitch.value = 'company'; workspaceSwitch.querySelector('option[value="company"]')?.removeAttribute('disabled'); }
