@@ -358,6 +358,25 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   }
 });
 
+resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const uploadId = String(payload?.uploadId || '');
+  const dataset = String(payload?.dataset || '');
+  const chunkIndex = Number(payload?.chunkIndex);
+  const rows = payload?.rows;
+  if (!key || !/^[a-zA-Z0-9_-]{8,80}$/.test(uploadId) || !/^[a-z_]{1,40}$/.test(dataset)
+      || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !Array.isArray(rows) || rows.length > 500) {
+    return { success: false, error: 'The source data chunk is invalid.' };
+  }
+  if (JSON.stringify(rows).length > SOURCE_TABLE_CHUNK_LIMIT) return { success: false, error: 'A source data chunk is too large. Retry with smaller chunks.' };
+  try {
+    await kvs.set(`${key}:source:${uploadId}:${dataset}:${chunkIndex}`, rows);
+    return { success: true, dataset, chunkIndex, rowCount: rows.length };
+  } catch {
+    return { success: false, error: 'Jira storage could not save this source data chunk. The upload was not activated.' };
+  }
+});
+
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const analysis = payload?.analysis;
@@ -376,25 +395,17 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     descriptors.push({ index, start, count: chunk.length });
     start += chunk.length;
   });
-  const sourceTables = analysis.canonicalTables && typeof analysis.canonicalTables === 'object'
-    ? analysis.canonicalTables
-    : null;
-  const sourceVersion = sourceTables ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : null;
-  const sourceTableDescriptors = {};
-  const sourceTableWrites = [];
-  if (sourceTables) {
-    for (const [tableName, rows] of Object.entries(sourceTables)) {
-      if (!/^[a-z_]{1,40}$/.test(tableName) || !Array.isArray(rows)) {
-        return { success: false, error: 'The mapped source tables are invalid. Please review the dataset selection and retry.' };
-      }
-      const tableChunks = makeSourceTableChunks(rows);
-      let rowStart = 0;
-      sourceTableDescriptors[tableName] = tableChunks.map((chunk, index) => {
-        const descriptor = { index, start: rowStart, count: chunk.length };
-        rowStart += chunk.length;
-        sourceTableWrites.push({ tableName, index, chunk });
-        return descriptor;
-      });
+  const sourceUploadId = String(payload?.sourceUploadId || '');
+  const sourceTableDescriptors = payload?.sourceTableDescriptors && typeof payload.sourceTableDescriptors === 'object'
+    ? payload.sourceTableDescriptors
+    : {};
+  const sourceVersion = /^[a-zA-Z0-9_-]{8,80}$/.test(sourceUploadId) ? sourceUploadId : null;
+  for (const [tableName, tableChunks] of Object.entries(sourceTableDescriptors)) {
+    if (!/^[a-z_]{1,40}$/.test(tableName) || !Array.isArray(tableChunks)
+        || tableChunks.some((item) => !Number.isInteger(item?.index) || item.index < 0
+          || !Number.isInteger(item?.start) || item.start < 0
+          || !Number.isInteger(item?.count) || item.count < 0)) {
+      return { success: false, error: 'The source table manifest is invalid.' };
     }
   }
   const compactAnalysis = { ...analysis };
@@ -418,11 +429,6 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     for (let index = 0; index < evidenceWrites.length; index += 20) {
       await Promise.all(evidenceWrites.slice(index, index + 20).map(({ findingId, index: chunkIndex, chunk }) =>
         kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
-      ));
-    }
-    for (let index = 0; index < sourceTableWrites.length; index += 20) {
-      await Promise.all(sourceTableWrites.slice(index, index + 20).map(({ tableName, index: chunkIndex, chunk }) =>
-        kvs.set(`${key}:source:${sourceVersion}:${tableName}:${chunkIndex}`, chunk)
       ));
     }
     const metadata = {
