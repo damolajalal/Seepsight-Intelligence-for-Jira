@@ -127,14 +127,22 @@ async function loadCompanySourceTables(analysis) {
   const descriptors = analysis?.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
   const tables = {};
   const totals = {};
+  const warnings = [];
   for (const dataset of Object.keys(descriptors)) {
-    const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100 });
-    if (page?.error) throw new Error(page.error);
-    tables[dataset] = Array.isArray(page?.rows) ? page.rows : [];
-    totals[dataset] = Number(page?.total || 0);
+    try {
+      const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100 });
+      if (page?.error) throw new Error(page.error);
+      tables[dataset] = Array.isArray(page?.rows) ? page.rows : [];
+      totals[dataset] = Number(page?.total || 0);
+    } catch (error) {
+      tables[dataset] = [];
+      totals[dataset] = Number(descriptors[dataset]?.total || descriptors[dataset]?.count || 0);
+      warnings.push({ dataset, message: error?.message || 'Dataset page could not be loaded.' });
+    }
   }
   analysis.analysisTables = tables;
   analysis.analysisTableTotals = totals;
+  analysis.sourceTableLoadWarnings = warnings;
   return analysis;
 }
 
