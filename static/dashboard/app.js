@@ -184,6 +184,13 @@ function renderCompanyOverview() {
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
   (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
   const sourceTitle = document.createElement('h3'); sourceTitle.textContent = 'Persisted source datasets'; secondaryView.append(sourceTitle);
+  (analysis.sourceTableLoadWarnings || []).forEach((warning) => {
+    const notice = document.createElement('p');
+    notice.className = 'view-note';
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Could not load source dataset "' + warning.dataset + '". The rest of the Company workspace remains available. ' + warning.message;
+    secondaryView.append(notice);
+  });
   appendLiveAnalysisTables(secondaryView);
 }
 
