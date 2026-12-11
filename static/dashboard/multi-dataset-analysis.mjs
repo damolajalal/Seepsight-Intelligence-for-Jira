@@ -366,14 +366,19 @@ export function analyseProcurementDatasets(files) {
       push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
     }
     if (matchingReceipts.length) {
-      const receiptConfirmed = matchingReceipts.some((r) => (num(r.accepted) ?? num(r.received) ?? 0) > 0 || Boolean(dateValue(r.date)));
-      const accepted = matchingReceipts.reduce((sum, r) => {
-        if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(r.quality || '').trim().toLowerCase())) return sum;
-        return sum + (num(r.accepted) ?? num(r.received) ?? 0);
-      }, 0);
       const ordered = num(order.quantity);
-      if (receiptConfirmed && ordered !== null && accepted < ordered && promised < asOf) {
-        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+      // A receipt date proves that a receipt document exists; it does not prove
+      // how many units were received. Missing quantities must never become zero.
+      const receiptQuantities = matchingReceipts.map((receipt) => num(receipt.accepted) ?? num(receipt.received));
+      const quantitiesComplete = receiptQuantities.every((quantity) => quantity !== null);
+      if (ordered !== null && quantitiesComplete && promised < asOf) {
+        const accepted = matchingReceipts.reduce((sum, receipt, index) => {
+          if (['rejected','poor','poor quality','failed','damaged','defective','unsatisfactory','not accepted'].includes(String(receipt.quality || '').trim().toLowerCase())) return sum;
+          return sum + receiptQuantities[index];
+        }, 0);
+        if (accepted < ordered) {
+          push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+        }
       }
     }
   }
@@ -673,14 +678,34 @@ export function analyseProcurementDatasets(files) {
   if (tables.invoices && !tables.receipts) warnings.push('Goods-receipt dataset is missing; invoice quantity matching was not run.');
   if (tables.invoices && !tables.payments) warnings.push('Payment dataset is missing; payment reconciliation was not run.');
   if (tables.orders && !tables.suppliers) warnings.push('Supplier master is missing; supplier approval checks were not run.');
+  const uniquePurchaseOrders = new Set(orders.map((row) => key(row.poId)).filter(Boolean));
+  const relationMetrics = (sourceRows, sourceKey, targetRows, targetKey) => {
+    const targetKeys = new Set(targetRows.map((row) => key(row[targetKey])).filter(Boolean));
+    const identified = sourceRows.filter((row) => key(row[sourceKey]));
+    const linked = identified.filter((row) => targetKeys.has(key(row[sourceKey])));
+    return { sourceRows: sourceRows.length, identifiedRows: identified.length, linkedRows: linked.length, unmatchedIdentifiedRows: identified.length - linked.length, distinctLinkedKeys: new Set(linked.map((row) => key(row[sourceKey]))).size };
+  };
+  const reconciliation = {
+    uniquePurchaseOrders: uniquePurchaseOrders.size,
+    sourceRows: totalRows,
+    relationships: {
+      receiptsToOrders: relationMetrics(receipts, 'poId', orders, 'poId'),
+      invoicesToOrders: relationMetrics(invoices, 'poId', orders, 'poId'),
+      approvalsToOrders: relationMetrics(tables.approvals || [], 'poId', orders, 'poId'),
+      paymentsToInvoices: relationMetrics(payments, 'invoiceId', invoices, 'invoiceId'),
+      requisitionsToOrders: relationMetrics(orders, 'requisitionId', tables.requisitions || [], 'requisitionId')
+    },
+    note: 'Relationship metrics count rows with explicit mapped identifiers; missing identifiers are excluded from unmatched-identified counts.'
+  };
   const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
   return {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
+    canonicalTables: Object.fromEntries(Object.entries(tables).map(([type, rows]) => [type, rows])),
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
+    summary: { reconciliation, findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }

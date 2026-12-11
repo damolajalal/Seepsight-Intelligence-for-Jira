@@ -33,6 +33,16 @@ let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
+let activeWorkspace = 'demo';
+
+const workspaceSwitch = document.getElementById('workspace-switch');
+workspaceSwitch?.addEventListener('change', () => {
+  if (workspaceSwitch.value === 'company' && !currentAnalysis) { workspaceSwitch.value = 'demo'; notify('Upload and validate a company dataset before switching to Company workspace.'); return; }
+  activeWorkspace = workspaceSwitch.value;
+  const activeView = document.querySelector('.nav-item.active')?.dataset.view || 'overview';
+  setView(activeView);
+  notify(activeWorkspace === 'company' ? 'Company workspace active. Demo records are excluded.' : 'Demo workspace active. Company data remains saved separately.');
+});
 
 const demoRows = {
   investigations: [
@@ -74,7 +84,7 @@ function appendLiveAnalysisTables(container) {
     if (!Array.isArray(rows) || rows.length === 0) return;
     const section = document.createElement('section'); section.className = 'panel table-panel live-analysis-table';
     const heading = document.createElement('h3'); heading.textContent = name.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-    const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = rows.length + ' supporting row(s) received';
+    const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = (workspaceData.analysisTableTotals?.[name] ?? rows.length) + ' persisted source row(s) · showing ' + rows.length;
     const wrap = document.createElement('div'); wrap.className = 'table-wrap';
     const table = document.createElement('table');
     const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : []))].slice(0, 8);
@@ -83,7 +93,7 @@ function appendLiveAnalysisTables(container) {
     columns.forEach((column) => { const th = document.createElement('th'); th.textContent = column.replaceAll('_', ' ').toUpperCase(); headRow.append(th); });
     thead.append(headRow); table.append(thead);
     const tbody = document.createElement('tbody');
-    rows.slice(0, 10).forEach((row) => {
+    rows.slice(0, 100).forEach((row) => {
       const tr = document.createElement('tr');
       columns.forEach((column) => {
         const td = document.createElement('td'); const value = row?.[column];
@@ -93,6 +103,8 @@ function appendLiveAnalysisTables(container) {
       tbody.append(tr);
     });
     table.append(tbody); wrap.append(table); section.append(heading, caption, wrap); container.append(section);
+    const total = Number(workspaceData.analysisTableTotals?.[name] ?? rows.length);
+    if (rows.length < total) { const more = document.createElement('button'); more.type = 'button'; more.className = 'upload-submit'; more.textContent = 'Load more ' + name.replaceAll('_', ' '); more.addEventListener('click', async () => { more.disabled = true; more.textContent = 'Loading…'; try { const page = await invoke('getProcurementDatasetPage', { dataset: name, offset: rows.length, limit: 100 }); if (page?.error) throw new Error(page.error); workspaceData.analysisTables[name] = rows.concat(page?.rows || []); currentAnalysis.analysisTables = workspaceData.analysisTables; renderCompanyOverview(); } catch (error) { more.disabled = false; more.textContent = 'Retry loading rows'; notify(error?.message || 'Could not load more source rows.'); } }); container.append(more); }
   });
 }
 
@@ -111,6 +123,77 @@ function renderLiveOverview() {
   appendLiveAnalysisTables(secondaryView);
 }
 
+async function loadCompanySourceTables(analysis) {
+  const descriptors = analysis?.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
+  const tables = {};
+  const totals = {};
+  const warnings = [];
+  for (const dataset of Object.keys(descriptors)) {
+    try {
+      const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100 });
+      if (page?.error) throw new Error(page.error);
+      tables[dataset] = Array.isArray(page?.rows) ? page.rows : [];
+      totals[dataset] = Number(page?.total || 0);
+    } catch (error) {
+      tables[dataset] = [];
+      totals[dataset] = Number(descriptors[dataset]?.total || descriptors[dataset]?.count || 0);
+      warnings.push({ dataset, message: error?.message || 'Dataset page could not be loaded.' });
+    }
+  }
+  analysis.analysisTables = tables;
+  analysis.analysisTableTotals = totals;
+  analysis.sourceTableLoadWarnings = warnings;
+  return analysis;
+}
+
+function renderCompanyOverview() {
+  secondaryView.replaceChildren();
+  const analysis = currentAnalysis;
+  if (analysis?.analysisTables) { workspaceData.analysisTables = analysis.analysisTables; workspaceData.analysisTableTotals = analysis.analysisTableTotals || {}; }
+  const head = document.createElement('div'); head.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'COMPANY WORKSPACE · UPLOADED DATA';
+  const heading = document.createElement('h2'); heading.textContent = 'Company procurement overview';
+  group.append(eyebrow, heading); head.append(group); secondaryView.append(head);
+  if (!analysis) {
+    const empty = document.createElement('p'); empty.className = 'view-note'; empty.textContent = 'No company dataset has been activated in this Jira project. Upload and validate your procurement datasets to begin.'; secondaryView.append(empty); return;
+  }
+  const meta = document.createElement('p'); meta.className = 'view-note';
+  meta.textContent = `${analysis.datasetCount || analysis.datasets?.length || 0} uploaded datasets · ${Number(analysis.rowCount || 0).toLocaleString()} source rows · Analysed ${analysis.analysedAt ? new Date(analysis.analysedAt).toLocaleString() : 'date unavailable'}.`;
+  secondaryView.append(meta);
+  const summary = analysis.summary || {};
+  const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
+  const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
+  const cards = [
+    ['Source rows', Number(analysis.rowCount || 0).toLocaleString()],
+    ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
+    ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
+    ['Potential exposure', exposure],
+    ['Suppliers identified', Number(summary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
+  ];
+  cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
+  secondaryView.append(metrics);
+  const datasets = document.createElement('p'); datasets.className = 'view-note';
+  datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
+  secondaryView.append(datasets);
+  const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
+  relationshipNote.textContent = 'Source-row totals are not unique transactions. Cross-dataset linkage and unmatched-record counts are not yet verified; do not interpret the source-row total as a count of unique purchase orders.';
+  secondaryView.append(relationshipNote);
+  if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
+  const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
+  (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
+  const sourceTitle = document.createElement('h3'); sourceTitle.textContent = 'Persisted source datasets'; secondaryView.append(sourceTitle);
+  (analysis.sourceTableLoadWarnings || []).forEach((warning) => {
+    const notice = document.createElement('p');
+    notice.className = 'view-note';
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Could not load source dataset "' + warning.dataset + '". The rest of the Company workspace remains available. ' + warning.message;
+    secondaryView.append(notice);
+  });
+  appendLiveAnalysisTables(secondaryView);
+}
+
 function getLiveFinding(reference) {
   return workspaceData.findings.find((finding) => String(finding.finding_id || 'Finding') === String(reference));
 }
@@ -126,7 +209,7 @@ function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
-  const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
+  const rows = activeWorkspace === 'company' ? (localRows || []) : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','ISSUE CATEGORY','AFFECTED RECORDS','SUPPLIERS','RISK','STATUS'],
@@ -139,7 +222,7 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE UPLOADED ANALYSIS' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = activeWorkspace === 'company' ? 'COMPANY WORKSPACE · UPLOADED DATA' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
@@ -212,10 +295,10 @@ function renderTable(viewName) {
   emptyState.className = 'empty-state';
   emptyState.hidden = rows.length > 0;
   emptyState.setAttribute('role', 'status');
-  emptyState.textContent = isLive ? `No ${labels[viewName].toLowerCase()} records are included in the latest completed Seepsight analysis.` : 'No matching sample records.';
+  emptyState.textContent = activeWorkspace === 'company' ? `No ${labels[viewName].toLowerCase()} records have been created or ingested for this company workspace yet.` : isLive ? `No ${labels[viewName].toLowerCase()} records are included in the latest completed Seepsight analysis.` : 'No matching sample records.';
   const note = document.createElement('p');
   note.className = 'view-note';
-  note.textContent = isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
+  note.textContent = activeWorkspace === 'company' ? 'Showing company-workspace records only. Demo records are kept separate and are not used as fallback data.' : isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
   if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
     const more = document.createElement('button');
@@ -461,7 +544,7 @@ function openRecordDetails(viewName, record) {
   }
 
   relatedNode.replaceChildren();
-  const relatedRecords = getRelatedRecords(viewName, record[0], demoRows);
+  const relatedRecords = activeWorkspace === 'demo' ? getRelatedRecords(viewName, record[0], demoRows) : [];
   relatedRecords.forEach((related) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -494,9 +577,11 @@ function setView(nextView) {
   });
   const isOverview = nextView === 'overview';
   const liveOverview = isOverview && workspaceData.mode === 'live';
-  overviewNodes.forEach((node) => { node.hidden = !isOverview || (liveOverview && node !== secondaryView); });
-  secondaryView.hidden = !(!isOverview || liveOverview);
-  if (liveOverview) renderLiveOverview();
+  const companyOverview = isOverview && activeWorkspace === 'company';
+  overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview) && node !== secondaryView); });
+  secondaryView.hidden = !(!isOverview || liveOverview || companyOverview);
+  if (companyOverview) renderCompanyOverview();
+  else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
   else if (!isOverview) renderTable(nextView);
 }
@@ -581,6 +666,11 @@ async function loadContext() {
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
+    if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
+    activeWorkspace = currentAnalysis ? 'company' : 'demo';
+    const workspaceSwitch = document.getElementById('workspace-switch');
+    if (workspaceSwitch) { workspaceSwitch.value = activeWorkspace; workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis); }
+    setView(document.querySelector('.nav-item.active')?.dataset.view || 'overview');
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
@@ -714,9 +804,47 @@ function renderUploadView() {
     submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
       const analysis=analyseProcurementDatasets(files);
-      const saved=await invoke('saveProcurementAnalysis',{analysis});
+      const canonicalTables = analysis.canonicalTables || {};
+      const sourceUploadId = `src-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const sourceTableDescriptors = {};
+      for (const [dataset, rows] of Object.entries(canonicalTables)) {
+        if (!/^[a-z_]{1,40}$/.test(dataset) || !Array.isArray(rows)) throw new Error('Mapped source table is invalid.');
+        const chunks = [];
+        let batch = [];
+        let batchSize = 2;
+        for (const row of rows) {
+          const rowSize = JSON.stringify(row).length + 1;
+          if (rowSize > 120000) throw new Error(`A row in ${dataset} is too large to upload safely.`);
+          if (batch.length && batchSize + rowSize > 120000) {
+            chunks.push(batch);
+            batch = [];
+            batchSize = 2;
+          }
+          batch.push(row);
+          batchSize += rowSize;
+        }
+        if (batch.length) chunks.push(batch);
+        let rowStart = 0;
+        sourceTableDescriptors[dataset] = [];
+        for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+          const chunk = chunks[chunkIndex];
+          status.textContent = `Saving source table ${dataset} · chunk ${chunkIndex + 1}/${chunks.length}…`;
+          const chunkSaved = await invoke('saveProcurementSourceChunk', {
+            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk
+          });
+          if (!chunkSaved?.success) throw new Error(chunkSaved?.error || `Could not save source table ${dataset}.`);
+          sourceTableDescriptors[dataset].push({ index: chunkIndex, start: rowStart, count: chunk.length });
+          rowStart += chunk.length;
+        }
+      }
+      const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
+      const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
+      await loadCompanySourceTables(currentAnalysis);
+      activeWorkspace = 'company';
+      const workspaceSwitch = document.getElementById('workspace-switch');
+      if (workspaceSwitch) { workspaceSwitch.value = 'company'; workspaceSwitch.querySelector('option[value="company"]')?.removeAttribute('disabled'); }
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
       notify('Multi-dataset procurement analysis saved to this Jira project.');
@@ -734,6 +862,15 @@ function renderAnalysisResults(host,analysis) {
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
   const values = [['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const reconciliation = analysis.summary.reconciliation;
+  if (reconciliation) {
+    values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
+    const links = reconciliation.relationships || {};
+    for (const [key,label] of [['receiptsToOrders','Receipt rows linked to POs'],['invoicesToOrders','Invoice rows linked to POs'],['paymentsToInvoices','Payment rows linked to invoices'],['requisitionsToOrders','PO rows linked to requisitions']]) {
+      const metric = links[key];
+      if (metric && metric.identifiedRows > 0) values.push([label, `${metric.linkedRows} / ${metric.identifiedRows} linked · ${metric.unmatchedIdentifiedRows} unmatched`]);
+    }
+  }
   values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
   summary.append(metrics);
   if (Array.isArray(analysis.datasets) && analysis.datasets.length) {

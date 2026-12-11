@@ -284,7 +284,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
     const saved = await kvs.get(key);
     if (!saved?.analysis) return { analysis: null };
     const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
-    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0 } };
+    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0, sourceTables: saved.sourceTables || {} } };
   } catch {
     return { analysis: null, error: 'Saved procurement analysis is temporarily unavailable.' };
   }
@@ -303,6 +303,34 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
     return { findings, offset, total: saved.findingCount ?? saved.analysis.findings?.length ?? 0 };
   } catch {
     return { findings: [], error: 'Additional procurement findings could not be loaded. Please try again.' };
+  }
+});
+
+resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const tableName = String(payload?.dataset || '');
+  if (!key || !/^[a-z_]{1,40}$/.test(tableName)) return { rows: [], total: 0, error: 'A valid saved dataset is required.' };
+  try {
+    const saved = await kvs.get(key);
+    const descriptors = saved?.sourceTables?.[tableName];
+    if (!saved?.sourceVersion || !Array.isArray(descriptors)) return { rows: [], total: 0, message: 'No persisted company source table is available.' };
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(payload?.limit) || 100)));
+    const total = descriptors.reduce((sum, item) => sum + item.count, 0);
+    const end = Math.min(total, offset + limit);
+    if (end <= offset) return { rows: [], total, offset };
+    const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > offset);
+    const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:source:${saved.sourceVersion}:${tableName}:${item.index}`)));
+    const positioned = [];
+    relevant.forEach((descriptor, index) => {
+      const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
+      chunk.forEach((row, rowIndex) => positioned.push({ row, position: descriptor.start + rowIndex }));
+    });
+    const rows = positioned.filter((item) => item.position >= offset && item.position < end)
+      .sort((a, b) => a.position - b.position).map((item) => item.row);
+    return { rows, total, offset, dataset: tableName };
+  } catch {
+    return { rows: [], total: 0, error: 'The persisted company dataset could not be loaded.' };
   }
 });
 
@@ -330,6 +358,25 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   }
 });
 
+resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const uploadId = String(payload?.uploadId || '');
+  const dataset = String(payload?.dataset || '');
+  const chunkIndex = Number(payload?.chunkIndex);
+  const rows = payload?.rows;
+  if (!key || !/^[a-zA-Z0-9_-]{8,80}$/.test(uploadId) || !/^[a-z_]{1,40}$/.test(dataset)
+      || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !Array.isArray(rows) || rows.length > 500) {
+    return { success: false, error: 'The source data chunk is invalid.' };
+  }
+  if (JSON.stringify(rows).length > SOURCE_TABLE_CHUNK_LIMIT) return { success: false, error: 'A source data chunk is too large. Retry with smaller chunks.' };
+  try {
+    await kvs.set(`${key}:source:${uploadId}:${dataset}:${chunkIndex}`, rows);
+    return { success: true, dataset, chunkIndex, rowCount: rows.length };
+  } catch {
+    return { success: false, error: 'Jira storage could not save this source data chunk. The upload was not activated.' };
+  }
+});
+
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const analysis = payload?.analysis;
@@ -348,8 +395,23 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     descriptors.push({ index, start, count: chunk.length });
     start += chunk.length;
   });
+  const sourceUploadId = String(payload?.sourceUploadId || '');
+  const sourceTableDescriptors = payload?.sourceTableDescriptors && typeof payload.sourceTableDescriptors === 'object'
+    ? payload.sourceTableDescriptors
+    : {};
+  const sourceVersion = /^[a-zA-Z0-9_-]{8,80}$/.test(sourceUploadId) ? sourceUploadId : null;
+  for (const [tableName, tableChunks] of Object.entries(sourceTableDescriptors)) {
+    if (!/^[a-z_]{1,40}$/.test(tableName) || !Array.isArray(tableChunks)
+        || tableChunks.some((item) => !Number.isInteger(item?.index) || item.index < 0
+          || !Number.isInteger(item?.start) || item.start < 0
+          || !Number.isInteger(item?.count) || item.count < 0)) {
+      return { success: false, error: 'The source table manifest is invalid.' };
+    }
+  }
+  const compactAnalysis = { ...analysis };
+  delete compactAnalysis.canonicalTables;
   const compact = {
-    ...analysis,
+    ...compactAnalysis,
     findings: [],
     findingCount: orderedFindings.length,
     suppliers: analysis.suppliers.slice(0, 100),
@@ -369,10 +431,17 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
         kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const metadata = {
+      analysis: compact,
+      findingCount: orderedFindings.length,
+      findingChunks: descriptors,
+      sourceVersion,
+      sourceTables: sourceTableDescriptors,
+      updatedAt: new Date().toISOString()
+    };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
-    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
+    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length, sourceTables: sourceTableDescriptors } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
   }

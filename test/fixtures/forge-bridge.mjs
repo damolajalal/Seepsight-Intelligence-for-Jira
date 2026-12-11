@@ -4,6 +4,7 @@ const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
 let jiraLinked = false;
 let savedProcurementAnalysis = null;
+const savedSourceChunks = new Map();
 
 export const view = {
   async getContext() {
@@ -19,9 +20,21 @@ export async function invoke(resolverName, payload = {}) {
     return { status: 'scaffold' };
   }
   if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'getProcurementDatasetPage') {
+    const descriptors = savedProcurementAnalysis?.sourceTables?.[payload.dataset] || [];
+    const total = descriptors.reduce((sum, item) => sum + item.count, 0);
+    const rows = descriptors.flatMap((item) => savedSourceChunks.get(`${savedProcurementAnalysis.sourceUploadId}:${payload.dataset}:${item.index}`) || []);
+    const offset = Number(payload.offset || 0);
+    return { rows: rows.slice(offset, offset + Number(payload.limit || 100)), total, offset, dataset: payload.dataset };
+  }
+  if (resolverName === 'saveProcurementSourceChunk') {
+    const key = `${payload.uploadId}:${payload.dataset}:${payload.chunkIndex}`;
+    savedSourceChunks.set(key, payload.rows || []);
+    return { success: true, dataset: payload.dataset, chunkIndex: payload.chunkIndex, rowCount: payload.rows?.length || 0 };
+  }
   if (resolverName === 'saveProcurementAnalysis') {
-    savedProcurementAnalysis = payload.analysis;
-    return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
+    savedProcurementAnalysis = { ...payload.analysis, sourceTables: payload.sourceTableDescriptors || {}, sourceUploadId: payload.sourceUploadId };
+    return { success: true, analysis: { ...savedProcurementAnalysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
   }
   if (resolverName === 'getProcurementAnalysisPage') {
     const offset = Number(payload.offset || 0);
