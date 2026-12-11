@@ -284,7 +284,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
     const saved = await kvs.get(key);
     if (!saved?.analysis) return { analysis: null };
     const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
-    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0 } };
+    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0, sourceTables: saved.sourceTables || {} } };
   } catch {
     return { analysis: null, error: 'Saved procurement analysis is temporarily unavailable.' };
   }
@@ -441,7 +441,7 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
-    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
+    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length, sourceTables: sourceTableDescriptors } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
   }
