@@ -348,8 +348,31 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     descriptors.push({ index, start, count: chunk.length });
     start += chunk.length;
   });
+  const sourceTables = analysis.canonicalTables && typeof analysis.canonicalTables === 'object'
+    ? analysis.canonicalTables
+    : null;
+  const sourceVersion = sourceTables ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : null;
+  const sourceTableDescriptors = {};
+  const sourceTableWrites = [];
+  if (sourceTables) {
+    for (const [tableName, rows] of Object.entries(sourceTables)) {
+      if (!/^[a-z_]{1,40}$/.test(tableName) || !Array.isArray(rows)) {
+        return { success: false, error: 'The mapped source tables are invalid. Please review the dataset selection and retry.' };
+      }
+      const tableChunks = makeSourceTableChunks(rows);
+      let rowStart = 0;
+      sourceTableDescriptors[tableName] = tableChunks.map((chunk, index) => {
+        const descriptor = { index, start: rowStart, count: chunk.length };
+        rowStart += chunk.length;
+        sourceTableWrites.push({ tableName, index, chunk });
+        return descriptor;
+      });
+    }
+  }
+  const compactAnalysis = { ...analysis };
+  delete compactAnalysis.canonicalTables;
   const compact = {
-    ...analysis,
+    ...compactAnalysis,
     findings: [],
     findingCount: orderedFindings.length,
     suppliers: analysis.suppliers.slice(0, 100),
@@ -369,7 +392,19 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
         kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    for (let index = 0; index < sourceTableWrites.length; index += 20) {
+      await Promise.all(sourceTableWrites.slice(index, index + 20).map(({ tableName, index: chunkIndex, chunk }) =>
+        kvs.set(`${key}:source:${sourceVersion}:${tableName}:${chunkIndex}`, chunk)
+      ));
+    }
+    const metadata = {
+      analysis: compact,
+      findingCount: orderedFindings.length,
+      findingChunks: descriptors,
+      sourceVersion,
+      sourceTables: sourceTableDescriptors,
+      updatedAt: new Date().toISOString()
+    };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
     return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
