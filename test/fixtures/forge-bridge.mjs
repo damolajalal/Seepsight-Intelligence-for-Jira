@@ -4,6 +4,7 @@ const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
 let jiraLinked = false;
 let savedProcurementAnalysis = null;
+const savedSourceChunks = new Map();
 
 export const view = {
   async getContext() {
@@ -19,6 +20,11 @@ export async function invoke(resolverName, payload = {}) {
     return { status: 'scaffold' };
   }
   if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'saveProcurementSourceChunk') {
+    const key = `${payload.uploadId}:${payload.dataset}:${payload.chunkIndex}`;
+    savedSourceChunks.set(key, payload.rows || []);
+    return { success: true, dataset: payload.dataset, chunkIndex: payload.chunkIndex, rowCount: payload.rows?.length || 0 };
+  }
   if (resolverName === 'saveProcurementAnalysis') {
     savedProcurementAnalysis = payload.analysis;
     return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
