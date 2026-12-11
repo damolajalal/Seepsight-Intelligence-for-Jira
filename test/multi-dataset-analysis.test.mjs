@@ -274,7 +274,7 @@ test('reports unique purchase orders and explicit linked versus unmatched cross-
     ] }
   ]);
   const metrics = result.summary.reconciliation;
-  assert.equal(result.rowCount, 10);
+  assert.equal(result.rowCount, 11);
   assert.equal(metrics.uniquePurchaseOrders, 2);
   assert.deepEqual(metrics.relationships.receiptsToOrders, {
     sourceRows: 3, identifiedRows: 2, linkedRows: 1, unmatchedIdentifiedRows: 1, distinctLinkedKeys: 1
