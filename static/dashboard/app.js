@@ -791,6 +791,15 @@ function renderAnalysisResults(host,analysis) {
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
   const values = [['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const reconciliation = analysis.summary.reconciliation;
+  if (reconciliation) {
+    values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
+    const links = reconciliation.relationships || {};
+    for (const [key,label] of [['receiptsToOrders','Receipt rows linked to POs'],['invoicesToOrders','Invoice rows linked to POs'],['paymentsToInvoices','Payment rows linked to invoices'],['requisitionsToOrders','PO rows linked to requisitions']]) {
+      const metric = links[key];
+      if (metric && metric.identifiedRows > 0) values.push([label, `${metric.linkedRows} / ${metric.identifiedRows} linked · ${metric.unmatchedIdentifiedRows} unmatched`]);
+    }
+  }
   values.forEach(([name,value])=>{const card=document.createElement('article');card.className='analysis-metric';const label=document.createElement('span');label.textContent=name;const strong=document.createElement('b');strong.textContent=String(value);card.append(label,strong);metrics.append(card);});
   summary.append(metrics);
   if (Array.isArray(analysis.datasets) && analysis.datasets.length) {
