@@ -703,6 +703,7 @@ export function analyseProcurementDatasets(files) {
   return {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
+    canonicalTables: Object.fromEntries(Object.entries(tables).map(([type, rows]) => [type, rows])),
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
     summary: { reconciliation, findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
