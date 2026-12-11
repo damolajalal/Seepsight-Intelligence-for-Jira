@@ -209,3 +209,15 @@ test('company uploads activate a separate workspace without demo-record fallback
   assert.match(app, /function renderCompanyOverview\(\)/);
   assert.match(app, /Source-row totals are not unique transactions/);
 });
+
+test('company source tables upload in bounded chunks before analysis activation', async () => {
+  const app = await read('../static/dashboard/app.js');
+  const resolver = await read('../src/index.js');
+  assert.match(app, /invoke\('saveProcurementSourceChunk'/);
+  assert.match(app, /batchSize \+ rowSize > 120000/);
+  assert.match(app, /sourceTableDescriptors\[dataset\]\.push\(\{ index: chunkIndex, start: rowStart, count: chunk\.length \}\)/);
+  assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors\}\)/);
+  assert.match(resolver, /resolver\.define\('saveProcurementSourceChunk'/);
+  assert.match(resolver, /sourceVersion,\s*sourceTables: sourceTableDescriptors/);
+  assert.match(resolver, /resolver\.define\('getProcurementDatasetPage'/);
+});
