@@ -768,7 +768,41 @@ function renderUploadView() {
     submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
       const analysis=analyseProcurementDatasets(files);
-      const saved=await invoke('saveProcurementAnalysis',{analysis});
+      const canonicalTables = analysis.canonicalTables || {};
+      const sourceUploadId = `src-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const sourceTableDescriptors = {};
+      for (const [dataset, rows] of Object.entries(canonicalTables)) {
+        if (!/^[a-z_]{1,40}$/.test(dataset) || !Array.isArray(rows)) throw new Error('Mapped source table is invalid.');
+        const chunks = [];
+        let batch = [];
+        let batchSize = 2;
+        for (const row of rows) {
+          const rowSize = JSON.stringify(row).length + 1;
+          if (rowSize > 120000) throw new Error(`A row in ${dataset} is too large to upload safely.`);
+          if (batch.length && batchSize + rowSize > 120000) {
+            chunks.push(batch);
+            batch = [];
+            batchSize = 2;
+          }
+          batch.push(row);
+          batchSize += rowSize;
+        }
+        if (batch.length) chunks.push(batch);
+        let rowStart = 0;
+        sourceTableDescriptors[dataset] = [];
+        for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+          const chunk = chunks[chunkIndex];
+          status.textContent = `Saving source table ${dataset} · chunk ${chunkIndex + 1}/${chunks.length}…`;
+          const chunkSaved = await invoke('saveProcurementSourceChunk', {
+            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk
+          });
+          if (!chunkSaved?.success) throw new Error(chunkSaved?.error || `Could not save source table ${dataset}.`);
+          sourceTableDescriptors[dataset].push({ index: chunkIndex, start: rowStart, count: chunk.length });
+          rowStart += chunk.length;
+        }
+      }
+      const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
+      const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
       activeWorkspace = 'company';
