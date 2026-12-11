@@ -248,3 +248,39 @@ test('a verified receipt quantity below the ordered quantity can create a short-
   assert.ok(finding);
   assert.equal(finding.evidenceRecords[0].evidence.shortfall, 5);
 });
+
+test('reports unique purchase orders and explicit linked versus unmatched cross-dataset rows', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', 'Requisition ID': 'REQ-1', Supplier: 'Acme' },
+      { 'PO Number': 'PO-2', 'Requisition ID': 'REQ-2', Supplier: 'Beta' },
+      { 'PO Number': 'PO-1', 'Requisition ID': 'REQ-1', Supplier: 'Acme' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-1', 'Received Qty': 2 },
+      { 'PO Number': 'PO-X', 'Received Qty': 1 },
+      { 'PO Number': '', 'Received Qty': 3 }
+    ] },
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-1', 'PO Number': 'PO-1', 'Invoice Amount': 10 },
+      { 'Invoice Number': 'INV-2', 'PO Number': 'PO-2', 'Invoice Amount': 20 }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-1', 'Invoice Number': 'INV-1', Amount: 10 },
+      { 'Payment Reference': 'PAY-X', 'Invoice Number': 'INV-X', Amount: 5 }
+    ] },
+    { name: 'requisitions.csv', dataset: 'requisitions', records: [
+      { 'Requisition ID': 'REQ-1', 'Requisition Status': 'Approved' }
+    ] }
+  ]);
+  const metrics = result.summary.reconciliation;
+  assert.equal(result.rowCount, 10);
+  assert.equal(metrics.uniquePurchaseOrders, 2);
+  assert.deepEqual(metrics.relationships.receiptsToOrders, {
+    sourceRows: 3, identifiedRows: 2, linkedRows: 1, unmatchedIdentifiedRows: 1, distinctLinkedKeys: 1
+  });
+  assert.equal(metrics.relationships.invoicesToOrders.linkedRows, 2);
+  assert.equal(metrics.relationships.paymentsToInvoices.linkedRows, 1);
+  assert.equal(metrics.relationships.paymentsToInvoices.unmatchedIdentifiedRows, 1);
+  assert.equal(metrics.relationships.requisitionsToOrders.linkedRows, 2);
+});
