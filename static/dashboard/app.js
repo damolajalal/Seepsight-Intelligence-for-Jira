@@ -20,7 +20,7 @@ rovoButton?.addEventListener('click', async () => {
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
     const isLiveWorkspace = activeWorkspaceMode === 'company';
     const prompt = isLiveWorkspace
-      ? 'WORKSPACE MODE: LIVE COMPANY ANALYSIS. Use the Seepsight actions with workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.'
+      ? `WORKSPACE MODE: LIVE COMPANY ANALYSIS. Selected Jira project key: ${activeProjectKey || 'use the current Jira project context'}. Include projectKey="${activeProjectKey || ''}" in every Seepsight action when a project key is required. Use workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.`
       : 'WORKSPACE MODE: DEMO SAMPLE ONLY. Use the Seepsight actions with workspaceMode="demo". Review the built-in synthetic procurement sample, including its sample approval trail, linked order/receipt/invoice evidence, supplier issues and illustrative exposure. Clearly label every result as synthetic demo data. Explain what an investigator should verify. Do not access or imply any company upload, and do not create Jira investigations from demo findings.';
     await rovo.open({ type: 'forge', agentName: 'Seepsight Procurement', agentKey: 'seepsight-procurement-agent', prompt });
   } catch (error) {
