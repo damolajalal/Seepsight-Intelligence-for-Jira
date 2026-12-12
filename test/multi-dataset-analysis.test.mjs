@@ -240,6 +240,24 @@ test('dashboard summary reports order count, distinct affected orders and purcha
 });
 
 
+test('matches receipt quantities to product lines when a purchase order has multiple products', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-MULTI', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Product ID': 'P-A', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-MULTI', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Product ID': 'P-B', 'Ordered Qty': 20, 'Unit Price': 200, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-MULTI', 'Product ID': 'P-A', 'Received Date': '2026-01-02', 'Accepted Qty': 10 },
+      { 'PO Number': 'PO-MULTI', 'Product ID': 'P-B', 'Received Date': '2026-01-02', 'Accepted Qty': 10 }
+    ] }
+  ]);
+  const shortDelivery = result.find((finding) => finding.category === 'Short delivery');
+  assert.ok(shortDelivery);
+  assert.equal(shortDelivery.evidence.shortfall, 10);
+  assert.equal(shortDelivery.evidence.potentialExposure, 2000);
+  assert.equal(result.summary.potentialExposure, 2000);
+});
+
 test('calculates short-delivery exposure from the linked purchase-order unit price', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
