@@ -497,7 +497,7 @@ function renderExecutiveOverview() {
   const chartsHost = document.querySelector('.content-grid');
   const isCompany = Boolean(currentAnalysis);
   const summary = currentAnalysis?.summary || {};
-  const currency = summary.currency === 'Multiple currencies' ? null : summary.currency || 'NGN';
+  const currency = summary.currency === 'Multiple currencies' ? null : summary.currency || null;
   const metrics = isCompany ? [
     ['Purchase orders', Number(summary.totalOrders ?? 0).toLocaleString(), 'Orders in the latest uploaded analysis'],
     ['Orders with findings', Number(summary.ordersWithIssues ?? 0).toLocaleString(), 'Distinct purchase orders linked to indicators'],
@@ -909,4 +909,5 @@ function renderAnalysisResults(host,analysis) {
     values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value ?? '—');row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
 }
 
+renderExecutiveOverview();
 loadContext();
