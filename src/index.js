@@ -630,9 +630,107 @@ async function loadJiraInvestigation(project, saved) {
   return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: issue.fields?.summary || 'Seepsight procurement investigation', status: issue.fields?.status?.name || 'Unknown', assignee: issue.fields?.assignee?.displayName || 'Unassigned', assigneeAccountId: issue.fields?.assignee?.accountId || null, updated: issue.fields?.updated || null, dueDate: issue.fields?.duedate || null };
 }
 
-export async function getProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { investigation: null, message: 'Demo data cannot be used as company evidence.' };
+async function getDemoInvestigationStorageKey(project) {
+  if (!project?.cloudId || !project?.projectKey) return null;
+  return 'procurement-investigation:demo:' + project.cloudId + ':' + project.projectKey;
+}
+
+async function loadDemoJiraInvestigation(project) {
+  const storageKey = await getDemoInvestigationStorageKey(project);
+  if (!storageKey) return null;
+  const existing = await kvs.get(storageKey);
+  if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
+  if (!response.ok) return { issueKey: existing.issueKey, analysisId: 'synthetic-demo', findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length, summary: 'Seepsight synthetic demo investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true, demo: true };
+  const issue = await response.json();
+  return {
+    issueKey: existing.issueKey,
+    analysisId: 'synthetic-demo',
+    findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length,
+    summary: issue.fields?.summary || 'Seepsight synthetic demo investigation',
+    status: issue.fields?.status?.name || 'Unknown',
+    assignee: issue.fields?.assignee?.displayName || 'Unassigned',
+    assigneeAccountId: issue.fields?.assignee?.accountId || null,
+    updated: issue.fields?.updated || null,
+    dueDate: issue.fields?.duedate || null,
+    demo: true
+  };
+}
+
+async function createDemoProcurementInvestigation(payload, context) {
   const project = await getRovoProjectContext(payload, context);
+  if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'Open the demo workspace from a Jira project where you have access.' };
+  try {
+    const storageKey = await getDemoInvestigationStorageKey(project);
+    if (!storageKey) return { success: false, error: 'The Jira workspace identity is unavailable; the demo investigation cannot be safely tracked.' };
+    const existing = await loadDemoJiraInvestigation(project);
+    if (existing) return { success: true, ...existing, existing: true, message: 'Demo investigation ' + existing.issueKey + ' already exists in this Jira project.' };
+
+    const findings = DEMO_PROCUREMENT.findings;
+    if (!findings.length) return { success: false, error: 'The synthetic demo fixture contains no detailed findings to investigate.' };
+    const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${project.projectKey}`);
+    if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project or your permissions.' };
+    const jiraProject = await projectResponse.json();
+    const typesResponse = await api.asUser().requestJira(route`/rest/api/3/issuetype/project?projectId=${jiraProject.id}`);
+    if (!typesResponse.ok) return { success: false, error: 'Could not load Jira issue types for this project.' };
+    const types = await typesResponse.json();
+    const taskType = Array.isArray(types) ? types.find((item) => item?.name?.toLowerCase() === 'task' && item?.id) : null;
+    if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
+
+    const lines = findings.map((finding, index) => [
+      (index + 1) + '. ' + finding.id + ' — ' + finding.title,
+      'Category: ' + finding.category,
+      'Severity: ' + finding.severity,
+      'Supplier: ' + finding.supplier,
+      'Reference: ' + finding.reference,
+      'Source files: ' + finding.sourceFiles.join(', '),
+      'Evidence: ' + JSON.stringify(finding.evidence)
+    ].join('\n'));
+    const descriptionText = [
+      'SEEPSIGHT SYNTHETIC DEMO — CONSOLIDATED PROCUREMENT INVESTIGATION',
+      'This Jira issue demonstrates the same investigation workflow used by the company workspace. All records below are synthetic and are not evidence about a real company or supplier.',
+      'One Jira investigation covers every detailed finding currently available in the synthetic fixture.',
+      'Aggregate demo summary reports ' + DEMO_PROCUREMENT.summary.totalIssues + ' issue groups, but only ' + findings.length + ' individually documented findings are available in this fixture. No missing finding details have been invented.',
+      'Purchase orders reviewed: ' + DEMO_PROCUREMENT.summary.totalOrders.toLocaleString(),
+      'Orders with findings: ' + DEMO_PROCUREMENT.summary.ordersWithIssues.toLocaleString(),
+      'Potential exposure: ' + DEMO_PROCUREMENT.summary.currency + ' ' + DEMO_PROCUREMENT.summary.potentialExposure.toLocaleString(),
+      'Potential exposure is not confirmed financial loss.',
+      '',
+      ...lines,
+      '',
+      'INVESTIGATION GUIDANCE',
+      'Review the illustrative evidence, record investigation notes and follow-up actions, assign an accountable Jira user, and track this issue through the Jira project workflow. Clearly retain the synthetic-data disclaimer.'
+    ].join('\n');
+    if (descriptionText.length > 28000) return { success: false, error: 'The synthetic demo investigation exceeds Jira description limits. No issue was created.' };
+    const description = { type: 'doc', version: 1, content: descriptionText.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line.slice(0, 3000) }] : [] })) };
+    const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: {
+        project: { id: String(jiraProject.id) },
+        issuetype: { id: String(taskType.id) },
+        summary: 'Seepsight DEMO procurement investigation — ' + findings.length + ' findings',
+        description,
+        labels: ['seepsight-demo', 'synthetic-data']
+      } })
+    });
+    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : 'Jira could not create the synthetic demo investigation. Check the project issue type and required fields.' };
+    const created = await createdResponse.json();
+    if (!isValidJiraIssueKey(created?.key)) return { success: false, error: 'Jira did not return a valid demo investigation reference.' };
+    await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo', findingCount: findings.length, createdAt: new Date().toISOString() });
+    return { success: true, issueKey: created.key, findingCount: findings.length, analysisId: 'synthetic-demo', demo: true, message: 'One synthetic demo Jira investigation ' + created.key + ' was created with all ' + findings.length + ' detailed demo findings.' };
+  } catch {
+    return { success: false, error: 'The synthetic demo Jira investigation could not be created. Please retry.' };
+  }
+}
+
+export async function getProcurementInvestigation(payload, context) {
+  const project = await getRovoProjectContext(payload, context);
+  if (payload?.workspaceMode === 'demo') {
+    if (!project.key) return { investigation: null, error: 'Open the Seepsight demo from a Jira project.' };
+    try { return { investigation: await loadDemoJiraInvestigation(project), demo: true, disclaimer: DEMO_PROCUREMENT.disclaimer }; }
+    catch { return { investigation: null, error: 'The synthetic demo investigation could not be loaded.' }; }
+  }
   if (!project.key) return { investigation: null, error: 'Open this action from the Seepsight Jira project.' };
   try {
     const saved = await kvs.get(project.key);
@@ -644,7 +742,7 @@ export async function getProcurementInvestigation(payload, context) {
 }
 
 export async function createProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
+  if (payload?.workspaceMode === 'demo') return createDemoProcurementInvestigation(payload, context);
   const project = await getRovoProjectContext(payload, context);
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
   try {
@@ -714,9 +812,20 @@ export async function searchInvestigationAssignees(payload, context) {
 }
 
 export async function assignProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo investigations cannot be assigned.' };
   const project = await getRovoProjectContext(payload, context);
   const accountId = String(payload?.assigneeAccountId || '').trim();
+  if (payload?.workspaceMode === 'demo') {
+    if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee for the demo investigation.' };
+    try {
+      const investigation = await loadDemoJiraInvestigation(project);
+      if (!investigation?.issueKey) return { success: false, error: 'Create the consolidated demo investigation before assigning it.' };
+      const response = await api.asUser().requestJira(route`/rest/api/3/issue/${investigation.issueKey}/assignee`, {
+        method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId })
+      });
+      if (!response.ok) return { success: false, error: response.status === 403 ? 'You do not have permission to assign this Jira issue.' : 'Jira could not assign the demo investigation. Confirm that the selected user is assignable.' };
+      return { success: true, issueKey: investigation.issueKey, assigneeAccountId: accountId, demo: true, message: 'Synthetic demo investigation ' + investigation.issueKey + ' assigned successfully.' };
+    } catch { return { success: false, error: 'The synthetic demo investigation could not be assigned.' }; }
+  }
   if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee.' };
   try {
     const saved = await kvs.get(project.key);
