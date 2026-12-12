@@ -484,6 +484,99 @@ function openRecordDetails(viewName, record) {
   else titleNode.focus();
 }
 
+
+function formatMetricMoney(value, currency) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'Not available';
+  const amount = Number(value);
+  const formatted = amount.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  return currency ? currency + ' ' + formatted : formatted;
+}
+
+function renderExecutiveOverview() {
+  const metricsHost = document.querySelector('.metrics');
+  const chartsHost = document.querySelector('.content-grid');
+  const isCompany = Boolean(currentAnalysis);
+  const summary = currentAnalysis?.summary || {};
+  const currency = summary.currency === 'Multiple currencies' ? null : summary.currency || 'NGN';
+  const metrics = isCompany ? [
+    ['Purchase orders', Number(summary.totalOrders ?? 0).toLocaleString(), 'Orders in the latest uploaded analysis'],
+    ['Orders with findings', Number(summary.ordersWithIssues ?? 0).toLocaleString(), 'Distinct purchase orders linked to indicators'],
+    ['Issue categories', Number(summary.findings ?? currentAnalysis.findingCount ?? currentAnalysis.findings?.length ?? 0).toLocaleString(), 'Evidence-based categories requiring review'],
+    ['Purchasing value', formatMetricMoney(summary.totalSpend, currency), summary.totalSpend == null ? 'Not consolidated across currencies' : 'Value of uploaded purchase orders'],
+    ['Potential exposure', formatMetricMoney(summary.potentialExposure, currency), 'Indicative exposure · not confirmed loss']
+  ] : [
+    ['Purchase orders', '2,437', 'Synthetic demonstration dataset'],
+    ['Orders with findings', '1,013', 'Synthetic sample orders requiring review'],
+    ['Issue categories', '6', 'Illustrative control categories'],
+    ['Purchasing value', 'NGN 14,754,723,040', 'Synthetic sample purchasing value'],
+    ['Potential exposure', 'NGN 148,489,249', 'Illustrative exposure · not confirmed loss']
+  ];
+  if (metricsHost) {
+    metricsHost.replaceChildren();
+    metrics.forEach(([label, value, foot]) => {
+      const card = document.createElement('article'); card.className = 'metric';
+      const name = document.createElement('div'); name.className = 'metric-label'; name.textContent = label;
+      const amount = document.createElement('div'); amount.className = 'metric-value'; amount.textContent = value;
+      const note = document.createElement('div'); note.className = 'metric-foot'; note.textContent = foot;
+      card.append(name, amount, note); metricsHost.append(card);
+    });
+  }
+  if (!chartsHost) return;
+  const exposurePanel = chartsHost.querySelector('.exposure');
+  const riskPanel = chartsHost.querySelector('.risk');
+  if (exposurePanel) {
+    const eyebrow = exposurePanel.querySelector('.eyebrow'); if (eyebrow) eyebrow.textContent = isCompany ? 'SUPPLIER EXPOSURE' : 'DEMO · SUPPLIER EXPOSURE';
+    const heading = exposurePanel.querySelector('h2'); if (heading) heading.textContent = 'Potential exposure by supplier';
+    const pill = exposurePanel.querySelector('.pill'); if (pill) pill.textContent = isCompany ? 'Latest uploaded analysis' : 'Synthetic sample';
+    const chart = exposurePanel.querySelector('.chart');
+    if (chart) {
+      chart.replaceChildren();
+      const suppliers = (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6);
+      if (!isCompany) {
+        [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',32289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
+      }
+      if (!suppliers.length) {
+        const empty=document.createElement('p');empty.className='view-note';empty.textContent='No supplier-level exposure is available in this analysis.';chart.append(empty);
+      } else {
+        const max=Math.max(...suppliers.map((item)=>Number(item.potentialExposure)||0),1);
+        suppliers.forEach((item)=>{
+          const row=document.createElement('div');row.className='exposure-bar-row';
+          const name=document.createElement('span');name.className='exposure-bar-name';name.textContent=String(item.supplier||'Unspecified supplier');
+          const track=document.createElement('div');track.className='exposure-bar-track';
+          const bar=document.createElement('i');bar.style.width=Math.max(2,(Number(item.potentialExposure)/max)*100)+'%';track.append(bar);
+          const amount=document.createElement('b');amount.className='exposure-bar-value';amount.textContent=formatMetricMoney(item.potentialExposure,item.currency||currency);
+          row.append(name,track,amount);chart.append(row);
+        });
+      }
+    }
+  }
+  if (riskPanel) {
+    const eyebrow=riskPanel.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent=isCompany?'FINDINGS DISTRIBUTION':'DEMO · FINDINGS DISTRIBUTION';
+    const heading=riskPanel.querySelector('h2');if(heading)heading.textContent='Issue categories';
+    const wrap=riskPanel.querySelector('.donut-wrap');
+    if(wrap){
+      wrap.replaceChildren();
+      const findings=currentAnalysis?.findings||[];
+      const grouped=new Map();
+      findings.forEach((finding)=>{const label=String(finding.category||finding.title||'Other');grouped.set(label,(grouped.get(label)||0)+1);});
+      const entries=isCompany?[...grouped.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5):[['Delivery variance',3],['Price movement',2],['Approval delays',1]];
+      const total=entries.reduce((sum,item)=>sum+item[1],0);
+      const donut=document.createElement('div');donut.className='donut';
+      const center=document.createElement('div');const count=document.createElement('b');count.textContent=String(isCompany?(summary.findings??currentAnalysis.findingCount??findings.length):6);
+      const caption=document.createElement('small');caption.textContent='issue categories';center.append(count,caption);donut.append(center);
+      if(total){let cursor=0;const palette=['#47796B','#8BAAA0','#D18A58','#AAB7B2','#557B91'];const stops=entries.map((entry,index)=>{const start=cursor;cursor+=entry[1]/total*100;return palette[index%palette.length]+' '+start+'% '+cursor+'%';});donut.style.background='conic-gradient('+stops.join(',')+')';}
+      const legend=document.createElement('div');legend.className='legend';
+      entries.forEach(([label,value],index)=>{const line=document.createElement('span');const swatch=document.createElement('i');swatch.style.background=['#47796B','#8BAAA0','#D18A58','#AAB7B2','#557B91'][index%5];const name=document.createElement('span');name.textContent=label;const amount=document.createElement('b');amount.textContent=total?Math.round(value/total*100)+'%':'';line.append(swatch,name,amount);legend.append(line);});
+      if(!entries.length){const empty=document.createElement('p');empty.className='view-note';empty.textContent='No issue categories have been recorded yet.';legend.append(empty);}
+      wrap.append(donut,legend);
+    }
+  }
+  const notice=document.querySelector('.notice');
+  if(notice) notice.textContent=isCompany
+    ? 'LIVE COMPANY ANALYSIS · Figures below are calculated from the latest successful upload saved to this Jira project. Potential exposure is not confirmed loss.'
+    : 'DEMO WORKSPACE · Synthetic sample figures only. Upload company datasets to replace this overview with your own analysis.';
+}
+
 function setView(nextView) {
   if (!labels[nextView]) return;
   title.textContent = labels[nextView];
@@ -494,12 +587,11 @@ function setView(nextView) {
     else button.removeAttribute('aria-current');
   });
   const isOverview = nextView === 'overview';
-  const liveOverview = isOverview && workspaceData.mode === 'live';
-  overviewNodes.forEach((node) => { node.hidden = !isOverview || (liveOverview && node !== secondaryView); });
-  secondaryView.hidden = !(!isOverview || liveOverview);
-  if (liveOverview) renderLiveOverview();
+  overviewNodes.forEach((node) => { node.hidden = !isOverview; });
+  secondaryView.hidden = isOverview;
+  if (isOverview) renderExecutiveOverview();
   else if (nextView === 'analysis') renderUploadView();
-  else if (!isOverview) renderTable(nextView);
+  else renderTable(nextView);
 }
 
 const sidebar = document.querySelector('.sidebar');
@@ -587,6 +679,7 @@ async function loadContext() {
     const notice = document.querySelector('.notice');
     if (notice) notice.textContent = 'Jira-native workspace · Procurement files are analysed in this app. External Hub sync is paused.';
     if (currentAnalysis) notify('Your latest saved procurement analysis is ready.');
+    renderExecutiveOverview();
     return true;
   } catch {
     connectionLabel.textContent = 'Jira connection unavailable';
@@ -749,6 +842,7 @@ function renderUploadView() {
       const saved=await invoke('saveProcurementAnalysis',{analysis:savePayload});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||savePayload),findings:(saved.analysis?.findings||compactFindings),findingCount:analysis.findings.length};
+      renderExecutiveOverview();
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
       notify('Multi-dataset procurement analysis saved to this Jira project.');
