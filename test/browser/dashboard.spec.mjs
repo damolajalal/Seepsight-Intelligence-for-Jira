@@ -189,6 +189,7 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.locator('#analysis-status')).toContainText('2 datasets · 2 rows reviewed');
   await expect(page.locator('#analysis-results')).toContainText('Late delivery');
   await expect(page.locator('#analysis-results')).toContainText('Uploaded datasets');
+  console.log('MULTI-CSV: analysis results rendered');
   await page.locator('.nav-item[data-view="findings"]').click();
   await expect(page.locator('#page-title')).toHaveText('Findings');
   const localFindingRows = page.locator('#secondary-view tbody').filter({ hasText: 'MULTI-1' });
@@ -198,23 +199,28 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('JIRA-NATIVE FINDING');
   await expect(page.getByRole('dialog')).toContainText('PO-1');
   await expect(page.getByRole('dialog')).toContainText('Promised Date');
+  console.log('MULTI-CSV: company finding details rendered');
   await page.locator('.nav-item[data-view="overview"]').click();
   await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
   await expect(page.locator('.metrics')).not.toContainText('2,437');
   await expect(page.locator('#recent-investigations-body')).toContainText('Late delivery');
   await expect(page.locator('#recent-investigations-body')).not.toContainText('Northstar Supplies');
+  console.log('MULTI-CSV: company overview rendered');
   await page.getByRole('button', { name: 'Demo', exact: true }).click();
   await expect(page.locator('.metrics')).toContainText('2,437');
   await expect(page.locator('#recent-investigations-body')).toContainText('Northstar Supplies');
+  console.log('MULTI-CSV: demo overview rendered');
   await page.getByRole('button', { name: 'Company', exact: true }).click();
   await expect(page.locator('.metrics')).not.toContainText('2,437');
   await expect(page.locator('#recent-investigations-body')).not.toContainText('Northstar Supplies');
   await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
+  console.log('MULTI-CSV: returned to company overview');
   await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
   await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload?.prompt || '')).toContain('workspaceMode="live"');
   await page.getByRole('button', { name: 'Demo', exact: true }).click();
   await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
   await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload?.prompt || '')).toContain('workspaceMode="demo"');
+  console.log('MULTI-CSV: Rovo demo prompt verified');
 });
 
 test('company and demo dashboards remain separate while sharing the same layout', async ({ page }) => {
