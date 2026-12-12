@@ -8,7 +8,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
   const manifest = await read('../manifest.yml');
   const scopeBlock = manifest.match(/permissions:\s*\n\s+scopes:([\s\S]*?)(?:\n\S|$)/)?.[1] ?? '';
   const scopes = [...scopeBlock.matchAll(/^\s+-\s+([^\s#]+)/gm)].map((match) => match[1]);
-  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app']);
+  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app', 'read:chat:rovo']);
   assert.doesNotMatch(scopeBlock, /manage:jira|delete:/i);
 });
 
@@ -42,7 +42,7 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
-test('consolidated investigation includes every saved finding and rejects demo data', async () => {
+test('consolidated investigation includes every saved company finding and supports an isolated synthetic demo investigation', async () => {
   const resolver = await read('../src/index.js');
   assert.match(resolver, /for \(let offset = 0; offset < total; offset \+= FINDING_PAGE_SIZE\)/);
   assert.match(resolver, /findings\.length !== total/);
@@ -51,7 +51,10 @@ test('consolidated investigation includes every saved finding and rejects demo d
   assert.match(resolver, /descriptionText\.length > 28000/);
   assert.doesNotMatch(resolver, /descriptionText\.slice\(0, 28000\)/);
   assert.match(resolver, /procurement-investigation:/);
-  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
+  assert.match(resolver, /createDemoProcurementInvestigation/);
+  assert.match(resolver, /getDemoInvestigationStorageKey/);
+  assert.match(resolver, /loadDemoJiraInvestigation/);
+  assert.match(resolver, /synthetic demo fixture/);
   assert.match(resolver, /getProcurementInvestigation/);
 });
 
