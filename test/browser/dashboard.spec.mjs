@@ -187,4 +187,7 @@ test('company and demo dashboards remain separate while sharing the same layout'
   await expect(page.locator('.notice')).toContainText('Synthetic sample figures only');
   await expect(page.locator('.metrics')).toContainText('2,437');
   await expect(page.locator('.metrics')).toContainText('NGN 148,489,249');
+  await page.getByRole('button', { name: 'Refresh Jira project context' }).click();
+  await expect(page.locator('.notice')).toContainText('Synthetic sample figures only');
+  await expect(page.locator('.metrics')).toContainText('2,437');
 });
