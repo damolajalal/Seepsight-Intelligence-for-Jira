@@ -36,6 +36,7 @@ let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
+let jiraSiteUrl = '';
 let activeWorkspaceMode = 'demo';
 let activeView = 'overview';
 let workspaceModeInitialised = false;
@@ -354,11 +355,20 @@ async function renderTable(viewName) {
           details.className = 'view-note';
           details.textContent = issue.issueKey + ' · ' + issue.status + ' · Assigned to ' + issue.assignee;
           const link = document.createElement('a');
-          link.href = '/browse/' + encodeURIComponent(issue.issueKey);
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = 'Open investigation in Jira';
-          statusPanel.append(details, link);
+          statusPanel.append(details);
+          if (jiraSiteUrl) {
+            const link = document.createElement('a');
+            link.href = new URL('/browse/' + encodeURIComponent(issue.issueKey), jiraSiteUrl).href;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'Open investigation in Jira';
+            statusPanel.append(link);
+          } else {
+            const hint = document.createElement('p');
+            hint.className = 'view-note';
+            hint.textContent = 'Open ' + issue.issueKey + ' from the Jira project issue search.';
+            statusPanel.append(hint);
+          }
         }
       } catch (error) {
         statusText.textContent = error?.message || 'Could not retrieve the Jira investigation.';
@@ -948,6 +958,10 @@ async function loadContext() {
     const health = await invoke('getHealth');
     if (health?.status !== 'scaffold') throw new Error('Forge resolver unavailable');
     const context = await view.getContext();
+    try {
+      const candidateSiteUrl = new URL(context?.siteUrl || '');
+      if (candidateSiteUrl.protocol === 'https:') jiraSiteUrl = candidateSiteUrl.origin;
+    } catch { jiraSiteUrl = ''; }
     const projectKey = context?.extension?.project?.key;
     if (projectKey) projectChip.textContent = `Jira project · ${projectKey}`;
     const project = await invoke('getProjectContext');
