@@ -268,7 +268,8 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   if (!Array.isArray(metadata?.findingChunks)) return (metadata?.analysis?.findings || []).slice(start, end);
   const descriptors = metadata.findingChunks;
   const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > start);
-  const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:findings:${item.index}`)));
+  const findingsPrefix = metadata.findingsUploadId ? `${key}:uploads:${metadata.findingsUploadId}:findings:` : `${key}:findings:`;
+  const loaded = await Promise.all(relevant.map((item) => kvs.get(`${findingsPrefix}${item.index}`)));
   const all = [];
   relevant.forEach((descriptor, index) => {
     const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
@@ -384,17 +385,18 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   try {
     for (let index = 0; index < chunks.length; index += 20) {
       await Promise.all(chunks.slice(index, index + 20).map((chunk, offset) =>
-        kvs.set(`${key}:findings:${index + offset}`, chunk)
+        kvs.set(`${key}:${/^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? `uploads:${analysis.evidenceUploadId}:findings:` : 'findings:'}${index + offset}`, chunk)
       ));
     }
     const evidenceWrites = [];
     for (const [findingId, evidenceChunks] of evidenceChunksByFinding.entries()) evidenceChunks.forEach((chunk, index) => evidenceWrites.push({ findingId, index, chunk }));
     for (let index = 0; index < evidenceWrites.length; index += 20) {
       await Promise.all(evidenceWrites.slice(index, index + 20).map(({ findingId, index: chunkIndex, chunk }) =>
-        kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
+        kvs.set(`${key}:${/^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? `evidence:${analysis.evidenceUploadId}:` : 'evidence:'}${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, evidenceUploadId: /^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? analysis.evidenceUploadId : null, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const uploadId = /^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? analysis.evidenceUploadId : null;
+    const metadata = { analysis: compact, evidenceUploadId: uploadId, findingsUploadId: uploadId, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
     return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
@@ -516,7 +518,8 @@ export async function createProcurementInvestigation(payload, context) {
     let finding = null;
     const descriptors = saved.findingChunks || [];
     for (let index = 0; index < descriptors.length && !finding; index += 20) {
-      const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) => kvs.get(`${project.key}:findings:${item.index}`)));
+      const findingsPrefix = saved.findingsUploadId ? `${project.key}:uploads:${saved.findingsUploadId}:findings:` : `${project.key}:findings:`;
+      const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) => kvs.get(`${findingsPrefix}${item.index}`)));
       for (const chunk of batch) {
         finding = (Array.isArray(chunk) ? chunk : []).find((item) => item.id === findingId) || null;
         if (finding) break;
