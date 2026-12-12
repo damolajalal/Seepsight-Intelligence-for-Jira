@@ -238,3 +238,35 @@ test('dashboard summary reports order count, distinct affected orders and purcha
   assert.equal(result.summary.currency, 'NGN');
   assert.deepEqual(result.summary.categoryDistribution, [{ category: 'Late delivery', count: 1 }]);
 });
+
+
+test('joins product, branch and price-amendment datasets to purchase orders', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-9', Supplier: 'Acme', 'PO Date': '2026-02-01', 'Ordered Qty': 5, 'Unit Price': 150, Currency: 'NGN', 'Product ID': 'P-1', 'Branch ID': 'B-1' }
+    ] },
+    { name: 'products.csv', dataset: 'products', records: [
+      { 'Product ID': 'P-1', 'Product Name': 'Rice', 'Standard Unit Cost': 100 }
+    ] },
+    { name: 'branches.csv', dataset: 'branches', records: [
+      { 'Branch ID': 'B-1', 'Branch Name': 'Kano' }
+    ] },
+    { name: 'price_amendments.csv', dataset: 'price_amendments', records: [
+      { 'PO Number': 'PO-9', 'Original Unit Price': 100, 'Amended Unit Price': 150, 'Approval Status': 'Pending' }
+    ] },
+    { name: 'inventory.csv', dataset: 'inventory', records: [
+      { 'Product ID': 'P-1', 'Product Name': 'Rice', 'Stock on Hand': 4, 'Reorder Level': 10, 'As Of Date': '2026-02-01' }
+    ] }
+  ]);
+  assert.equal(result.relationships.ordersToProducts, 1);
+  assert.equal(result.relationships.ordersToBranches, 1);
+  assert.equal(result.relationships.ordersToPriceAmendments, 1);
+  const amendment = result.findings.find((finding) => finding.category === 'Purchase price change without approved amendment');
+  assert.ok(amendment);
+  assert.equal(amendment.evidence.potentialExposure, 250);
+  const stock = result.findings.find((finding) => finding.category === 'Inventory at or below reorder level');
+  assert.ok(stock);
+  assert.equal(stock.evidence.product, 'Rice');
+  assert.equal(stock.evidence.linkedPurchaseOrders[0].poId, 'PO-9');
+  assert.equal(result.warnings.some((warning) => /dedicated control checks are not yet enabled/.test(warning)), false);
+});
