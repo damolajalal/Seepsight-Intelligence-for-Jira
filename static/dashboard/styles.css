@@ -272,3 +272,5 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .investigation-assign input:focus,.investigation-assign select:focus{outline:2px solid var(--sp-sage-dark);outline-offset:2px}
 .investigation-assign .upload-submit{width:max-content}
 .investigation-assign .view-note{margin:0}
+
+.project-select-label{display:flex;align-items:center;gap:7px;color:var(--sp-muted);font-size:11px;font-weight:650}.project-select-label select{max-width:230px;min-height:38px;padding:7px 9px;border:1px solid var(--sp-border);border-radius:7px;background:#fff;color:var(--sp-navy);font:inherit}.project-select-label select[hidden]{display:none}@media(max-width:620px){.project-select-label{width:100%}.project-select-label select{max-width:100%;flex:1}}

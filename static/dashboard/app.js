@@ -1,4 +1,4 @@
-import { view, invoke, rovo } from '@forge/bridge';
+import { view, invoke as forgeInvoke, rovo } from '@forge/bridge';
 import { unzipSync } from 'fflate';
 import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
@@ -20,8 +20,8 @@ rovoButton?.addEventListener('click', async () => {
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
     const isLiveWorkspace = activeWorkspaceMode === 'company';
     const prompt = isLiveWorkspace
-      ? 'WORKSPACE MODE: LIVE COMPANY ANALYSIS. Use the Seepsight actions with workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.'
-      : 'WORKSPACE MODE: DEMO SAMPLE ONLY. Use the Seepsight actions with workspaceMode="demo". Review the built-in synthetic procurement sample, including its sample approval trail, linked order/receipt/invoice evidence, supplier issues and illustrative exposure. Clearly label every result as synthetic demo data. Explain what an investigator should verify. Do not access or imply any company upload, and do not create Jira investigations from demo findings.';
+      ? `WORKSPACE MODE: LIVE COMPANY ANALYSIS. Selected Jira project key: ${activeProjectKey || 'use the current Jira project context'}. Include projectKey="${activeProjectKey || ''}" in every Seepsight action when a project key is required. Use workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.`
+      : 'WORKSPACE MODE: DEMO SAMPLE ONLY. Use the Seepsight actions with workspaceMode="demo". Review the built-in synthetic procurement sample and clearly label all results as synthetic. You may create ONE consolidated Jira investigation containing every individually documented demo finding only when the user explicitly asks you to create it. Then retrieve its status and support assignment to a Jira user assignable to the current project. Never access or imply any company upload.';
     await rovo.open({ type: 'forge', agentName: 'Seepsight Procurement', agentKey: 'seepsight-procurement-agent', prompt });
   } catch (error) {
     notify(error?.message || 'Could not open the Seepsight Rovo agent.');
@@ -38,6 +38,13 @@ const labels = { overview: 'Overview', analysis: 'Analyse data', investigations:
 let currentAnalysis = null;
 let jiraSiteUrl = '';
 let activeWorkspaceMode = 'demo';
+let activeProjectKey = null;
+
+async function invoke(resolverName, payload) {
+  const request = { ...(payload && typeof payload === 'object' ? payload : {}) };
+  if (activeProjectKey) request.projectKey = activeProjectKey;
+  return forgeInvoke(resolverName, Object.keys(request).length ? request : undefined);
+}
 let activeView = 'overview';
 let workspaceModeInitialised = false;
 
@@ -132,8 +139,9 @@ function notify(message) {
 async function renderTable(viewName) {
   const hasLocalAnalysis = activeWorkspaceMode === 'company' && Boolean(currentAnalysis);
   const isLive = activeWorkspaceMode === 'company';
+  const isDemo = activeWorkspaceMode === 'demo';
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
-  const rows = isLive ? (localRows || []) : (demoRows[viewName] || []);
+  const rows = isLive ? (localRows || []) : (isDemo && viewName === 'investigations' ? [] : (demoRows[viewName] || []));
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','ISSUE CATEGORY','AFFECTED RECORDS','SUPPLIERS','RISK','STATUS'],
@@ -225,21 +233,22 @@ async function renderTable(viewName) {
   note.textContent = isLive ? (currentAnalysis ? `Company data from ${currentAnalysis.datasetCount || currentAnalysis.datasets?.length || 0} uploaded datasets · ${Number(currentAnalysis.rowCount || 0).toLocaleString()} source rows analysed.` : 'This company workspace contains no uploaded analysis yet. Demo sample records are kept separate.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
 
-  if (viewName === 'findings' && isLive && currentAnalysis && Number(currentAnalysis.findingCount || currentAnalysis.findings?.length || 0) > 0) {
+  if (viewName === 'findings' && ((isLive && currentAnalysis && Number(currentAnalysis.findingCount || currentAnalysis.findings?.length || 0) > 0) || isDemo)) {
     const investigationAction = document.createElement('div');
     investigationAction.className = 'investigation-action';
     const actionNote = document.createElement('p');
     actionNote.className = 'view-note';
-    actionNote.textContent = 'Send the complete analysis to Jira as one investigation. Every finding and its reference will be included in the same Jira issue.';
+    actionNote.textContent = isDemo ? 'Send all individually documented synthetic demo findings to the same Jira project as one clearly labelled demo investigation.' : 'Send the complete analysis to Jira as one investigation. Every finding and its reference will be included in the same Jira issue.';
     const createButton = document.createElement('button');
     createButton.type = 'button';
     createButton.className = 'upload-submit';
-    createButton.textContent = 'Create one investigation for all ' + Number(currentAnalysis.findingCount || currentAnalysis.findings.length).toLocaleString() + ' findings';
+    const findingCount = isDemo ? demoRows.findings.length : Number(currentAnalysis.findingCount || currentAnalysis.findings.length);
+    createButton.textContent = 'Create one investigation for all ' + findingCount.toLocaleString() + (isDemo ? ' demo findings' : ' findings');
     createButton.addEventListener('click', async () => {
       createButton.disabled = true;
       createButton.textContent = 'Creating Jira investigation…';
       try {
-        const result = await invoke('createProcurementInvestigation', { workspaceMode: 'live' });
+        const result = await invoke('createProcurementInvestigation', { workspaceMode: isDemo ? 'demo' : 'live' });
         if (!result?.success) throw new Error(result?.error || 'Jira investigation could not be created.');
         notify(result.message || ('Investigation ' + result.issueKey + ' is ready in Jira.'));
         setView('investigations');
@@ -252,19 +261,19 @@ async function renderTable(viewName) {
     investigationAction.append(actionNote, createButton);
     secondaryView.append(investigationAction);
   }
-  if (viewName === 'investigations' && isLive) {
+  if (viewName === 'investigations' && (isLive || isDemo)) {
     const statusPanel = document.createElement('section');
     statusPanel.className = 'panel investigation-status';
     const statusHeading = document.createElement('h3');
     statusHeading.textContent = 'Consolidated Jira investigation';
     const statusText = document.createElement('p');
     statusText.className = 'view-note';
-    statusText.textContent = currentAnalysis ? 'Checking Jira for the investigation linked to this analysis…' : 'Upload and analyse company procurement data to begin an investigation.';
+    statusText.textContent = isDemo ? 'Checking Jira for the consolidated synthetic demo investigation…' : currentAnalysis ? 'Checking Jira for the investigation linked to this analysis…' : 'Upload and analyse company procurement data to begin an investigation.';
     statusPanel.append(statusHeading, statusText);
     secondaryView.prepend(statusPanel);
 
     let assignPanel = null;
-    if (currentAnalysis) {
+    if (currentAnalysis || isDemo) {
       assignPanel = document.createElement('div');
       assignPanel.className = 'investigation-assign';
       const assignLabel = document.createElement('label');
@@ -326,7 +335,7 @@ async function renderTable(viewName) {
         assignButton.disabled = true;
         assignButton.textContent = 'Assigning…';
         try {
-          const result = await invoke('assignProcurementInvestigation', { workspaceMode: 'live', assigneeAccountId: userSelect.value });
+          const result = await invoke('assignProcurementInvestigation', { workspaceMode: isDemo ? 'demo' : 'live', assigneeAccountId: userSelect.value });
           if (!result?.success) throw new Error(result?.error || 'Assignment failed.');
           assignMessage.textContent = result.message;
           notify(result.message);
@@ -340,14 +349,14 @@ async function renderTable(viewName) {
       assignPanel.append(assignLabel, userSearch, userSelect, assignButton, assignMessage);
       statusPanel.append(assignPanel);
     }
-    if (currentAnalysis) {
+    if (currentAnalysis || isDemo) {
       try {
-        const result = await invoke('getProcurementInvestigation', { workspaceMode: 'live' });
+        const result = await invoke('getProcurementInvestigation', { workspaceMode: isDemo ? 'demo' : 'live' });
         if (result?.error) throw new Error(result.error);
         statusPanel.replaceChildren(statusHeading, assignPanel);
         if (!result?.investigation) {
           assignPanel?.remove();
-          statusText.textContent = 'No consolidated Jira investigation exists yet. Open Findings and create one when the analysis is ready.';
+          statusText.textContent = isDemo ? 'No synthetic demo investigation exists yet. Open Findings and create one containing all documented demo findings.' : 'No consolidated Jira investigation exists yet. Open Findings and create one when the analysis is ready.';
           statusPanel.append(statusText);
         } else {
           const issue = result.investigation;
@@ -962,10 +971,40 @@ async function loadContext() {
       const candidateSiteUrl = new URL(context?.siteUrl || '');
       if (candidateSiteUrl.protocol === 'https:') jiraSiteUrl = candidateSiteUrl.origin;
     } catch { jiraSiteUrl = ''; }
-    const projectKey = context?.extension?.project?.key;
-    if (projectKey) projectChip.textContent = `Jira project · ${projectKey}`;
+    const contextProjectKey = context?.extension?.project?.key || null;
     const project = await invoke('getProjectContext');
-    if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
+    activeProjectKey = contextProjectKey || project?.projectKey || null;
+    const projectSelect = document.getElementById('project-select');
+    if (activeProjectKey) {
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+      if (projectSelect) projectSelect.hidden = true;
+    } else {
+      const listing = await invoke('listAccessibleProjects');
+      const projects = Array.isArray(listing?.projects) ? listing.projects : [];
+      if (!projects.length) throw new Error(listing?.error || 'No accessible Jira projects were returned.');
+      if (projectSelect) {
+        projectSelect.replaceChildren();
+        projects.forEach((item) => {
+          const option = document.createElement('option');
+          option.value = item.key;
+          option.textContent = `${item.name} (${item.key})`;
+          projectSelect.append(option);
+        });
+        projectSelect.hidden = false;
+        if (!activeProjectKey || !projects.some((item) => item.key === activeProjectKey)) activeProjectKey = projects[0].key;
+        projectSelect.value = activeProjectKey;
+        projectSelect.onchange = async () => {
+          activeProjectKey = projectSelect.value;
+          projectChip.textContent = `Jira project · ${activeProjectKey}`;
+          const next = await invoke('getProcurementAnalysis');
+          currentAnalysis = next?.analysis || null;
+          setWorkspaceMode(currentAnalysis ? 'company' : 'demo');
+          renderExecutiveOverview();
+          notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project has no saved analysis yet.');
+        };
+      }
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+    }
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
     if (!workspaceModeInitialised) {

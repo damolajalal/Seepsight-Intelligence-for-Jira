@@ -8,7 +8,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
   const manifest = await read('../manifest.yml');
   const scopeBlock = manifest.match(/permissions:\s*\n\s+scopes:([\s\S]*?)(?:\n\S|$)/)?.[1] ?? '';
   const scopes = [...scopeBlock.matchAll(/^\s+-\s+([^\s#]+)/gm)].map((match) => match[1]);
-  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app']);
+  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app', 'read:chat:rovo']);
   assert.doesNotMatch(scopeBlock, /manage:jira|delete:/i);
 });
 
@@ -42,7 +42,7 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
-test('consolidated investigation includes every saved finding and rejects demo data', async () => {
+test('consolidated investigation includes every saved company finding and supports an isolated synthetic demo investigation', async () => {
   const resolver = await read('../src/index.js');
   assert.match(resolver, /for \(let offset = 0; offset < total; offset \+= FINDING_PAGE_SIZE\)/);
   assert.match(resolver, /findings\.length !== total/);
@@ -51,7 +51,10 @@ test('consolidated investigation includes every saved finding and rejects demo d
   assert.match(resolver, /descriptionText\.length > 28000/);
   assert.doesNotMatch(resolver, /descriptionText\.slice\(0, 28000\)/);
   assert.match(resolver, /procurement-investigation:/);
-  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
+  assert.match(resolver, /createDemoProcurementInvestigation/);
+  assert.match(resolver, /getDemoInvestigationStorageKey/);
+  assert.match(resolver, /loadDemoJiraInvestigation/);
+  assert.match(resolver, /synthetic demo fixture/);
   assert.match(resolver, /getProcurementInvestigation/);
 });
 
@@ -71,6 +74,9 @@ test('consolidated Jira investigation supports project-scoped assignee search an
   assert.match(dashboard, /searchInvestigationAssignees/);
   assert.match(dashboard, /assignProcurementInvestigation/);
   assert.match(dashboard, /Assign investigation to/);
+  assert.match(dashboard, /workspaceMode: isDemo \? 'demo' : 'live'/);
+  assert.match(dashboard, /Create one investigation for all .* demo findings/);
+  assert.match(dashboard, /getProcurementInvestigation/);
 });
 
 test('Rovo uses native Forge agent actions without an external connector', async () => {
@@ -198,7 +204,7 @@ test('live company dashboard and Rovo never fall back to demo rows after an uplo
   assert.match(dashboard, /const isLiveWorkspace = activeWorkspaceMode === 'company'/);
   assert.match(dashboard, /const isLive = activeWorkspaceMode === 'company'/);
   assert.match(dashboard, /const isDemo = activeWorkspaceMode === 'demo'/);
-  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(demoRows\[viewName\] \|\| \[\]\)/);
+  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(isDemo && viewName === 'investigations' \? \[\] : \(demoRows\[viewName\] \|\| \[\]\)\)/);
   assert.match(dashboard, /COMPANY WORKSPACE · No company dataset has been uploaded yet/);
   assert.match(dashboard, /if \(isOverview\) renderExecutiveOverview\(\)/);
   assert.match(dashboard, /LIVE COMPANY ANALYSIS/);
@@ -217,7 +223,7 @@ test('manual Jira investigation creation uses only a saved company finding and i
   const start = resolver.indexOf("resolver.define('createFindingIssue'");
   const end = resolver.indexOf('const DEMO_PROCUREMENT', start);
   const create = resolver.slice(start, end);
-  assert.match(create, /getAnalysisKey\(context\)/);
+  assert.match(create, /getAnalysisKeyForRequest\(context, payload\)/);
   assert.match(create, /readFindingById\(analysisKey, saved, findingId\)/);
   assert.doesNotMatch(create, /const finding = payload\?\.finding/);
   assert.match(create, /procurement-investigation:/);
