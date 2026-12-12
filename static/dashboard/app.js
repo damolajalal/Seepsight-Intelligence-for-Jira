@@ -843,20 +843,25 @@ function renderUploadView() {
         let chunkRecords=[];
         let chunkBytes=2;
         let chunkIndex=0;
+        const evidenceChunkSizes=[];
         for(const record of records) {
           const recordBytes=JSON.stringify(record).length*2+1;
           if(recordBytes>maxChunkBytes) throw new Error('A single supporting record is too large to store safely. Remove unusually large cells or split that source file.');
           if(chunkRecords.length && (chunkRecords.length>=100 || chunkBytes+recordBytes>maxChunkBytes)) {
             evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex:chunkIndex++,records:chunkRecords});
+            evidenceChunkSizes.push(chunkRecords.length);
             chunkRecords=[];
             chunkBytes=2;
           }
           chunkRecords.push(record);
           chunkBytes+=recordBytes;
         }
-        if(chunkRecords.length) evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:chunkRecords});
+        if(chunkRecords.length) {
+          evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:chunkRecords});
+          evidenceChunkSizes.push(chunkRecords.length);
+        }
         const {evidenceRecords,...compact}=finding;
-        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:chunkIndex+(chunkRecords.length?1:0)};
+        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:evidenceChunkSizes.length,evidenceChunkSizes};
       });
       status.textContent='Saving evidence-backed findings securely…';
       for(let index=0;index<evidenceUploads.length;index+=1) {
