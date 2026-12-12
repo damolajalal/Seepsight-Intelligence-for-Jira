@@ -584,8 +584,9 @@ export async function searchProcurementFindings(payload, context) {
 }
 
 
-async function loadJiraInvestigation(project) {
-  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey : null;
+async function loadJiraInvestigation(project, saved) {
+  const analysisId = String(saved?.evidenceUploadId || saved?.updatedAt || saved?.analysis?.createdAt || 'current-analysis');
+  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
   const existing = storageKey ? await kvs.get(storageKey) : null;
   if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
   const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
@@ -601,7 +602,7 @@ export async function getProcurementInvestigation(payload, context) {
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { investigation: null, message: 'Upload a company analysis first.' };
-    return { investigation: await loadJiraInvestigation(project) };
+    return { investigation: await loadJiraInvestigation(project, saved) };
   } catch {
     return { investigation: null, error: 'The Jira investigation could not be loaded.' };
   }
@@ -611,7 +612,8 @@ export async function createProcurementInvestigation(payload, context) {
   if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
   const project = getRovoProjectContext(payload, context);
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
-  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey : null;
+  const analysisId = String(saved?.evidenceUploadId || saved?.updatedAt || saved?.analysis?.createdAt || 'current-analysis');
+  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No procurement analysis is saved in this Jira project.' };
