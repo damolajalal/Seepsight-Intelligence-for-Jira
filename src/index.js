@@ -435,11 +435,24 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
   const projectKey = context?.extension?.project?.key;
-  const finding = payload?.finding;
-  if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
-    return { success: false, error: 'A valid project and procurement finding are required.' };
+  const analysisKey = getAnalysisKey(context);
+  const findingId = String(payload?.finding?.id || '').trim();
+  if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !findingId) {
+    return { success: false, error: 'A valid project and saved procurement finding are required.' };
   }
   try {
+    const saved = await kvs.get(analysisKey);
+    if (!saved?.analysis) return { success: false, error: 'Upload a company procurement analysis before creating an investigation.' };
+    const finding = await readFindingById(analysisKey, saved, findingId);
+    if (!finding) return { success: false, error: 'That finding is not part of the latest saved company analysis.' };
+    const cloudId = context?.cloudId;
+    const idempotencyKey = cloudId ? `procurement-investigation:${cloudId}:${projectKey}:${findingId}` : null;
+    if (idempotencyKey) {
+      const existing = await kvs.get(idempotencyKey);
+      if (existing?.issueKey && isValidJiraIssueKey(existing.issueKey)) {
+        return { success: true, issueKey: existing.issueKey, findingId, existing: true, message: `Investigation ${existing.issueKey} already exists for ${findingId}.` };
+      }
+    }
     const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`);
     if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project.' };
     const project = await projectResponse.json();
@@ -450,19 +463,22 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
     if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
     const evidenceText = JSON.stringify(finding.evidence || {});
     const description = { type: 'doc', version: 1, content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from an uploaded project dataset. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from the latest uploaded project analysis. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || finding.evidenceRecordCount || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
       { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${evidenceText}` }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'The full affected-record register is retained in the Seepsight finding evidence view, including source file and row references.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the signed purchase order, invoice, delivery confirmation, goods-received note and approved price schedule. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
     ] };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title}`.slice(0, 250), description } })
+      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title || finding.category}`.slice(0, 250), description } })
     });
     if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create this investigation issue.' };
     const created = await createdResponse.json();
-    return { success: true, issueKey: created.key, message: `Investigation ${created.key} created in ${projectKey}.` };
+    if (idempotencyKey && isValidJiraIssueKey(created.key)) {
+      try { await kvs.set(idempotencyKey, { issueKey: created.key, createdAt: new Date().toISOString() }); } catch { /* Jira issue creation remains successful if the idempotency record cannot be stored. */ }
+    }
+    return { success: true, issueKey: created.key, findingId, message: `Investigation ${created.key} created in ${projectKey}.` };
   } catch {
     return { success: false, error: 'Jira investigation creation failed. Please try again.' };
   }
