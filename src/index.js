@@ -278,6 +278,26 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   return all.filter((item) => item.position >= start && item.position < end).sort((a, b) => a.position - b.position).map((item) => item.finding);
 }
 
+async function readFindingById(key, metadata, findingId) {
+  if (!Array.isArray(metadata?.findingChunks)) {
+    return (metadata?.analysis?.findings || []).find((finding) => finding.id === findingId) || null;
+  }
+  const findingsPrefix = metadata.findingsUploadId
+    ? `${key}:uploads:${metadata.findingsUploadId}:findings:`
+    : `${key}:findings:`;
+  const descriptors = metadata.findingChunks;
+  for (let index = 0; index < descriptors.length; index += 20) {
+    const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) =>
+      kvs.get(`${findingsPrefix}${item.index}`)
+    ));
+    for (const chunk of batch) {
+      const finding = (Array.isArray(chunk) ? chunk : []).find((item) => item.id === findingId);
+      if (finding) return finding;
+    }
+  }
+  return null;
+}
+
 resolver.define('getProcurementAnalysis', async ({ context }) => {
   const key = getAnalysisKey(context);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
@@ -314,8 +334,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   try {
     const saved = await kvs.get(key);
     if (!saved?.analysis) return { records: [], total: 0 };
-    const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
-    const finding = findings.find((item) => item.id === findingId);
+    const finding = await readFindingById(key, saved, findingId);
     if (!finding) return { records: [], total: 0, error: 'The finding could not be found in this project.' };
     const total = Number(finding.evidenceRecordCount || 1);
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
@@ -515,17 +534,7 @@ export async function createProcurementInvestigation(payload, context) {
     }
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No procurement analysis is saved in this Jira project.' };
-    let finding = null;
-    const descriptors = saved.findingChunks || [];
-    for (let index = 0; index < descriptors.length && !finding; index += 20) {
-      const findingsPrefix = saved.findingsUploadId ? `${project.key}:uploads:${saved.findingsUploadId}:findings:` : `${project.key}:findings:`;
-      const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) => kvs.get(`${findingsPrefix}${item.index}`)));
-      for (const chunk of batch) {
-        finding = (Array.isArray(chunk) ? chunk : []).find((item) => item.id === findingId) || null;
-        if (finding) break;
-      }
-    }
-    if (!finding && !saved.findingChunks) finding = (saved.analysis.findings || []).find((item) => item.id === findingId) || null;
+    const finding = await readFindingById(project.key, saved, findingId);
     if (!finding) return { success: false, error: 'That finding reference was not found in the saved analysis.' };
 
     const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${project.projectKey}`);
