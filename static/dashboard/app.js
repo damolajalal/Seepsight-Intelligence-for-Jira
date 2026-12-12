@@ -643,6 +643,11 @@ function renderExecutiveOverview() {
   const queueBody = document.getElementById('recent-investigations-body');
   const queueLastHeading = document.getElementById('recent-queue-last-heading');
   if (queueTitle) queueTitle.textContent = isDemo ? 'Recent investigations' : 'Priority findings';
+  const queueAction = document.getElementById('recent-queue-action');
+  if (queueAction) {
+    queueAction.textContent = isDemo ? 'View all →' : 'View findings →';
+    queueAction.dataset.view = isDemo ? 'investigations' : 'findings';
+  }
   if (queueLastHeading) queueLastHeading.textContent = isCompany ? 'SOURCE FILES' : isDemo ? 'UPDATED' : 'SOURCE FILES';
   if (queueBody) {
     queueBody.replaceChildren();
