@@ -338,12 +338,12 @@ test('joins product, branch and price-amendment datasets to purchase orders', ()
 test('keeps top supplier exposure in the compact executive summary', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
-      { 'PO Number': 'PO-A', Supplier: 'Alpha', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
-      { 'PO Number': 'PO-B', Supplier: 'Beta', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
+      { 'PO Number': 'PO-A', Supplier: 'Alpha', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-B', Supplier: 'Beta', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
     ] },
     { name: 'receipts.csv', dataset: 'receipts', records: [
-      { 'PO Number': 'PO-A', 'Accepted Qty': 5 },
-      { 'PO Number': 'PO-B', 'Accepted Qty': 8 }
+      { 'PO Number': 'PO-A', 'Received Date': '2026-01-02', 'Accepted Qty': 5 },
+      { 'PO Number': 'PO-B', 'Received Date': '2026-01-02', 'Accepted Qty': 8 }
     ] }
   ]);
   assert.equal(result.summary.topSuppliers[0].supplier, 'Alpha');
