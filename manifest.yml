@@ -103,7 +103,7 @@ modules:
           title: Workspace mode
           type: string
           required: false
-          description: Use live for the uploaded company analysis.
+          description: Use live for uploaded company data or demo for the synthetic demo investigation.
     - key: search-investigation-assignees
       name: Search investigation assignees
       function: searchInvAssignees
