@@ -29,6 +29,7 @@ const DATASETS = {
       poId: ['po_id','po_number','purchase_order','order_id'],
       receiptId: ['receipt_id','grn_number','grn','goods_receipt_id'],
       supplierId: ['supplier_id','vendor_id'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code'],
       product: ['product','product_name','item','sku','material'],
       received: ['received_qty','quantity_received','delivered_qty','qty_received','grn_qty'],
       accepted: ['accepted_qty','quantity_accepted','approved_qty'],
