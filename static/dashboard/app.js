@@ -28,7 +28,7 @@ rovoButton?.addEventListener('click', async () => {
   }
 });
 const secondaryView = document.getElementById('secondary-view');
-const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.table-panel')];
+const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.relationship-panel,.table-panel')];
 let dialogOpener = null;
 let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
@@ -571,6 +571,33 @@ function renderExecutiveOverview() {
       wrap.append(donut,legend);
     }
   }
+  const relationshipHost=document.getElementById('relationship-list');
+  const relationshipMode=document.getElementById('relationship-mode');
+  if(relationshipHost){
+    relationshipHost.replaceChildren();
+    const links=isCompany?[
+      ['Orders linked to receipts',currentAnalysis.relationships?.ordersToReceipts],
+      ['Orders linked to invoices',currentAnalysis.relationships?.ordersToInvoices],
+      ['Invoices linked to payments',currentAnalysis.relationships?.invoicesToPayments],
+      ['Orders linked to products',currentAnalysis.relationships?.ordersToProducts],
+      ['Orders linked to branches',currentAnalysis.relationships?.ordersToBranches],
+      ['Orders linked to price amendments',currentAnalysis.relationships?.ordersToPriceAmendments]
+    ]:[
+      ['Purchase orders ↔ goods receipts','Sample relationship'],
+      ['Purchase orders ↔ supplier invoices','Sample relationship'],
+      ['Supplier invoices ↔ payments','Sample relationship'],
+      ['Purchase orders ↔ product master','Sample relationship'],
+      ['Purchase orders ↔ branches','Sample relationship'],
+      ['Purchase orders ↔ price amendments','Sample relationship']
+    ];
+    links.forEach(([label,value])=>{
+      const item=document.createElement('div');item.className='relationship-item';
+      const name=document.createElement('span');name.textContent=label;
+      const count=document.createElement('b');count.textContent=isCompany?Number(value||0).toLocaleString()+' matched':'Illustrative';
+      item.append(name,count);relationshipHost.append(item);
+    });
+  }
+  if(relationshipMode) relationshipMode.textContent=isCompany?'Latest company upload':'Demo · synthetic links';
   const notice=document.querySelector('.notice');
   if(notice) notice.textContent=isCompany
     ? 'LIVE COMPANY ANALYSIS · Figures below are calculated from the latest successful upload saved to this Jira project. Potential exposure is not confirmed loss.'
