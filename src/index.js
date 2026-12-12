@@ -460,6 +460,34 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 });
 
 
+
+const DEMO_PROCUREMENT = Object.freeze({
+  mode: 'DEMO SAMPLE ONLY',
+  project: 'SAMPLE',
+  summary: {
+    totalOrders: 2437,
+    ordersWithIssues: 1013,
+    totalIssues: 6,
+    totalSpend: 14754723040,
+    potentialExposure: 148489249,
+    currency: 'NGN'
+  },
+  datasets: [
+    { name: 'orders.csv', type: 'CSV', rows: 2437 },
+    { name: 'approvals.csv', type: 'CSV', rows: 7836 },
+    { name: 'invoices.csv', type: 'CSV', rows: 2486 },
+    { name: 'payments.csv', type: 'CSV', rows: 2341 },
+    { name: 'receipts.csv', type: 'CSV', rows: 2719 },
+    { name: 'suppliers.csv', type: 'CSV', rows: 39 }
+  ],
+  findings: [
+    { id: 'FND-108', title: 'Delivered quantity below purchase order', category: 'Delivery variance', severity: 'High', supplier: 'Northstar Supplies', affectedRecords: 4, status: 'Evidence review', reference: 'PO-SAMPLE-108', sourceFiles: ['orders.csv', 'receipts.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-108', orderedQuantity: 100, receivedQuantity: 80, source: 'Illustrative linked order and receipt records', sourceRows: ['orders.csv:109', 'receipts.csv:84'], approvalTrail: 'Sample approval record present; verify authorised quantity against signed documents.' } },
+    { id: 'FND-106', title: 'Unit price increased across repeat orders', category: 'Price movement', severity: 'Medium', supplier: 'Greenfield Trading', affectedRecords: 2, status: 'Needs validation', reference: 'PO-SAMPLE-106', sourceFiles: ['orders.csv', 'invoices.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-106', orderUnitPrice: 1250, invoiceUnitPrice: 1400, currency: 'NGN', sourceRows: ['orders.csv:107', 'invoices.csv:93'], approvalTrail: 'Price amendment and approval must be verified before concluding a variance is unauthorised.' } },
+    { id: 'FND-102', title: 'Approval took longer than target', category: 'Process delay', severity: 'Medium', supplier: 'Westline Partners', affectedRecords: 3, status: 'Open', reference: 'REQ-SAMPLE-102', sourceFiles: ['requisitions.csv', 'approvals.csv'], evidence: { requisition: 'REQ-SAMPLE-102', sourceRows: ['requisitions.csv:103', 'approvals.csv:221'], approvalTrail: 'Illustrative approval timestamps indicate a review delay; confirm applicable service target and complete workflow history.' } }
+  ],
+  disclaimer: 'This is synthetic demonstration data only. It is not a live company analysis, confirmed loss, or proof of misconduct. Verify every illustrative record against source documents.'
+});
+
 function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
   return {
@@ -470,6 +498,7 @@ function getRovoProjectContext(payload, context) {
 }
 
 export async function getProcurementSummary(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { ...DEMO_PROCUREMENT, priorityFindings: DEMO_PROCUREMENT.findings, totalFindings: 3, datasetCount: DEMO_PROCUREMENT.datasets.length, warnings: ['Synthetic fixture only; do not use as evidence about a real supplier or company.'] };
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
   try {
@@ -494,6 +523,14 @@ export async function getProcurementSummary(payload, context) {
 }
 
 export async function searchProcurementFindings(payload, context) {
+  if (payload?.workspaceMode === 'demo') {
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
+    const query = String(payload?.query || '').trim().toLowerCase();
+    const severity = String(payload?.severity || '').trim().toLowerCase();
+    const filtered = DEMO_PROCUREMENT.findings.filter((finding) => (!severity || finding.severity.toLowerCase() === severity) && (!query || [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence)].join(' ').toLowerCase().includes(query)));
+    return { mode: DEMO_PROCUREMENT.mode, findings: filtered.slice(offset, offset + limit), offset, nextOffset: offset + Math.min(limit, filtered.length - offset), total: filtered.length, hasMore: offset + limit < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
+  }
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
   try {
@@ -517,6 +554,7 @@ export async function searchProcurementFindings(payload, context) {
 }
 
 export async function createProcurementInvestigation(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo findings are illustrative only. Jira investigations can only be created from a verified uploaded company analysis.' };
   const project = getRovoProjectContext(payload, context);
   const findingId = String(payload?.findingId || '').trim();
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
