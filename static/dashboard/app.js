@@ -669,7 +669,7 @@ function renderExecutiveOverview() {
     if (!queueItems.length) {
       const row = document.createElement('tr');
       const cell = document.createElement('td'); cell.colSpan = 5;
-      cell.textContent = 'No company findings yet. Upload procurement datasets to populate this priority queue.';
+      cell.textContent = currentAnalysis ? 'No priority findings were detected in the latest uploaded company analysis. This does not guarantee the data is free of risk.' : 'No company findings yet. Upload procurement datasets to populate this priority queue.';
       row.append(cell); queueBody.append(row);
     } else {
       queueItems.forEach((item) => {
