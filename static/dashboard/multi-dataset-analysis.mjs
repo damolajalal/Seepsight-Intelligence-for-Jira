@@ -6,6 +6,7 @@ const DATASETS = {
       supplier: ['supplier','supplier_name','vendor','vendor_name','payee'],
       supplierId: ['supplier_id','vendor_id','vendor_code'],
       product: ['product','product_name','item','item_description','sku','material'],
+      productId: ['product_id','sku','item_id','material_id'],
       quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
       unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
       total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
@@ -16,6 +17,7 @@ const DATASETS = {
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center'],
       branchId: ['branch_id','site_id','location_id'],
+      branch: ['branch','branch_name','site','location'],
       category: ['category','commodity_category'],
       requisitionId: ['requisition_id','requisition_number','request_id'],
       status: ['po_status','order_status']
@@ -210,7 +212,7 @@ const REQUIRED_FIELDS = {
   returns: ['returnId', 'supplierId'],
   budgets: ['amount', 'start', 'end', 'status', 'currency']
 };
-const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals', 'inventory', 'requisitions', 'returns', 'budgets']);
+const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals', 'inventory', 'requisitions', 'returns', 'budgets', 'products', 'branches', 'price_amendments']);
 
 const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -553,10 +555,23 @@ export function analyseProcurementDatasets(files) {
   for (const group of returnGroups.values()) {
     if (group.length >= 2) for (const record of group) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${record.supplier || record.supplierId}`, record.supplier || record.supplierId, record.returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId) }, 'returns', record);
   }
+  const productMaster = new Map((tables.products || []).filter((item) => key(item.productId)).map((item) => [key(item.productId), item]));
+  const branchMaster = new Map((tables.branches || []).filter((item) => key(item.branchId)).map((item) => [key(item.branchId), item]));
   for (const inventory of tables.inventory || []) {
     const stock = num(inventory.onHand), threshold = num(inventory.reorder), snapshot = dateValue(inventory.date);
     if (stock === null || threshold === null || !snapshot || stock < 0 || threshold < 0 || stock > threshold) continue;
-    push('Inventory at or below reorder level', `Stock for ${inventory.product || inventory.productId || 'an item'} is at or below its reorder threshold`, inventory.supplier || inventory.product || inventory.productId, inventory.productId, { productId: inventory.productId || null, product: inventory.product || null, stockOnHand: stock, reorderLevel: threshold, shortfallToReorder: threshold - stock, asOfDate: inventory.date }, 'inventory', inventory);
+    const product = productMaster.get(key(inventory.productId)) || (tables.products || []).find((item) => key(item.product) === key(inventory.product));
+    const linkedOrders = orders.filter((order) => key(order.productId) && key(order.productId) === key(inventory.productId));
+    push('Inventory at or below reorder level', `Stock for ${product?.product || inventory.product || inventory.productId || 'an item'} is at or below its reorder threshold`, inventory.supplier || inventory.product || product?.product || inventory.productId, inventory.productId, {
+      productId: inventory.productId || null,
+      product: product?.product || inventory.product || null,
+      productMasterReference: product?._sourceRow ? { file: product._file, row: product._sourceRow } : null,
+      linkedPurchaseOrders: linkedOrders.map((order) => ({ poId: order.poId, supplier: order.supplier, file: order._file, row: order._sourceRow })),
+      stockOnHand: stock,
+      reorderLevel: threshold,
+      shortfallToReorder: threshold - stock,
+      asOfDate: inventory.date
+    }, 'inventory', inventory);
   }
   const requisitionStatuses = new Map();
   for (const requisition of tables.requisitions || []) {
@@ -633,6 +648,36 @@ export function analyseProcurementDatasets(files) {
     const contractDateComparable = (!start && !end) || (Boolean(orderDate) && (!start || orderDate >= start) && (!end || orderDate <= end));
     if (poPrice !== null && contractPrice !== null && poPrice > contractPrice && contractDateComparable) push('Contract price variance', `Purchase order ${order.poId || ''} exceeds its linked contract unit price`, order.supplier || contract.supplier, order.poId, { purchaseOrderUnitPrice: poPrice, contractUnitPrice: contractPrice, variancePerUnit: poPrice - contractPrice, contractId: order.contractId }, 'orders', order);
   }
+  const amendmentsByPo = new Map();
+  for (const amendment of tables.price_amendments || []) {
+    const po = key(amendment.poId);
+    if (!po) continue;
+    const group = amendmentsByPo.get(po) || [];
+    group.push(amendment);
+    amendmentsByPo.set(po, group);
+  }
+  for (const order of orders) {
+    const amendments = amendmentsByPo.get(key(order.poId)) || [];
+    if (amendments.length !== 1) continue;
+    const amendment = amendments[0];
+    const status = String(amendment.approvalStatus || '').trim().toLowerCase();
+    const original = num(amendment.originalPrice), amended = num(amendment.amendedPrice), poPrice = num(order.unitPrice), quantity = num(order.quantity);
+    const approved = ['approved','authorised','authorized','accepted'].includes(status);
+    if (!status || approved || original === null || amended === null || poPrice === null || amended <= original || poPrice < amended) continue;
+    const potentialExposure = quantity !== null && quantity > 0 ? (amended - original) * quantity : null;
+    push('Purchase price change without approved amendment', `Purchase order ${order.poId || ''} uses a revised unit price while its linked amendment is ${status}`, order.supplier, order.poId, {
+      amendmentId: amendment.amendmentId || null,
+      amendmentStatus: amendment.approvalStatus,
+      originalUnitPrice: original,
+      amendedUnitPrice: amended,
+      purchaseOrderUnitPrice: poPrice,
+      quantity,
+      potentialExposure,
+      currency: order.currency || null,
+      amendmentSourceFile: amendment._file || null,
+      amendmentSourceRow: amendment._sourceRow || null
+    }, 'orders', order);
+  }
   const supplierStatus = new Map(suppliers.map((r) => [key(r.supplierId || r.supplier), r.status]));
   for (const order of orders) {
     const status = supplierStatus.get(key(order.supplierId || order.supplier));
@@ -689,6 +734,14 @@ export function analyseProcurementDatasets(files) {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
+    relationships: {
+      ordersToReceipts: orders.filter((order) => (receiptsByPo.get(key(order.poId)) || []).length > 0).length,
+      ordersToInvoices: orders.filter((order) => invoices.some((invoice) => key(invoice.poId) === key(order.poId))).length,
+      invoicesToPayments: invoices.filter((invoice) => payments.some((payment) => key(payment.invoiceId) === key(invoice.invoiceId))).length,
+      ordersToProducts: orders.filter((order) => key(order.productId) && (tables.products || []).some((product) => key(product.productId) === key(order.productId))).length,
+      ordersToBranches: orders.filter((order) => key(order.branchId) && branchMaster.has(key(order.branchId))).length,
+      ordersToPriceAmendments: orders.filter((order) => (amendmentsByPo.get(key(order.poId)) || []).length === 1).length
+    },
     summary: {
       findings: findings.length,
       categoryDistribution: findings.map((finding) => ({ category: finding.category, count: finding.affectedRecords })),
