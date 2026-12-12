@@ -662,4 +662,8 @@ export async function createProcurementInvestigation(payload, context) {
   }
 }
 
+
+resolver.define('createProcurementInvestigation', async ({ payload, context }) => createProcurementInvestigation(payload, context));
+resolver.define('getProcurementInvestigation', async ({ payload, context }) => getProcurementInvestigation(payload, context));
+
 export const handler = resolver.getDefinitions();
