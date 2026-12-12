@@ -99,7 +99,7 @@ modules:
           description: Use live for the uploaded company analysis.
     - key: search-investigation-assignees
       name: Search investigation assignees
-      function: searchInvestigationAssignees
+      function: searchInvAssignees
       actionVerb: GET
       description: Search Jira users assignable to this project for the consolidated procurement investigation.
       inputs:
@@ -110,7 +110,7 @@ modules:
           description: At least two characters of the Jira user's name.
     - key: assign-procurement-investigation
       name: Assign procurement investigation
-      function: assignProcurementInvestigation
+      function: assignProcInvestigation
       actionVerb: UPDATE
       description: Assign the existing consolidated procurement investigation to a selected assignable Jira user.
       inputs:
@@ -151,10 +151,10 @@ modules:
       handler: index.createProcurementInvestigation
     - key: getProcInvestigation
       handler: index.getProcurementInvestigation
-    - key: searchInvestigationAssignees
-      handler: index.searchInvestigationAssignees
-    - key: assignProcurementInvestigation
-      handler: index.assignProcurementInvestigation
+    - key: searchInvAssignees
+      handler: index.searchInvAssignees
+    - key: assignProcInvestigation
+      handler: index.assignProcInvestigation
 resources:
   - key: dashboard
     path: static/dashboard/build
