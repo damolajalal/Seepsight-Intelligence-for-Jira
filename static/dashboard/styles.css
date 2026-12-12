@@ -237,3 +237,29 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .nav-item.active{box-shadow:inset 3px 0 0 #8BD2B6}
 .nav-item:focus-visible{outline:2px solid #8BD2B6;outline-offset:2px}
 @media(max-width:620px){.nav{gap:10px}.nav-group-label{padding-left:10px}}
+
+/* Hackathon-ready accessibility and responsive navigation polish */
+.nav-group-label{color:#6F8795}
+.nav-item{min-height:44px;line-height:1.35}
+.nav-item span{font-size:16px}
+.menu-toggle{min-width:44px;min-height:44px}
+#ask-rovo,.mode-button,.icon-button,.text-button,.detail-action,.row-action,.upload-submit{min-height:40px}
+.project-chip{max-width:220px;overflow-wrap:anywhere}
+.notice{font-size:12px;line-height:1.65}
+.view-note,.metric-foot{line-height:1.55}
+@media(max-width:620px){
+  .nav{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px}
+  .nav-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .nav-group-label{grid-column:1/-1;padding:5px 10px 3px}
+  .nav-group:first-child{grid-template-columns:minmax(0,1fr)}
+  .nav-item{width:100%;min-height:46px}
+  .nav-item.active{box-shadow:inset 3px 0 0 #8BD2B6}
+  .top-actions{width:100%}
+  .workspace-mode{min-height:42px}
+  #ask-rovo{white-space:normal;line-height:1.25}
+  .project-chip{max-width:100%;font-size:10px}
+  .main{padding-left:14px;padding-right:14px}
+  .metric-label{font-size:12px;line-height:1.4}
+  .table-search{max-width:none;width:100%;min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
