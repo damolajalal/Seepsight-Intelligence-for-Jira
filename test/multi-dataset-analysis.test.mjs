@@ -220,3 +220,20 @@ test('normalises Nigerian day-first dates and currency-formatted amounts', () =>
   assert.equal(overrun.evidence.overrunAmount, 200);
   assert.ok(result.warnings.some((warning) => warning.includes('day-first')));
 });
+
+
+test('dashboard summary reports order count, distinct affected orders and purchasing value', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-2', Supplier: 'Beta', 'PO Date': '2026-01-01', 'Promised Date': '2027-01-02', 'Ordered Qty': 20, 'Unit Price': 100, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-1', 'Received Date': '2026-01-05', 'Received Qty': 10 }
+    ] }
+  ]);
+  assert.equal(result.summary.totalOrders, 2);
+  assert.equal(result.summary.ordersWithIssues, 1);
+  assert.equal(result.summary.totalSpend, 3000);
+  assert.equal(result.summary.currency, 'NGN');
+});
