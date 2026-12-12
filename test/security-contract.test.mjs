@@ -62,9 +62,11 @@ test('Rovo uses native Forge agent actions without an external connector', async
   assert.match(manifest, /key: get-procurement-summary/);
   assert.match(manifest, /key: search-procurement-findings/);
   assert.match(manifest, /key: create-procurement-investigation/);
+  assert.match(manifest, /key: get-procurement-investigation/);
   assert.match(resolver, /export async function getProcurementSummary/);
   assert.match(resolver, /export async function searchProcurementFindings/);
   assert.match(resolver, /export async function createProcurementInvestigation/);
+  assert.match(resolver, /export async function getProcurementInvestigation/);
   assert.doesNotMatch(manifest, /rovo:agentConnector|seepsight-a2a-endpoint|seepsight-cloudflare|seepsight-rovo-api/);
   assert.doesNotMatch(manifest, /read:app-user-token/);
 });
