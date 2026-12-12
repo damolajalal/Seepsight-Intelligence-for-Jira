@@ -16,8 +16,9 @@ const demoModeButton = document.getElementById('demo-mode');
 rovoButton?.addEventListener('click', async () => {
   rovoButton.disabled = true;
   try {
-    const enabled = await rovo.isEnabled();
-    if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
+    // Attempt to open the installed native Forge agent directly. The isEnabled()
+    // preflight can return false in Rovo-enabled Codegeist sites even when the
+    // agent is installed and accessible; rovo.open provides the authoritative result.
     const isLiveWorkspace = activeWorkspaceMode === 'company';
     const prompt = isLiveWorkspace
       ? `WORKSPACE MODE: LIVE COMPANY ANALYSIS. Selected Jira project key: ${activeProjectKey || 'use the current Jira project context'}. Include projectKey="${activeProjectKey || ''}" in every Seepsight action when a project key is required. Use workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.`
@@ -58,7 +59,10 @@ const demoRows = {
   findings: [
     ['FND-108','Delivered quantity below purchase order','Delivery variance','High','Evidence review'],
     ['FND-106','Unit price increased across repeat orders','Price movement','Medium','Needs validation'],
-    ['FND-102','Approval took longer than target','Process delay','Medium','Open']
+    ['FND-102','Approval took longer than target','Process delay','Medium','Open'],
+    ['FND-111','Invoice reference appears more than once','Duplicate invoice indicator','High','Needs validation'],
+    ['FND-114','Multiple purchase orders linked to one requisition','Purchase-order fragmentation','Medium','Evidence review'],
+    ['FND-117','No matching approval row in the supplied extract','Approval evidence gap','High','Evidence review']
   ],
   suppliers: [
     ['SUP-014','Northstar Supplies','4','High exposure','Under review'],
