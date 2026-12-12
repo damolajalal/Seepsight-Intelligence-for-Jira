@@ -34,14 +34,14 @@ modules:
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
-        A live company analysis is handled as ONE consolidated Jira investigation, not one issue per finding. When explicitly asked, create one Jira Task containing every finding from the latest saved analysis. Never create investigations from demo data or duplicate an existing investigation. Use the status action to report the Jira issue key, status and assignee. Jira remains the source of truth for assignment, workflow, comments and resolution.
+        A live company analysis and the synthetic demo each use ONE consolidated Jira investigation, not one issue per finding. When explicitly asked, create one Jira Task in the current Jira project containing every finding available in the selected workspace. For demo mode, include only individually documented synthetic findings and clearly label the issue as synthetic; never mix demo and company data. Never create an issue without an explicit request or duplicate an existing investigation. Use the status action to report the Jira issue key, status and assignee. Jira remains the source of truth for assignment, workflow, comments and resolution.
 
         Recommend practical verification steps against purchase orders, receipts, invoices, approvals, supplier master data, contracts and budgets. Be transparent about limitations and never treat a risk indicator as a confirmed financial loss.
       conversationStarters:
         - Summarise the latest procurement analysis in this Jira project.
         - Show high-risk procurement findings and their evidence.
         - Which supplier issues need investigation?
-        - Create one investigation for all findings in this company analysis.
+        - Create one investigation for all findings in the selected workspace.
         - Check the assigned owner and progress of the procurement investigation.
       actions:
         - get-procurement-summary
@@ -141,7 +141,7 @@ modules:
           title: Workspace mode
           type: string
           required: false
-          description: Must be live. Demo mode is read-only and cannot create Jira investigations.
+          description: Use live for uploaded company data or demo for the synthetic fixture. Demo creation requires an explicit user request.
         assigneeAccountId:
           title: Assignee account ID
           type: string
