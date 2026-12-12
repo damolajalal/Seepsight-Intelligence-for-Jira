@@ -23,8 +23,8 @@ test('Forge manifest declares the native Seepsight Rovo agent and its Jira actio
   assert.equal(functions.get('getProcurementSummary'), 'index.getProcurementSummary');
   assert.equal(functions.get('searchProcFindings'), 'index.searchProcurementFindings');
   assert.equal(functions.get('createProcInvestigation'), 'index.createProcurementInvestigation');
-  assert.equal(functions.get('searchInvAssignees'), 'index.searchInvAssignees');
-  assert.equal(functions.get('assignProcInvestigation'), 'index.assignProcInvestigation');
+  assert.equal(functions.get('searchInvAssignees'), 'index.searchInvestigationAssignees');
+  assert.equal(functions.get('assignProcInvestigation'), 'index.assignProcurementInvestigation');
 });
 
 test('Forge manifest declares a single project page and its resolver function', () => {
