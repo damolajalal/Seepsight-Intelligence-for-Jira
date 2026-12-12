@@ -1,0 +1,34 @@
+name: Validate Seepsight global Jira app entry
+
+on:
+  push:
+    branches:
+      - feat/jira-global-seepsight-entry
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seepsight-global-page-validation
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install
+      - name: Run unit tests
+        run: npm test
+      - name: Build Custom UI resources
+        run: npm run build:ui
+      - name: Validate Forge manifest structure
+        run: node --test test/manifest.test.mjs
+      - name: Validate Forge manifest with Forge CLI
+        run: npx forge lint
