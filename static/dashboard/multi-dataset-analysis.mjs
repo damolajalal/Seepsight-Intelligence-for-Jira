@@ -358,7 +358,9 @@ export function analyseProcurementDatasets(files) {
     const orderProductId = key(order.productId), orderProduct = key(order.product);
     return (receiptsByPo.get(key(order.poId)) || []).filter((receipt) => {
       const receiptProductId = key(receipt.productId), receiptProduct = key(receipt.product);
-      if (samePoOrders.length > 1 && (!(orderProductId || orderProduct) || !(receiptProductId || receiptProduct))) {
+      if (samePoOrders.length > 1) {
+        if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
+        if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
         ambiguousReceiptMatches.add(String(order.poId || ''));
         return false;
       }
