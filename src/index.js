@@ -219,7 +219,7 @@ function compactAnalysisFinding(finding) {
     supplierNames: Array.isArray(finding?.supplierNames) ? finding.supplierNames.slice(0, 200) : [String(finding?.supplier || 'Unspecified supplier')],
     affectedRecords: Math.max(1, Number(finding?.affectedRecords || finding?.evidenceRecords?.length || 1)),
     sourceFiles: Array.isArray(finding?.sourceFiles) ? finding.sourceFiles.slice(0, 100) : (finding?.sourceFile ? [finding.sourceFile] : []),
-    evidenceRecordCount: Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1,
+    evidenceRecordCount: Number.isFinite(Number(finding?.evidenceRecordCount)) ? Number(finding.evidenceRecordCount) : (Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1),
     evidenceChunkCount: Number(finding?.evidenceChunkCount || 0),
     sourceDataset: finding?.sourceDataset || null,
     sourceFile: finding?.sourceFile || null,
