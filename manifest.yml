@@ -41,6 +41,8 @@ modules:
         - search-procurement-findings
         - create-procurement-investigation
         - get-procurement-investigation
+        - search-investigation-assignees
+        - assign-procurement-investigation
   action:
     - key: get-procurement-summary
       name: Get procurement analysis summary
@@ -95,6 +97,33 @@ modules:
           type: string
           required: false
           description: Use live for the uploaded company analysis.
+    - key: search-investigation-assignees
+      name: Search investigation assignees
+      function: searchInvestigationAssignees
+      actionVerb: GET
+      description: Search Jira users assignable to this project for the consolidated procurement investigation.
+      inputs:
+        query:
+          title: User name
+          type: string
+          required: true
+          description: At least two characters of the Jira user's name.
+    - key: assign-procurement-investigation
+      name: Assign procurement investigation
+      function: assignProcurementInvestigation
+      actionVerb: UPDATE
+      description: Assign the existing consolidated procurement investigation to a selected assignable Jira user.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Must be live. Demo data cannot be assigned.
+        assigneeAccountId:
+          title: Jira account ID
+          type: string
+          required: true
+          description: Account ID returned by the assignable-user search action.
     - key: create-procurement-investigation
       name: Create procurement investigation
       function: createProcInvestigation
@@ -122,6 +151,10 @@ modules:
       handler: index.createProcurementInvestigation
     - key: getProcInvestigation
       handler: index.getProcurementInvestigation
+    - key: searchInvestigationAssignees
+      handler: index.searchInvestigationAssignees
+    - key: assignProcurementInvestigation
+      handler: index.assignProcurementInvestigation
 resources:
   - key: dashboard
     path: static/dashboard/build
