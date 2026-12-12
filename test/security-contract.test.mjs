@@ -53,6 +53,24 @@ test('consolidated investigation includes every saved finding and rejects demo d
   assert.match(resolver, /getProcurementInvestigation/);
 });
 
+test('consolidated Jira investigation supports project-scoped assignee search and assignment', async () => {
+  const [resolver, manifest, dashboard] = await Promise.all([
+    read('../src/index.js'),
+    read('../manifest.yml'),
+    read('../static/dashboard/app.js')
+  ]);
+  assert.match(resolver, /export async function searchInvestigationAssignees/);
+  assert.match(resolver, /user\/assignable\/search/);
+  assert.match(resolver, /export async function assignProcurementInvestigation/);
+  assert.match(resolver, /issue\/\$\{investigation\.issueKey\}\/assignee/);
+  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
+  assert.match(manifest, /key: search-investigation-assignees/);
+  assert.match(manifest, /key: assign-procurement-investigation/);
+  assert.match(dashboard, /searchInvestigationAssignees/);
+  assert.match(dashboard, /assignProcurementInvestigation/);
+  assert.match(dashboard, /Assign investigation to/);
+});
+
 test('Rovo uses native Forge agent actions without an external connector', async () => {
   const [manifest, resolver] = await Promise.all([
     read('../manifest.yml'),
