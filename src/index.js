@@ -717,8 +717,21 @@ async function createDemoProcurementInvestigation(payload, context) {
     if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : 'Jira could not create the synthetic demo investigation. Check the project issue type and required fields.' };
     const created = await createdResponse.json();
     if (!isValidJiraIssueKey(created?.key)) return { success: false, error: 'Jira did not return a valid demo investigation reference.' };
-    await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo', findingCount: findings.length, createdAt: new Date().toISOString() });
-    return { success: true, issueKey: created.key, findingCount: findings.length, analysisId: 'synthetic-demo', demo: true, message: 'One synthetic demo Jira investigation ' + created.key + ' was created with all ' + findings.length + ' detailed demo findings.' };
+    let trackingSaved = true;
+    try {
+      await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo', findingCount: findings.length, createdAt: new Date().toISOString() });
+    } catch { trackingSaved = false; }
+    return {
+      success: true,
+      issueKey: created.key,
+      findingCount: findings.length,
+      analysisId: 'synthetic-demo',
+      demo: true,
+      trackingSaved,
+      message: trackingSaved
+        ? 'One synthetic demo Jira investigation ' + created.key + ' was created with all ' + findings.length + ' detailed demo findings.'
+        : 'Jira created synthetic demo investigation ' + created.key + ', but Seepsight could not save its tracking reference. Open the Jira issue directly and avoid retrying creation.'
+    };
   } catch {
     return { success: false, error: 'The synthetic demo Jira investigation could not be created. Please retry.' };
   }
