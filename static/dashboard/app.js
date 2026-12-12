@@ -16,7 +16,7 @@ rovoButton?.addEventListener('click', async () => {
   try {
     const enabled = await rovo.isEnabled();
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
-    const isLiveWorkspace = workspaceData.mode === 'live' && Boolean(currentAnalysis);
+    const isLiveWorkspace = Boolean(currentAnalysis);
     const prompt = isLiveWorkspace
       ? 'WORKSPACE MODE: LIVE COMPANY ANALYSIS. Use the Seepsight actions with workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.'
       : 'WORKSPACE MODE: DEMO SAMPLE ONLY. Use the Seepsight actions with workspaceMode="demo". Review the built-in synthetic procurement sample, including its sample approval trail, linked order/receipt/invoice evidence, supplier issues and illustrative exposure. Clearly label every result as synthetic demo data. Explain what an investigator should verify. Do not access or imply any company upload, and do not create Jira investigations from demo findings.';
@@ -124,8 +124,8 @@ function notify(message) {
 }
 
 function renderTable(viewName) {
-  const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
+  const isLive = hasLocalAnalysis || workspaceData.mode === 'live';
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
   const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
   const headings = {
