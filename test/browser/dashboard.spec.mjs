@@ -176,6 +176,11 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await page.getByRole('button', { name: 'Company', exact: true }).click();
   await expect(page.locator('.metrics')).not.toContainText('2,437');
   await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
+  await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload?.prompt || '')).toContain('workspaceMode="live"');
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Ask Seepsight Rovo' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.__lastRovoPayload?.prompt || '')).toContain('workspaceMode="demo"');
 });
 
 test('company and demo dashboards remain separate while sharing the same layout', async ({ page }) => {
