@@ -250,7 +250,7 @@ test('does not allocate PO-level receipts across multiple product lines without 
       { 'PO Number': 'PO-AMB', 'Received Date': '2026-01-02', 'Accepted Qty': 10 }
     ] }
   ]);
-  assert.equal(result.findings.some((finding) => finding.category === 'Short delivery'), false);
+  assert.equal(result.findings.some((finding) => finding.category === 'Short delivery' || finding.category === 'Overdue order awaiting receipt confirmation'), false);
   assert.ok(result.warnings.some((warning) => warning.includes('PO-AMB') && warning.includes('ambiguous receipt')));
 });
 
