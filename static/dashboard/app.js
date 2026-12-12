@@ -11,12 +11,14 @@ const projectChip = document.getElementById('project-chip');
 const connectionLabel = document.getElementById('connection-label');
 const refreshButton = document.getElementById('refresh');
 const rovoButton = document.getElementById('ask-rovo');
+const companyModeButton = document.getElementById('company-mode');
+const demoModeButton = document.getElementById('demo-mode');
 rovoButton?.addEventListener('click', async () => {
   rovoButton.disabled = true;
   try {
     const enabled = await rovo.isEnabled();
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
-    const isLiveWorkspace = Boolean(currentAnalysis);
+    const isLiveWorkspace = activeWorkspaceMode === 'company';
     const prompt = isLiveWorkspace
       ? 'WORKSPACE MODE: LIVE COMPANY ANALYSIS. Use the Seepsight actions with workspaceMode="live" to review only the latest uploaded analysis saved for this Jira project. Summarise priority findings, source evidence and missing data. Never use demo fixtures.'
       : 'WORKSPACE MODE: DEMO SAMPLE ONLY. Use the Seepsight actions with workspaceMode="demo". Review the built-in synthetic procurement sample, including its sample approval trail, linked order/receipt/invoice evidence, supplier issues and illustrative exposure. Clearly label every result as synthetic demo data. Explain what an investigator should verify. Do not access or imply any company upload, and do not create Jira investigations from demo findings.';
@@ -34,6 +36,8 @@ let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
+let activeWorkspaceMode = 'demo';
+let activeView = 'overview';
 
 const demoRows = {
   investigations: [
@@ -124,10 +128,10 @@ function notify(message) {
 }
 
 function renderTable(viewName) {
-  const hasLocalAnalysis = Boolean(currentAnalysis);
-  const isLive = hasLocalAnalysis || workspaceData.mode === 'live';
+  const hasLocalAnalysis = activeWorkspaceMode === 'company' && Boolean(currentAnalysis);
+  const isLive = activeWorkspaceMode === 'company';
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
-  const rows = hasLocalAnalysis && localRows ? localRows : isLive ? liveRowsForView(viewName) : (demoRows[viewName] || []);
+  const rows = isLive ? (localRows || []) : (demoRows[viewName] || []);
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
     findings: ['REFERENCE','ISSUE CATEGORY','AFFECTED RECORDS','SUPPLIERS','RISK','STATUS'],
@@ -213,10 +217,10 @@ function renderTable(viewName) {
   emptyState.className = 'empty-state';
   emptyState.hidden = rows.length > 0;
   emptyState.setAttribute('role', 'status');
-  emptyState.textContent = isLive ? `No ${labels[viewName].toLowerCase()} records are included in the latest completed Seepsight analysis.` : 'No matching sample records.';
+  emptyState.textContent = isLive ? (currentAnalysis ? `No ${labels[viewName].toLowerCase()} records were detected in the latest uploaded company analysis.` : 'No company analysis has been uploaded yet. Use Analyse data to populate this workspace.') : 'No matching sample records.';
   const note = document.createElement('p');
   note.className = 'view-note';
-  note.textContent = isLive ? (workspaceData.hasSnapshot ? `Live data from ${workspaceData.companyName || 'your linked workspace'} · Analysis ${workspaceData.analysisId || 'latest'} · Synced ${workspaceData.syncedAt ? new Date(workspaceData.syncedAt).toLocaleString() : 'time unavailable'}.` : 'Your Jira account is linked, but no completed Seepsight analysis has been synced yet.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
+  note.textContent = isLive ? (currentAnalysis ? `Company data from ${currentAnalysis.datasetCount || currentAnalysis.datasets?.length || 0} uploaded datasets · ${Number(currentAnalysis.rowCount || 0).toLocaleString()} source rows analysed.` : 'This company workspace contains no uploaded analysis yet. Demo sample records are kept separate.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
   if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
     const more = document.createElement('button');
@@ -318,7 +322,7 @@ async function loadFindingEvidence(finding, listNode, statusNode, offset = 0) {
 
 function openRecordDetails(viewName, record) {
   if (!record) return;
-  if (currentAnalysis && viewName === 'findings') {
+  if (activeWorkspaceMode === 'company' && currentAnalysis && viewName === 'findings') {
     const finding = currentAnalysis.findings.find((item) => String(item.id) === String(record[0]));
     if (!finding) return;
     const dialog = document.getElementById('record-dialog');
@@ -495,7 +499,8 @@ function formatMetricMoney(value, currency) {
 function renderExecutiveOverview() {
   const metricsHost = document.querySelector('.metrics');
   const chartsHost = document.querySelector('.content-grid');
-  const isCompany = Boolean(currentAnalysis);
+  const isDemo = activeWorkspaceMode === 'demo';
+  const isCompany = activeWorkspaceMode === 'company' && Boolean(currentAnalysis);
   const summary = currentAnalysis?.summary || {};
   const currency = summary.currency === 'Multiple currencies' ? null : summary.currency || null;
   const metrics = isCompany ? [
@@ -504,12 +509,18 @@ function renderExecutiveOverview() {
     ['Issue categories', Number(summary.findings ?? currentAnalysis.findingCount ?? currentAnalysis.findings?.length ?? 0).toLocaleString(), 'Evidence-based categories requiring review'],
     ['Purchasing value', formatMetricMoney(summary.totalSpend, currency), summary.totalSpend == null ? 'Not consolidated across currencies' : 'Value of uploaded purchase orders'],
     ['Potential exposure', formatMetricMoney(summary.potentialExposure, currency), 'Indicative exposure · not confirmed loss']
-  ] : [
+  ] : isDemo ? [
     ['Purchase orders', '2,437', 'Synthetic demonstration dataset'],
     ['Orders with findings', '1,013', 'Synthetic sample orders requiring review'],
     ['Issue categories', '6', 'Illustrative control categories'],
     ['Purchasing value', 'NGN 14,754,723,040', 'Synthetic sample purchasing value'],
     ['Potential exposure', 'NGN 148,489,249', 'Illustrative exposure · not confirmed loss']
+  ] : [
+    ['Purchase orders', '—', 'Upload company purchase-order data'],
+    ['Orders with findings', '—', 'Calculated after company analysis'],
+    ['Issue categories', '—', 'Calculated from uploaded company records'],
+    ['Purchasing value', 'Not available', 'No company analysis has been uploaded'],
+    ['Potential exposure', 'Not available', 'No company analysis has been uploaded']
   ];
   if (metricsHost) {
     metricsHost.replaceChildren();
@@ -525,14 +536,14 @@ function renderExecutiveOverview() {
   const exposurePanel = chartsHost.querySelector('.exposure');
   const riskPanel = chartsHost.querySelector('.risk');
   if (exposurePanel) {
-    const eyebrow = exposurePanel.querySelector('.eyebrow'); if (eyebrow) eyebrow.textContent = isCompany ? 'SUPPLIER EXPOSURE' : 'DEMO · SUPPLIER EXPOSURE';
+    const eyebrow = exposurePanel.querySelector('.eyebrow'); if (eyebrow) eyebrow.textContent = isCompany ? 'SUPPLIER EXPOSURE' : isDemo ? 'DEMO · SUPPLIER EXPOSURE' : 'COMPANY DATA · SUPPLIER EXPOSURE';
     const heading = exposurePanel.querySelector('h2'); if (heading) heading.textContent = 'Potential exposure by supplier';
-    const pill = exposurePanel.querySelector('.pill'); if (pill) pill.textContent = isCompany ? 'Latest uploaded analysis' : 'Synthetic sample';
+    const pill = exposurePanel.querySelector('.pill'); if (pill) pill.textContent = isCompany ? 'Latest uploaded analysis' : isDemo ? 'Synthetic sample' : 'Awaiting company upload';
     const chart = exposurePanel.querySelector('.chart');
     if (chart) {
       chart.replaceChildren();
       const suppliers = (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6);
-      if (!isCompany) {
+      if (isDemo) {
         [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',22289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
       }
       if (!suppliers.length) {
@@ -551,7 +562,7 @@ function renderExecutiveOverview() {
     }
   }
   if (riskPanel) {
-    const eyebrow=riskPanel.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent=isCompany?'FINDINGS DISTRIBUTION':'DEMO · FINDINGS DISTRIBUTION';
+    const eyebrow=riskPanel.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent=isCompany?'FINDINGS DISTRIBUTION':isDemo?'DEMO · FINDINGS DISTRIBUTION':'COMPANY DATA · FINDINGS DISTRIBUTION';
     const heading=riskPanel.querySelector('h2');if(heading)heading.textContent='Issue categories';
     const wrap=riskPanel.querySelector('.donut-wrap');
     if(wrap){
@@ -559,7 +570,7 @@ function renderExecutiveOverview() {
       const findings=currentAnalysis?.findings||[];
       const grouped=new Map((summary.categoryDistribution||[]).map((item)=>[String(item.category||'Other'),Number(item.count)||0]));
       if(!grouped.size) findings.forEach((finding)=>{const label=String(finding.category||finding.title||'Other');grouped.set(label,(grouped.get(label)||0)+1);});
-      const entries=isCompany?[...grouped.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5):[['Delivery variance',3],['Price movement',2],['Approval delays',1]];
+      const entries=isCompany?[...grouped.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5):isDemo?[['Delivery variance',3],['Price movement',2],['Approval delays',1]]:[];
       const total=entries.reduce((sum,item)=>sum+item[1],0);
       const donut=document.createElement('div');donut.className='donut';
       const center=document.createElement('div');const count=document.createElement('b');count.textContent=String(isCompany?(summary.findings??currentAnalysis.findingCount??findings.length):6);
@@ -582,30 +593,54 @@ function renderExecutiveOverview() {
       ['Orders linked to products',currentAnalysis.relationships?.ordersToProducts],
       ['Orders linked to branches',currentAnalysis.relationships?.ordersToBranches],
       ['Orders linked to price amendments',currentAnalysis.relationships?.ordersToPriceAmendments]
-    ]:[
+    ]:isDemo?[
       ['Purchase orders ↔ goods receipts','Sample relationship'],
       ['Purchase orders ↔ supplier invoices','Sample relationship'],
       ['Supplier invoices ↔ payments','Sample relationship'],
       ['Purchase orders ↔ product master','Sample relationship'],
       ['Purchase orders ↔ branches','Sample relationship'],
       ['Purchase orders ↔ price amendments','Sample relationship']
+    ]:[
+      ['Purchase orders ↔ goods receipts','Not yet analysed'],
+      ['Purchase orders ↔ supplier invoices','Not yet analysed'],
+      ['Supplier invoices ↔ payments','Not yet analysed'],
+      ['Purchase orders ↔ product master','Not yet analysed'],
+      ['Purchase orders ↔ branches','Not yet analysed'],
+      ['Purchase orders ↔ price amendments','Not yet analysed']
     ];
     links.forEach(([label,value])=>{
       const item=document.createElement('div');item.className='relationship-item';
       const name=document.createElement('span');name.textContent=label;
-      const count=document.createElement('b');count.textContent=isCompany?Number(value||0).toLocaleString()+' matched':'Illustrative';
+      const count=document.createElement('b');count.textContent=isCompany?Number(value||0).toLocaleString()+' matched':isDemo?'Illustrative':'Awaiting upload';
       item.append(name,count);relationshipHost.append(item);
     });
   }
-  if(relationshipMode) relationshipMode.textContent=isCompany?'Latest company upload':'Demo · synthetic links';
+  if(relationshipMode) relationshipMode.textContent=isCompany?'Latest company upload':isDemo?'Demo · synthetic links':'Company · awaiting upload';
   const notice=document.querySelector('.notice');
   if(notice) notice.textContent=isCompany
     ? 'LIVE COMPANY ANALYSIS · Figures below are calculated from the latest successful upload saved to this Jira project. Potential exposure is not confirmed loss.'
-    : 'DEMO WORKSPACE · Synthetic sample figures only. Upload company datasets to replace this overview with your own analysis.';
+    : isDemo ? 'DEMO WORKSPACE · Synthetic sample figures only. This workspace is read-only and separate from uploaded company data.'
+      : 'COMPANY WORKSPACE · No company dataset has been uploaded yet. Demo figures are not shown in this workspace.';
 }
+
+function setWorkspaceMode(mode) {
+  if (!['company', 'demo'].includes(mode)) return;
+  activeWorkspaceMode = mode;
+  companyModeButton?.classList.toggle('active', mode === 'company');
+  demoModeButton?.classList.toggle('active', mode === 'demo');
+  companyModeButton?.setAttribute('aria-pressed', String(mode === 'company'));
+  demoModeButton?.setAttribute('aria-pressed', String(mode === 'demo'));
+  if (activeView === 'overview') renderExecutiveOverview();
+  else if (activeView !== 'analysis') renderTable(activeView);
+  if (mode === 'company' && !currentAnalysis) notify('Company workspace is ready. Upload datasets to populate it.');
+}
+
+companyModeButton?.addEventListener('click', () => setWorkspaceMode('company'));
+demoModeButton?.addEventListener('click', () => setWorkspaceMode('demo'));
 
 function setView(nextView) {
   if (!labels[nextView]) return;
+  activeView = nextView;
   title.textContent = labels[nextView];
   document.querySelectorAll('.nav-item').forEach((button) => {
     const isCurrent = button.dataset.view === nextView;
@@ -701,6 +736,7 @@ async function loadContext() {
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
+    setWorkspaceMode(currentAnalysis ? 'company' : activeWorkspaceMode);
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
@@ -874,6 +910,7 @@ function renderUploadView() {
       const saved=await invoke('saveProcurementAnalysis',{analysis:savePayload});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||savePayload),findings:(saved.analysis?.findings||compactFindings),findingCount:analysis.findings.length};
+      setWorkspaceMode('company');
       renderExecutiveOverview();
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
