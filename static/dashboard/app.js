@@ -714,9 +714,25 @@ function renderUploadView() {
     submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
       const analysis=analyseProcurementDatasets(files);
-      const saved=await invoke('saveProcurementAnalysis',{analysis});
+      const evidenceUploads=[];
+      const compactFindings=analysis.findings.map((finding)=> {
+        const records=Array.isArray(finding.evidenceRecords)?finding.evidenceRecords:[];
+        const chunkCount=Math.ceil(records.length/100);
+        for(let chunkIndex=0;chunkIndex<chunkCount;chunkIndex+=1) evidenceUploads.push({findingId:finding.id,chunkIndex,records:records.slice(chunkIndex*100,(chunkIndex+1)*100)});
+        const {evidenceRecords,...compact}=finding;
+        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:chunkCount};
+      });
+      status.textContent='Saving evidence-backed findings securely…';
+      for(let index=0;index<evidenceUploads.length;index+=1) {
+        const chunk=evidenceUploads[index];
+        const result=await invoke('saveProcurementEvidenceChunk',chunk);
+        if(!result?.success) throw new Error(result?.error||'A supporting evidence chunk could not be saved. The previous analysis has been retained.');
+        status.textContent='Saving supporting evidence '+(index+1)+' of '+evidenceUploads.length+'…';
+      }
+      const savePayload={...analysis,findings:compactFindings};
+      const saved=await invoke('saveProcurementAnalysis',{analysis:savePayload});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
-      currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
+      currentAnalysis={...(saved.analysis||savePayload),findings:(saved.analysis?.findings||compactFindings),findingCount:analysis.findings.length};
       status.textContent='Analysis complete · '+analysis.datasetCount+' datasets · '+analysis.rowCount.toLocaleString()+' rows reviewed.';
       renderAnalysisResults(resultHost,currentAnalysis);
       notify('Multi-dataset procurement analysis saved to this Jira project.');
