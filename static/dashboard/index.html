@@ -12,14 +12,12 @@
   <div class="shell">
     <aside class="sidebar">
       <div class="sidebar-top"><a class="brand" href="#" aria-label="Seepsight home"><span class="brand-mark">S</span><span>Seepsight<small>INTELLIGENCE</small></span></a><button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-navigation" aria-label="Open navigation"><span aria-hidden="true">☰</span><span class="menu-toggle-label">Menu</span></button></div>
-      <div class="workspace-label">WORKSPACE</div>
+      <div class="workspace-label">MAIN MENU</div>
       <nav class="nav" id="main-navigation" aria-label="Main navigation">
-        <button class="nav-item active" data-view="overview" aria-current="page"><span aria-hidden="true">◫</span> Overview</button>
-        <button class="nav-item" data-view="analysis"><span aria-hidden="true">⇧</span> Analyse data</button>
-        <button class="nav-item" data-view="investigations"><span aria-hidden="true">⌕</span> Investigations</button>
-        <button class="nav-item" data-view="findings"><span aria-hidden="true">◈</span> Findings</button>
-        <button class="nav-item" data-view="suppliers"><span aria-hidden="true">▤</span> Suppliers</button>
-        <button class="nav-item" data-view="actions"><span aria-hidden="true">✓</span> Actions</button>
+        <div class="nav-group" aria-label="Workspace"><button class="nav-item active" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span> Overview</button></div>
+        <div class="nav-group"><div class="nav-group-label">ANALYSIS</div><button class="nav-item" data-view="analysis"><span aria-hidden="true">⇧</span> Analyse data</button></div>
+        <div class="nav-group"><div class="nav-group-label">REVIEW</div><button class="nav-item" data-view="findings"><span aria-hidden="true">◈</span> Findings</button><button class="nav-item" data-view="suppliers"><span aria-hidden="true">▤</span> Suppliers</button></div>
+        <div class="nav-group"><div class="nav-group-label">WORKFLOW</div><button class="nav-item" data-view="investigations"><span aria-hidden="true">⌕</span> Investigations</button><button class="nav-item" data-view="actions"><span aria-hidden="true">✓</span> Actions</button></div>
       </nav>
       <div class="sidebar-bottom"><div class="connection"><i></i><span id="connection-label" role="status" aria-live="polite" data-state="checking">Checking Forge connection…</span></div><div class="user"><div class="avatar">DB</div><div><b>Workspace</b><small>Procurement intelligence</small></div></div></div>
     </aside>
