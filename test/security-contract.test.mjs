@@ -204,7 +204,7 @@ test('live company dashboard and Rovo never fall back to demo rows after an uplo
   assert.match(dashboard, /const isLiveWorkspace = activeWorkspaceMode === 'company'/);
   assert.match(dashboard, /const isLive = activeWorkspaceMode === 'company'/);
   assert.match(dashboard, /const isDemo = activeWorkspaceMode === 'demo'/);
-  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(demoRows\[viewName\] \|\| \[\]\)/);
+  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(isDemo && viewName === 'investigations' \? \[\] : \(demoRows\[viewName\] \|\| \[\]\)\)/);
   assert.match(dashboard, /COMPANY WORKSPACE · No company dataset has been uploaded yet/);
   assert.match(dashboard, /if \(isOverview\) renderExecutiveOverview\(\)/);
   assert.match(dashboard, /LIVE COMPANY ANALYSIS/);
