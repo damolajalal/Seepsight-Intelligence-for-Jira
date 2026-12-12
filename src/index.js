@@ -635,7 +635,7 @@ async function loadJiraInvestigation(project, saved) {
 
 async function getDemoInvestigationStorageKey(project) {
   if (!project?.cloudId || !project?.projectKey) return null;
-  return 'procurement-investigation:demo:' + project.cloudId + ':' + project.projectKey;
+  return 'procurement-investigation:demo:v2:' + project.cloudId + ':' + project.projectKey;
 }
 
 async function loadDemoJiraInvestigation(project) {
@@ -644,7 +644,7 @@ async function loadDemoJiraInvestigation(project) {
   const existing = await kvs.get(storageKey);
   if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
   const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
-  if (!response.ok) return { issueKey: existing.issueKey, analysisId: 'synthetic-demo', findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length, summary: 'Seepsight synthetic demo investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true, demo: true };
+  if (!response.ok) return { issueKey: existing.issueKey, analysisId: 'synthetic-demo-v2', findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length, summary: 'Seepsight synthetic demo investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true, demo: true };
   const issue = await response.json();
   return {
     issueKey: existing.issueKey,
@@ -693,7 +693,7 @@ async function createDemoProcurementInvestigation(payload, context) {
       'SEEPSIGHT SYNTHETIC DEMO — CONSOLIDATED PROCUREMENT INVESTIGATION',
       'This Jira issue demonstrates the same investigation workflow used by the company workspace. All records below are synthetic and are not evidence about a real company or supplier.',
       'One Jira investigation covers every detailed finding currently available in the synthetic fixture.',
-      'Aggregate demo summary reports ' + DEMO_PROCUREMENT.summary.totalIssues + ' issue groups, but only ' + findings.length + ' individually documented findings are available in this fixture. No missing finding details have been invented.',
+      'The synthetic demo fixture documents ' + findings.length + ' individually documented findings across ' + DEMO_PROCUREMENT.summary.totalIssues + ' issue groups.',
       'Purchase orders reviewed: ' + DEMO_PROCUREMENT.summary.totalOrders.toLocaleString(),
       'Orders with findings: ' + DEMO_PROCUREMENT.summary.ordersWithIssues.toLocaleString(),
       'Potential exposure: ' + DEMO_PROCUREMENT.summary.currency + ' ' + DEMO_PROCUREMENT.summary.potentialExposure.toLocaleString(),
