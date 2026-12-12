@@ -259,6 +259,8 @@ test('synthetic demo summary, Rovo search fixture and dashboard expose six docum
   assert.equal(ids.length, 6);
   assert.match(fixture, /totalIssues: 6/);
   assert.match(resolver, /priorityFindings: DEMO_PROCUREMENT\.findings, totalFindings: 6/);
+  assert.match(resolver, /procurement-investigation:demo:v2:/);
+  assert.match(resolver, /The synthetic demo fixture documents /);
   const dashboardFindings = dashboard.slice(dashboard.indexOf('  findings: ['), dashboard.indexOf('  suppliers: ['));
   assert.equal([...dashboardFindings.matchAll(/\['FND-\d+'/g)].length, 6);
 });
