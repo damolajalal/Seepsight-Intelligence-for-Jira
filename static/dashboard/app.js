@@ -262,8 +262,9 @@ async function renderTable(viewName) {
     statusPanel.append(statusHeading, statusText);
     secondaryView.prepend(statusPanel);
 
+    let assignPanel = null;
     if (currentAnalysis) {
-      const assignPanel = document.createElement('div');
+      assignPanel = document.createElement('div');
       assignPanel.className = 'investigation-assign';
       const assignLabel = document.createElement('label');
       assignLabel.textContent = 'Assign investigation to';
@@ -342,8 +343,9 @@ async function renderTable(viewName) {
       try {
         const result = await invoke('getProcurementInvestigation', { workspaceMode: 'live' });
         if (result?.error) throw new Error(result.error);
-        statusPanel.replaceChildren(statusHeading);
+        statusPanel.replaceChildren(statusHeading, assignPanel);
         if (!result?.investigation) {
+          assignPanel?.remove();
           statusText.textContent = 'No consolidated Jira investigation exists yet. Open Findings and create one when the analysis is ready.';
           statusPanel.append(statusText);
         } else {
