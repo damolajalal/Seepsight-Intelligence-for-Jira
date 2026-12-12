@@ -401,7 +401,7 @@ export function analyseProcurementDatasets(files) {
   for (const order of orders) {
     const supplier = String(order.supplier || '').trim();
     const orderDate = dateValue(order.date), promised = dateValue(order.promised);
-    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const matchingReceipts = matchingReceiptsForOrder(order);
     const actualDates = matchingReceipts.map((receipt) => dateValue(receipt.date)).filter(Boolean);
     if (!supplier || !orderDate || !promised || !actualDates.length) continue;
     const actual = new Date(Math.max(...actualDates.map((date) => date.getTime())));
