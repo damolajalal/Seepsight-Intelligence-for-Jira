@@ -94,7 +94,8 @@ modules:
           title: Workspace mode
           type: string
           required: false
-          description: Use live for the uploaded company analysis.\n    - key: create-procurement-investigation
+          description: Use live for the uploaded company analysis.
+    - key: create-procurement-investigation
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
