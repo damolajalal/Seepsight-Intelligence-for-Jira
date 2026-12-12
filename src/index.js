@@ -366,7 +366,8 @@ resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => 
   if (!key || !/^upload-[A-Za-z0-9_-]{1,80}$/.test(uploadId) || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(findingId)
     || !Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 10000
     || !Array.isArray(records) || records.length > 100
-    || records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))) {
+    || records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))
+    || JSON.stringify(records).length * 2 > 200 * 1024) {
     return { success: false, error: 'The supporting evidence chunk is invalid.' };
   }
   try {
