@@ -333,3 +333,21 @@ test('joins product, branch and price-amendment datasets to purchase orders', ()
   assert.equal(stock.evidence.linkedPurchaseOrders[0].poId, 'PO-9');
   assert.equal(result.warnings.some((warning) => /dedicated control checks are not yet enabled/.test(warning)), false);
 });
+
+
+test('keeps top supplier exposure in the compact executive summary', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-A', Supplier: 'Alpha', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-B', Supplier: 'Beta', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-A', 'Accepted Qty': 5 },
+      { 'PO Number': 'PO-B', 'Accepted Qty': 8 }
+    ] }
+  ]);
+  assert.equal(result.summary.topSuppliers[0].supplier, 'Alpha');
+  assert.equal(result.summary.topSuppliers[0].potentialExposure, 500);
+  assert.equal(result.summary.topSuppliers[1].supplier, 'Beta');
+  assert.equal(result.summary.topSuppliers[1].potentialExposure, 200);
+});
