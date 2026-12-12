@@ -170,3 +170,25 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
+
+
+test('live company dashboard and Rovo never fall back to demo rows after an upload', async () => {
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /const isLiveWorkspace = Boolean\(currentAnalysis\)/);
+  assert.match(dashboard, /const isLive = hasLocalAnalysis \|\| workspaceData\.mode === 'live'/);
+  assert.match(dashboard, /if \(isOverview\) renderExecutiveOverview\(\)/);
+  assert.match(dashboard, /LIVE COMPANY ANALYSIS/);
+  assert.match(dashboard, /DEMO WORKSPACE/);
+});
+
+test('analysis storage commits the active metadata pointer only after all finding and evidence chunks', async () => {
+  const resolver = await read('../src/index.js');
+  const start = resolver.indexOf("resolver.define('saveProcurementAnalysis'");
+  const end = resolver.indexOf("resolver.define('createFindingIssue'", start);
+  const save = resolver.slice(start, end);
+  const pointer = save.indexOf('await kvs.set(key, metadata)');
+  assert.ok(pointer > 0);
+  assert.ok(save.indexOf('await Promise.all', save.indexOf('const evidenceWrites')) < pointer);
+  assert.match(save.slice(pointer), /const firstPage = chunks\.flat\(\)\.slice\(0, FINDING_PAGE_SIZE\)/);
+  assert.doesNotMatch(save.slice(pointer), /readFindingPage\(/);
+});
