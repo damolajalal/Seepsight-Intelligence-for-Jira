@@ -32,6 +32,19 @@ export async function invoke(resolverName, payload = {}) {
     savedProcurementAnalysis = payload.analysis;
     return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
   }
+  if (resolverName === 'getProcurementFindingEvidence') {
+    const finding = (savedProcurementAnalysis?.findings || []).find((item) => item.id === payload.findingId);
+    if (!finding) return { records: [], total: 0, error: 'The finding could not be found in this project.' };
+    const offset = Math.max(0, Number(payload.offset || 0));
+    const limit = Math.min(100, Math.max(1, Number(payload.limit || 50)));
+    const firstChunk = Math.floor(offset / 100);
+    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
+    const records = [];
+    for (let index = firstChunk; index <= lastChunk; index += 1) {
+      records.push(...(savedEvidenceChunks.get(`${finding.id}:${index}`) || []));
+    }
+    return { records: records.slice(offset % 100, offset % 100 + limit), total: Number(finding.evidenceRecordCount || records.length), offset };
+  }
   if (resolverName === 'getProcurementAnalysisPage') {
     const offset = Number(payload.offset || 0);
     return { findings: (savedProcurementAnalysis?.findings || []).slice(offset, offset + 100), offset, total: savedProcurementAnalysis?.findings?.length || 0 };
