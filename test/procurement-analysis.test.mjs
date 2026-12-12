@@ -41,3 +41,17 @@ test('supplier risk is aggregated without inventing findings for clean rows', ()
   assert.equal(result.findings.length, 1);
   assert.equal(result.suppliers[0].risk, 'Medium');
 });
+
+import { getEvidenceChunkWindow } from '../src/evidence-pagination.mjs';
+
+test('evidence pagination follows variable-sized chunks without skipping records', () => {
+  const sizes = [3, 2, 4];
+  assert.deepEqual(getEvidenceChunkWindow(sizes, 0, 4), { firstChunk: 0, lastChunk: 1, skip: 0 });
+  assert.deepEqual(getEvidenceChunkWindow(sizes, 3, 4), { firstChunk: 1, lastChunk: 2, skip: 0 });
+  assert.deepEqual(getEvidenceChunkWindow(sizes, 5, 3), { firstChunk: 2, lastChunk: 2, skip: 0 });
+  assert.equal(getEvidenceChunkWindow(sizes, 9, 5), null);
+});
+
+test('evidence pagination starts at the correct offset inside a storage chunk', () => {
+  assert.deepEqual(getEvidenceChunkWindow([4, 3, 2], 2, 4), { firstChunk: 0, lastChunk: 1, skip: 2 });
+});

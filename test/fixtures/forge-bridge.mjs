@@ -4,6 +4,7 @@ const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
 let jiraLinked = false;
 let savedProcurementAnalysis = null;
+const savedEvidenceChunks = new Map();
 
 export const view = {
   async getContext() {
@@ -19,9 +20,31 @@ export async function invoke(resolverName, payload = {}) {
     return { status: 'scaffold' };
   }
   if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'saveProcurementEvidenceChunk') {
+    const { uploadId, findingId, chunkIndex, records } = payload;
+    if (!/^upload-[A-Za-z0-9_-]{1,80}$/.test(String(uploadId || '')) || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(String(findingId || '')) || !Number.isInteger(chunkIndex) || !Array.isArray(records) || records.length > 100) {
+      return { success: false, error: 'The supporting evidence chunk is invalid.' };
+    }
+    savedEvidenceChunks.set(`${uploadId}:${findingId}:${chunkIndex}`, records);
+    return { success: true, findingId, chunkIndex, count: records.length };
+  }
   if (resolverName === 'saveProcurementAnalysis') {
     savedProcurementAnalysis = payload.analysis;
+    savedEvidenceChunks.forEach((_, key) => { if (!key.startsWith(`${payload.analysis.evidenceUploadId}:`)) savedEvidenceChunks.delete(key); });
     return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
+  }
+  if (resolverName === 'getProcurementFindingEvidence') {
+    const finding = (savedProcurementAnalysis?.findings || []).find((item) => item.id === payload.findingId);
+    if (!finding) return { records: [], total: 0, error: 'The finding could not be found in this project.' };
+    const offset = Math.max(0, Number(payload.offset || 0));
+    const limit = Math.min(100, Math.max(1, Number(payload.limit || 50)));
+    const firstChunk = Math.floor(offset / 100);
+    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
+    const records = [];
+    for (let index = firstChunk; index <= lastChunk; index += 1) {
+      records.push(...(savedEvidenceChunks.get(`${savedProcurementAnalysis?.evidenceUploadId}:${finding.id}:${index}`) || []));
+    }
+    return { records: records.slice(offset % 100, offset % 100 + limit), total: Number(finding.evidenceRecordCount || records.length), offset };
   }
   if (resolverName === 'getProcurementAnalysisPage') {
     const offset = Number(payload.offset || 0);

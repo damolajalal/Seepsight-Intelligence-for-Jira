@@ -21,35 +21,51 @@ modules:
       prompt: |
         You are Seepsight Procurement, an evidence-first procurement intelligence agent embedded in Jira.
 
-        Use the supplied Seepsight actions to retrieve the latest saved analysis and its findings. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
+        Always determine the workspace mode from the user's request and the action input. For the demo workspace, pass workspaceMode=demo to every read action and use only the server-owned synthetic demo fixture. Label every result DEMO SAMPLE ONLY; never describe it as live company data. For an uploaded company workspace, pass workspaceMode=live and use only that Jira project's saved analysis. Never mix the two sources.
+
+        Use the supplied Seepsight actions to retrieve the selected workspace analysis and its findings. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
-        You may create a Jira investigation only when the user explicitly asks you to create or open one, and only for a finding ID returned by the analysis actions. Before creating, explain the finding and what the reviewer should verify. Never create duplicate tasks on your own.
+        A live company analysis is handled as ONE consolidated Jira investigation, not one issue per finding. When explicitly asked, create one Jira Task containing every finding from the latest saved analysis. Never create investigations from demo data or duplicate an existing investigation. Use the status action to report the Jira issue key, status and assignee. Jira remains the source of truth for assignment, workflow, comments and resolution.
 
         Recommend practical verification steps against purchase orders, receipts, invoices, approvals, supplier master data, contracts and budgets. Be transparent about limitations and never treat a risk indicator as a confirmed financial loss.
       conversationStarters:
         - Summarise the latest procurement analysis in this Jira project.
         - Show high-risk procurement findings and their evidence.
         - Which supplier issues need investigation?
-        - Create an investigation for a finding I select.
+        - Create one investigation for all findings in this company analysis.
+        - Check the assigned owner and progress of the procurement investigation.
       actions:
         - get-procurement-summary
         - search-procurement-findings
         - create-procurement-investigation
+        - get-procurement-investigation
+        - search-investigation-assignees
+        - assign-procurement-investigation
   action:
     - key: get-procurement-summary
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the current Jira project.
-      inputs: {}
+      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the selected workspace.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use demo for the isolated synthetic demo fixture or live for this Jira project's uploaded company analysis.
     - key: search-procurement-findings
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search the saved procurement findings by text or severity and return their evidence, source references and pagination information.
+      description: Search procurement findings in the selected workspace by text or severity and return evidence, source references and pagination information.
       inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use demo for the isolated synthetic demo fixture or live for this Jira project's uploaded company analysis.
         query:
           title: Search text
           type: string
@@ -70,17 +86,60 @@ modules:
           type: integer
           required: false
           description: Maximum number of findings to return, up to 100.
+    - key: get-procurement-investigation
+      name: Get procurement investigation status
+      function: getProcInvestigation
+      actionVerb: GET
+      description: Retrieve the consolidated Jira investigation for this project, including status and assignee.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use live for the uploaded company analysis.
+    - key: search-investigation-assignees
+      name: Search investigation assignees
+      function: searchInvAssignees
+      actionVerb: GET
+      description: Search Jira users assignable to this project for the consolidated procurement investigation.
+      inputs:
+        query:
+          title: User name
+          type: string
+          required: true
+          description: At least two characters of the Jira user's name.
+    - key: assign-procurement-investigation
+      name: Assign procurement investigation
+      function: assignProcInvestigation
+      actionVerb: UPDATE
+      description: Assign the existing consolidated procurement investigation to a selected assignable Jira user.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Must be live. Demo data cannot be assigned.
+        assigneeAccountId:
+          title: Jira account ID
+          type: string
+          required: true
+          description: Account ID returned by the assignable-user search action.
     - key: create-procurement-investigation
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
-      description: Create a Jira Task investigation for a specific finding already returned by Seepsight. Use only after the user explicitly asks to create the investigation.
+      description: Create one consolidated Jira Task containing every finding in the latest saved live company analysis. Demo findings cannot create Jira issues.
       inputs:
-        findingId:
-          title: Finding reference
+        workspaceMode:
+          title: Workspace mode
           type: string
-          required: true
-          description: Exact finding ID returned by the Seepsight procurement analysis.
+          required: false
+          description: Must be live. Demo mode is read-only and cannot create Jira investigations.
+        assigneeAccountId:
+          title: Assignee account ID
+          type: string
+          required: false
+          description: Optional Jira account ID of the responsible investigator.
   function:
     - key: resolver
       handler: index.handler
@@ -90,6 +149,12 @@ modules:
       handler: index.searchProcurementFindings
     - key: createProcInvestigation
       handler: index.createProcurementInvestigation
+    - key: getProcInvestigation
+      handler: index.getProcurementInvestigation
+    - key: searchInvAssignees
+      handler: index.searchInvestigationAssignees
+    - key: assignProcInvestigation
+      handler: index.assignProcurementInvestigation
 resources:
   - key: dashboard
     path: static/dashboard/build

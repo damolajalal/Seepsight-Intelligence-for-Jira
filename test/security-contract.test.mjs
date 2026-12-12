@@ -42,6 +42,37 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
+test('consolidated investigation includes every saved finding and rejects demo data', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /for \(let offset = 0; offset < total; offset \+= FINDING_PAGE_SIZE\)/);
+  assert.match(resolver, /findings\.length !== total/);
+  assert.match(resolver, /SEEPSIGHT CONSOLIDATED PROCUREMENT INVESTIGATION/);
+  assert.match(resolver, /One Jira investigation covers every finding/);
+  assert.match(resolver, /descriptionText\.length > 28000/);
+  assert.doesNotMatch(resolver, /descriptionText\.slice\(0, 28000\)/);
+  assert.match(resolver, /procurement-investigation:/);
+  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
+  assert.match(resolver, /getProcurementInvestigation/);
+});
+
+test('consolidated Jira investigation supports project-scoped assignee search and assignment', async () => {
+  const [resolver, manifest, dashboard] = await Promise.all([
+    read('../src/index.js'),
+    read('../manifest.yml'),
+    read('../static/dashboard/app.js')
+  ]);
+  assert.match(resolver, /export async function searchInvestigationAssignees/);
+  assert.match(resolver, /user\/assignable\/search/);
+  assert.match(resolver, /export async function assignProcurementInvestigation/);
+  assert.match(resolver, /issue\/\$\{investigation\.issueKey\}\/assignee/);
+  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
+  assert.match(manifest, /key: search-investigation-assignees/);
+  assert.match(manifest, /key: assign-procurement-investigation/);
+  assert.match(dashboard, /searchInvestigationAssignees/);
+  assert.match(dashboard, /assignProcurementInvestigation/);
+  assert.match(dashboard, /Assign investigation to/);
+});
+
 test('Rovo uses native Forge agent actions without an external connector', async () => {
   const [manifest, resolver] = await Promise.all([
     read('../manifest.yml'),
@@ -51,9 +82,11 @@ test('Rovo uses native Forge agent actions without an external connector', async
   assert.match(manifest, /key: get-procurement-summary/);
   assert.match(manifest, /key: search-procurement-findings/);
   assert.match(manifest, /key: create-procurement-investigation/);
+  assert.match(manifest, /key: get-procurement-investigation/);
   assert.match(resolver, /export async function getProcurementSummary/);
   assert.match(resolver, /export async function searchProcurementFindings/);
   assert.match(resolver, /export async function createProcurementInvestigation/);
+  assert.match(resolver, /export async function getProcurementInvestigation/);
   assert.doesNotMatch(manifest, /rovo:agentConnector|seepsight-a2a-endpoint|seepsight-cloudflare|seepsight-rovo-api/);
   assert.doesNotMatch(manifest, /read:app-user-token/);
 });
@@ -157,4 +190,48 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(workflow, /forge install --upgrade --site seepsight\.atlassian\.net --product Jira --environment development/);
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
+});
+
+
+test('live company dashboard and Rovo never fall back to demo rows after an upload', async () => {
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /const isLiveWorkspace = activeWorkspaceMode === 'company'/);
+  assert.match(dashboard, /const isLive = activeWorkspaceMode === 'company'/);
+  assert.match(dashboard, /const isDemo = activeWorkspaceMode === 'demo'/);
+  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(demoRows\[viewName\] \|\| \[\]\)/);
+  assert.match(dashboard, /COMPANY WORKSPACE · No company dataset has been uploaded yet/);
+  assert.match(dashboard, /if \(isOverview\) renderExecutiveOverview\(\)/);
+  assert.match(dashboard, /LIVE COMPANY ANALYSIS/);
+  assert.match(dashboard, /DEMO WORKSPACE/);
+});
+
+test('evidence chunk resolver enforces bounded payload size and variable chunk metadata', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /JSON\.stringify\(records\)\.length \* 2 > 200 \* 1024/);
+  assert.match(resolver, /evidenceChunkSizes: Array\.isArray\(finding\?\.evidenceChunkSizes\)/);
+  assert.match(resolver, /getEvidenceChunkWindow\(chunkSizes, offset, limit\)/);
+});
+
+test('manual Jira investigation creation uses only a saved company finding and is idempotent', async () => {
+  const resolver = await read('../src/index.js');
+  const start = resolver.indexOf("resolver.define('createFindingIssue'");
+  const end = resolver.indexOf('const DEMO_PROCUREMENT', start);
+  const create = resolver.slice(start, end);
+  assert.match(create, /getAnalysisKey\(context\)/);
+  assert.match(create, /readFindingById\(analysisKey, saved, findingId\)/);
+  assert.doesNotMatch(create, /const finding = payload\?\.finding/);
+  assert.match(create, /procurement-investigation:/);
+  assert.match(create, /already exists for/);
+});
+
+test('analysis storage commits the active metadata pointer only after all finding and evidence chunks', async () => {
+  const resolver = await read('../src/index.js');
+  const start = resolver.indexOf("resolver.define('saveProcurementAnalysis'");
+  const end = resolver.indexOf("resolver.define('createFindingIssue'", start);
+  const save = resolver.slice(start, end);
+  const pointer = save.indexOf('await kvs.set(key, metadata)');
+  assert.ok(pointer > 0);
+  assert.ok(save.indexOf('await Promise.all', save.indexOf('const evidenceWrites')) < pointer);
+  assert.match(save.slice(pointer), /const firstPage = chunks\.flat\(\)\.slice\(0, FINDING_PAGE_SIZE\)/);
+  assert.doesNotMatch(save.slice(pointer), /readFindingPage\(/);
 });

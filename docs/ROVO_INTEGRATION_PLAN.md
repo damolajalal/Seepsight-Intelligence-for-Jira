@@ -1,3 +1,5 @@
+> **Current delivery status (12 December 2026):** Phase 1 Jira-native procurement ingestion and analysis is the active priority. Keep the existing `rovo:agent` (Seepsight Procurement) intact while Phase 1 is validated. The Assignable Rovo Agent (`rovo:agentConnector`) and A2A endpoint are a later phase; they are not considered deployed or available until the manifest, secure endpoint, FIT authentication, user permissions, assignment, @mention, Rovo Chat, polling and tenant-isolation tests all pass. The external Hub/Cloudflare sync is paused and must not block Phase 1. Live uploaded company analysis and the synthetic demo remain separate. Do not deploy, pair, or claim the connector is live based only on this design document.
+
 # Rovo integration plan
 
 Status: Assignable Agent architecture selected for implementation. No Rovo connector is enabled or deployed yet.

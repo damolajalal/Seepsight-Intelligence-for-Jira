@@ -2,6 +2,8 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
+import { getEvidenceChunkWindow } from './evidence-pagination.mjs';
+import { filterProcurementFindings } from './procurement-search.mjs';
 import {
   getIssueLoadError,
   isValidJiraIssueKey,
@@ -219,8 +221,9 @@ function compactAnalysisFinding(finding) {
     supplierNames: Array.isArray(finding?.supplierNames) ? finding.supplierNames.slice(0, 200) : [String(finding?.supplier || 'Unspecified supplier')],
     affectedRecords: Math.max(1, Number(finding?.affectedRecords || finding?.evidenceRecords?.length || 1)),
     sourceFiles: Array.isArray(finding?.sourceFiles) ? finding.sourceFiles.slice(0, 100) : (finding?.sourceFile ? [finding.sourceFile] : []),
-    evidenceRecordCount: Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1,
+    evidenceRecordCount: Number.isFinite(Number(finding?.evidenceRecordCount)) ? Number(finding.evidenceRecordCount) : (Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1),
     evidenceChunkCount: Number(finding?.evidenceChunkCount || 0),
+    evidenceChunkSizes: Array.isArray(finding?.evidenceChunkSizes) ? finding.evidenceChunkSizes.map((size) => Math.max(0, Math.min(100, Math.floor(Number(size) || 0)))) : [],
     sourceDataset: finding?.sourceDataset || null,
     sourceFile: finding?.sourceFile || null,
     sourceRow: finding?.sourceRow ?? null,
@@ -268,13 +271,34 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   if (!Array.isArray(metadata?.findingChunks)) return (metadata?.analysis?.findings || []).slice(start, end);
   const descriptors = metadata.findingChunks;
   const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > start);
-  const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:findings:${item.index}`)));
+  const findingsPrefix = metadata.findingsUploadId ? `${key}:uploads:${metadata.findingsUploadId}:findings:` : `${key}:findings:`;
+  const loaded = await Promise.all(relevant.map((item) => kvs.get(`${findingsPrefix}${item.index}`)));
   const all = [];
   relevant.forEach((descriptor, index) => {
     const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
     all.push(...chunk.map((finding, row) => ({ finding, position: descriptor.start + row })));
   });
   return all.filter((item) => item.position >= start && item.position < end).sort((a, b) => a.position - b.position).map((item) => item.finding);
+}
+
+async function readFindingById(key, metadata, findingId) {
+  if (!Array.isArray(metadata?.findingChunks)) {
+    return (metadata?.analysis?.findings || []).find((finding) => finding.id === findingId) || null;
+  }
+  const findingsPrefix = metadata.findingsUploadId
+    ? `${key}:uploads:${metadata.findingsUploadId}:findings:`
+    : `${key}:findings:`;
+  const descriptors = metadata.findingChunks;
+  for (let index = 0; index < descriptors.length; index += 20) {
+    const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) =>
+      kvs.get(`${findingsPrefix}${item.index}`)
+    ));
+    for (const chunk of batch) {
+      const finding = (Array.isArray(chunk) ? chunk : []).find((item) => item.id === findingId);
+      if (finding) return finding;
+    }
+  }
+  return null;
 }
 
 resolver.define('getProcurementAnalysis', async ({ context }) => {
@@ -313,20 +337,45 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   try {
     const saved = await kvs.get(key);
     if (!saved?.analysis) return { records: [], total: 0 };
-    const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
-    const finding = findings.find((item) => item.id === findingId);
+    const finding = await readFindingById(key, saved, findingId);
     if (!finding) return { records: [], total: 0, error: 'The finding could not be found in this project.' };
     const total = Number(finding.evidenceRecordCount || 1);
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 50)));
     if (!finding.evidenceChunkCount) return { records: [finding.evidence || {}].slice(offset, offset + limit), total };
-    const firstChunk = Math.floor(offset / 100);
-    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
-    const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${key}:evidence:${findingId}:${firstChunk + index}`)));
+    const chunkSizes = Array.isArray(finding.evidenceChunkSizes) && finding.evidenceChunkSizes.length
+      ? finding.evidenceChunkSizes
+      : Array.from({ length: Number(finding.evidenceChunkCount) || 0 }, (_, index) => index === Number(finding.evidenceChunkCount) - 1 ? Math.max(0, total - index * 100) : 100);
+    const window = getEvidenceChunkWindow(chunkSizes, offset, limit);
+    if (!window) return { records: [], total, offset };
+    const { firstChunk, lastChunk, skip } = window;
+    const evidencePrefix = saved.evidenceUploadId ? `${key}:evidence:${saved.evidenceUploadId}:` : `${key}:evidence:`;
+    const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${evidencePrefix}${findingId}:${firstChunk + index}`)));
     const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
-    return { records: records.slice(offset % 100, offset % 100 + limit), total, offset };
+    return { records: records.slice(skip, skip + limit), total, offset };
   } catch {
     return { records: [], total: 0, error: 'Supporting evidence could not be loaded. Please try again.' };
+  }
+});
+
+resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const findingId = String(payload?.findingId || '');
+  const uploadId = String(payload?.uploadId || '');
+  const chunkIndex = Number(payload?.chunkIndex);
+  const records = payload?.records;
+  if (!key || !/^upload-[A-Za-z0-9_-]{1,80}$/.test(uploadId) || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(findingId)
+    || !Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 10000
+    || !Array.isArray(records) || records.length > 100
+    || records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))
+    || JSON.stringify(records).length * 2 > 200 * 1024) {
+    return { success: false, error: 'The supporting evidence chunk is invalid.' };
+  }
+  try {
+    await kvs.set(`${key}:evidence:${uploadId}:${findingId}:${chunkIndex}`, records);
+    return { success: true, findingId, chunkIndex, count: records.length };
+  } catch {
+    return { success: false, error: 'Jira could not store a supporting evidence chunk. Please retry the upload.' };
   }
 });
 
@@ -341,7 +390,11 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const orderedFindings = [...analysis.findings].sort((a, b) => (severityRank[b?.severity] || 0) - (severityRank[a?.severity] || 0));
   const evidenceChunksByFinding = new Map();
   for (const finding of orderedFindings) evidenceChunksByFinding.set(String(finding.id), makeEvidenceChunks(finding.evidenceRecords || []));
-  const chunks = makeFindingChunks(orderedFindings.map((finding) => ({ ...finding, evidenceChunkCount: evidenceChunksByFinding.get(String(finding.id))?.length || 0 })));
+  const chunks = makeFindingChunks(orderedFindings.map((finding) => ({
+    ...finding,
+    evidenceRecordCount: Number.isFinite(Number(finding.evidenceRecordCount)) ? Number(finding.evidenceRecordCount) : (finding.evidenceRecords || []).length,
+    evidenceChunkCount: evidenceChunksByFinding.get(String(finding.id))?.length || Math.max(0, Math.floor(Number(finding.evidenceChunkCount) || 0))
+  })));
   const descriptors = [];
   let start = 0;
   chunks.forEach((chunk, index) => {
@@ -359,19 +412,23 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   try {
     for (let index = 0; index < chunks.length; index += 20) {
       await Promise.all(chunks.slice(index, index + 20).map((chunk, offset) =>
-        kvs.set(`${key}:findings:${index + offset}`, chunk)
+        kvs.set(`${key}:${/^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? `uploads:${analysis.evidenceUploadId}:findings:` : 'findings:'}${index + offset}`, chunk)
       ));
     }
     const evidenceWrites = [];
     for (const [findingId, evidenceChunks] of evidenceChunksByFinding.entries()) evidenceChunks.forEach((chunk, index) => evidenceWrites.push({ findingId, index, chunk }));
     for (let index = 0; index < evidenceWrites.length; index += 20) {
       await Promise.all(evidenceWrites.slice(index, index + 20).map(({ findingId, index: chunkIndex, chunk }) =>
-        kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
+        kvs.set(`${key}:${/^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? `evidence:${analysis.evidenceUploadId}:` : 'evidence:'}${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const uploadId = /^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? analysis.evidenceUploadId : null;
+    const metadata = { analysis: compact, evidenceUploadId: uploadId, findingsUploadId: uploadId, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
     await kvs.set(key, metadata);
-    const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
+    // The metadata write is the commit point. Do not perform a fallible storage read
+    // after switching the active pointer: a read failure must not report a failed
+    // upload after the new analysis has already replaced the previous one.
+    const firstPage = chunks.flat().slice(0, FINDING_PAGE_SIZE);
     return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
@@ -380,11 +437,24 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
   const projectKey = context?.extension?.project?.key;
-  const finding = payload?.finding;
-  if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
-    return { success: false, error: 'A valid project and procurement finding are required.' };
+  const analysisKey = getAnalysisKey(context);
+  const findingId = String(payload?.finding?.id || '').trim();
+  if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !findingId) {
+    return { success: false, error: 'A valid project and saved procurement finding are required.' };
   }
   try {
+    const saved = await kvs.get(analysisKey);
+    if (!saved?.analysis) return { success: false, error: 'Upload a company procurement analysis before creating an investigation.' };
+    const finding = await readFindingById(analysisKey, saved, findingId);
+    if (!finding) return { success: false, error: 'That finding is not part of the latest saved company analysis.' };
+    const cloudId = context?.cloudId;
+    const idempotencyKey = cloudId ? `procurement-investigation:${cloudId}:${projectKey}:${findingId}` : null;
+    if (idempotencyKey) {
+      const existing = await kvs.get(idempotencyKey);
+      if (existing?.issueKey && isValidJiraIssueKey(existing.issueKey)) {
+        return { success: true, issueKey: existing.issueKey, findingId, existing: true, message: `Investigation ${existing.issueKey} already exists for ${findingId}.` };
+      }
+    }
     const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`);
     if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project.' };
     const project = await projectResponse.json();
@@ -395,24 +465,55 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
     if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
     const evidenceText = JSON.stringify(finding.evidence || {});
     const description = { type: 'doc', version: 1, content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from an uploaded project dataset. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from the latest uploaded project analysis. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || finding.evidenceRecordCount || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
       { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${evidenceText}` }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'The full affected-record register is retained in the Seepsight finding evidence view, including source file and row references.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the signed purchase order, invoice, delivery confirmation, goods-received note and approved price schedule. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
     ] };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title}`.slice(0, 250), description } })
+      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title || finding.category}`.slice(0, 250), description } })
     });
     if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create this investigation issue.' };
     const created = await createdResponse.json();
-    return { success: true, issueKey: created.key, message: `Investigation ${created.key} created in ${projectKey}.` };
+    if (idempotencyKey && isValidJiraIssueKey(created.key)) {
+      try { await kvs.set(idempotencyKey, { issueKey: created.key, createdAt: new Date().toISOString() }); } catch { /* Jira issue creation remains successful if the idempotency record cannot be stored. */ }
+    }
+    return { success: true, issueKey: created.key, findingId, message: `Investigation ${created.key} created in ${projectKey}.` };
   } catch {
     return { success: false, error: 'Jira investigation creation failed. Please try again.' };
   }
 });
 
+
+
+const DEMO_PROCUREMENT = Object.freeze({
+  mode: 'DEMO SAMPLE ONLY',
+  project: 'SAMPLE',
+  summary: {
+    totalOrders: 2437,
+    ordersWithIssues: 1013,
+    totalIssues: 6,
+    totalSpend: 14754723040,
+    potentialExposure: 148489249,
+    currency: 'NGN'
+  },
+  datasets: [
+    { name: 'orders.csv', type: 'CSV', rows: 2437 },
+    { name: 'approvals.csv', type: 'CSV', rows: 7836 },
+    { name: 'invoices.csv', type: 'CSV', rows: 2486 },
+    { name: 'payments.csv', type: 'CSV', rows: 2341 },
+    { name: 'receipts.csv', type: 'CSV', rows: 2719 },
+    { name: 'suppliers.csv', type: 'CSV', rows: 39 }
+  ],
+  findings: [
+    { id: 'FND-108', title: 'Delivered quantity below purchase order', category: 'Delivery variance', severity: 'High', supplier: 'Northstar Supplies', affectedRecords: 4, status: 'Evidence review', reference: 'PO-SAMPLE-108', sourceFiles: ['orders.csv', 'receipts.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-108', orderedQuantity: 100, receivedQuantity: 80, source: 'Illustrative linked order and receipt records', sourceRows: ['orders.csv:109', 'receipts.csv:84'], approvalTrail: 'Sample approval record present; verify authorised quantity against signed documents.' } },
+    { id: 'FND-106', title: 'Unit price increased across repeat orders', category: 'Price movement', severity: 'Medium', supplier: 'Greenfield Trading', affectedRecords: 2, status: 'Needs validation', reference: 'PO-SAMPLE-106', sourceFiles: ['orders.csv', 'invoices.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-106', orderUnitPrice: 1250, invoiceUnitPrice: 1400, currency: 'NGN', sourceRows: ['orders.csv:107', 'invoices.csv:93'], approvalTrail: 'Price amendment and approval must be verified before concluding a variance is unauthorised.' } },
+    { id: 'FND-102', title: 'Approval took longer than target', category: 'Process delay', severity: 'Medium', supplier: 'Westline Partners', affectedRecords: 3, status: 'Open', reference: 'REQ-SAMPLE-102', sourceFiles: ['requisitions.csv', 'approvals.csv'], evidence: { requisition: 'REQ-SAMPLE-102', sourceRows: ['requisitions.csv:103', 'approvals.csv:221'], approvalTrail: 'Illustrative approval timestamps indicate a review delay; confirm applicable service target and complete workflow history.' } }
+  ],
+  disclaimer: 'This is synthetic demonstration data only. It is not a live company analysis, confirmed loss, or proof of misconduct. Verify every illustrative record against source documents.'
+});
 
 function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
@@ -424,6 +525,7 @@ function getRovoProjectContext(payload, context) {
 }
 
 export async function getProcurementSummary(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { ...DEMO_PROCUREMENT, priorityFindings: DEMO_PROCUREMENT.findings, totalFindings: 3, datasetCount: DEMO_PROCUREMENT.datasets.length, warnings: ['Synthetic fixture only; do not use as evidence about a real supplier or company.'] };
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
   try {
@@ -448,58 +550,80 @@ export async function getProcurementSummary(payload, context) {
 }
 
 export async function searchProcurementFindings(payload, context) {
+  if (payload?.workspaceMode === 'demo') {
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
+    const query = String(payload?.query || '').trim().toLowerCase();
+    const severity = String(payload?.severity || '').trim().toLowerCase();
+    const filtered = DEMO_PROCUREMENT.findings.filter((finding) => (!severity || finding.severity.toLowerCase() === severity) && (!query || [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence)].join(' ').toLowerCase().includes(query)));
+    const findings = filtered.slice(offset, offset + limit);
+    const nextOffset = offset + findings.length;
+    return { mode: DEMO_PROCUREMENT.mode, findings, offset, nextOffset, total: filtered.length, hasMore: nextOffset < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
+  }
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
-    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
-    const query = String(payload?.query || '').trim().toLowerCase();
-    const severity = String(payload?.severity || '').trim().toLowerCase();
-    const findings = await readFindingPage(project.key, saved, offset, limit);
-    const filtered = findings.filter((finding) => {
-      const matchesSeverity = !severity || String(finding.severity || '').toLowerCase() === severity;
-      const searchable = [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence || {})].join(' ').toLowerCase();
-      return matchesSeverity && (!query || searchable.includes(query));
-    });
-    const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
-    return { findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
+    const totalStored = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
+    const allMatches = [];
+    // Search every persisted finding page before applying result pagination. Filtering
+    // only the requested storage page silently hid matches in later pages.
+    for (let offset = 0; offset < totalStored; offset += FINDING_PAGE_SIZE) {
+      const page = await readFindingPage(project.key, saved, offset, FINDING_PAGE_SIZE);
+      allMatches.push(...filterProcurementFindings(page, {
+        query: payload?.query,
+        severity: payload?.severity,
+        limit: FINDING_PAGE_SIZE
+      }).findings);
+    }
+    return filterProcurementFindings(allMatches, payload);
   } catch {
     return { findings: [], error: 'Procurement findings could not be retrieved.' };
   }
 }
 
-export async function createProcurementInvestigation(payload, context) {
+
+async function loadJiraInvestigation(project, saved) {
+  const analysisId = String(saved?.evidenceUploadId || saved?.updatedAt || saved?.analysis?.createdAt || 'current-analysis');
+  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
+  const existing = storageKey ? await kvs.get(storageKey) : null;
+  if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
+  if (!response.ok) return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: 'Existing Jira investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true };
+  const issue = await response.json();
+  return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: issue.fields?.summary || 'Seepsight procurement investigation', status: issue.fields?.status?.name || 'Unknown', assignee: issue.fields?.assignee?.displayName || 'Unassigned', assigneeAccountId: issue.fields?.assignee?.accountId || null, updated: issue.fields?.updated || null, dueDate: issue.fields?.duedate || null };
+}
+
+export async function getProcurementInvestigation(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { investigation: null, message: 'Demo data cannot be used as company evidence.' };
   const project = getRovoProjectContext(payload, context);
-  const findingId = String(payload?.findingId || '').trim();
-  if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
-    return { success: false, error: 'A valid Jira project and finding reference are required.' };
-  }
-  const investigationKey = project.cloudId
-    ? `procurement-investigation:${project.cloudId}:${project.projectKey}:${findingId}`
-    : null;
+  if (!project.key) return { investigation: null, error: 'Open this action from the Seepsight Jira project.' };
   try {
-    if (investigationKey) {
-      const existing = await kvs.get(investigationKey);
-      if (existing?.issueKey && isValidJiraIssueKey(existing.issueKey)) {
-        return { success: true, issueKey: existing.issueKey, findingId, existing: true, message: `Investigation ${existing.issueKey} already exists for ${findingId}.` };
-      }
-    }
+    const saved = await kvs.get(project.key);
+    if (!saved?.analysis) return { investigation: null, message: 'Upload a company analysis first.' };
+    return { investigation: await loadJiraInvestigation(project, saved) };
+  } catch {
+    return { investigation: null, error: 'The Jira investigation could not be loaded.' };
+  }
+}
+
+export async function createProcurementInvestigation(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
+  const project = getRovoProjectContext(payload, context);
+  if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
+  try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No procurement analysis is saved in this Jira project.' };
-    let finding = null;
-    const descriptors = saved.findingChunks || [];
-    for (let index = 0; index < descriptors.length && !finding; index += 20) {
-      const batch = await Promise.all(descriptors.slice(index, index + 20).map((item) => kvs.get(`${project.key}:findings:${item.index}`)));
-      for (const chunk of batch) {
-        finding = (Array.isArray(chunk) ? chunk : []).find((item) => item.id === findingId) || null;
-        if (finding) break;
-      }
-    }
-    if (!finding && !saved.findingChunks) finding = (saved.analysis.findings || []).find((item) => item.id === findingId) || null;
-    if (!finding) return { success: false, error: 'That finding reference was not found in the saved analysis.' };
-
+    const analysisId = String(saved.evidenceUploadId || saved.updatedAt || saved.analysis?.createdAt || 'current-analysis');
+    const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
+    const existing = await loadJiraInvestigation(project, saved);
+    if (existing) return { success: true, ...existing, existing: true, message: 'Investigation ' + existing.issueKey + ' already exists for this project analysis.' };
+    const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
+    if (!total) return { success: false, error: 'There are no detected findings to investigate.' };
+    const findings = [];
+    for (let offset = 0; offset < total; offset += FINDING_PAGE_SIZE) findings.push(...await readFindingPage(project.key, saved, offset, FINDING_PAGE_SIZE));
+    if (findings.length !== total) return { success: false, error: 'Not all findings could be loaded. No Jira issue was created; please retry.' };
     const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${project.projectKey}`);
     if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project or your permissions.' };
     const jiraProject = await projectResponse.json();
@@ -508,26 +632,74 @@ export async function createProcurementInvestigation(payload, context) {
     const types = await typesResponse.json();
     const taskType = Array.isArray(types) ? types.find((item) => item?.name?.toLowerCase() === 'task' && item?.id) : null;
     if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
-    const description = { type: 'doc', version: 1, content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator created for human investigation. This is not a confirmed loss or proof of misconduct.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Finding: ${finding.id} | Category: ${finding.category} | Severity: ${finding.severity} | Affected records: ${finding.affectedRecords || finding.evidenceRecordCount || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier]).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${JSON.stringify(finding.evidence || {})}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'Open the Seepsight finding to review the complete supporting-record register, including source file and row references.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the source purchase order, invoice, receipt, approval and supplier records. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
-    ] };
+    const lines = findings.map((f, i) => (i + 1) + '. ' + f.id + ' — ' + (f.title || f.category) + ' | Severity: ' + f.severity + ' | Suppliers: ' + ((f.supplierNames || [f.supplier]).filter(Boolean).join(', ') || 'Not specified') + ' | Affected records: ' + (f.affectedRecords || f.evidenceRecordCount || 0) + ' | Sources: ' + ((f.sourceFiles || []).join(', ') || 'Not specified') + ' | Reference: ' + (f.reference || 'Not specified'));
+    const descriptionText = [
+      'SEEPSIGHT CONSOLIDATED PROCUREMENT INVESTIGATION',
+      'One Jira investigation covers every finding in this uploaded analysis. Findings remain separately identifiable below.',
+      'Evidence-led review only; this is not a confirmed loss or proof of misconduct.',
+      'Analysis reference: ' + analysisId,
+      'Datasets: ' + ((saved.analysis.datasets || []).map((d) => d.name).join(', ') || 'Not specified'),
+      'Source rows analysed: ' + Number(saved.analysis.rowCount || 0).toLocaleString(),
+      'Total findings: ' + findings.length, '', ...lines, '',
+      'INVESTIGATION GUIDANCE',
+      'Verify each finding against supporting purchase orders, invoices, receipts, approvals, contracts and supplier records. Record missing evidence, conclusions and corrective actions. Distinguish potential exposure from confirmed loss.'
+    ].join('\n');
+    if (descriptionText.length > 28000) return { success: false, error: 'This analysis contains too much finding detail for one Jira issue description. No issue was created; reduce the analysis size or split the source data before retrying.' };
+    const description = { type: 'doc', version: 1, content: descriptionText.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line.slice(0, 3000) }] : [] })) };
+    const fields = { project: { id: String(jiraProject.id) }, issuetype: { id: String(taskType.id) }, summary: ('Seepsight procurement investigation — ' + findings.length + ' finding(s)').slice(0, 250), description };
+    const assigneeAccountId = String(payload?.assigneeAccountId || '').trim();
+    if (assigneeAccountId && assigneeAccountId.length <= 128) fields.assignee = { accountId: assigneeAccountId };
     const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
-      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { project: { id: String(jiraProject.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight investigation: ${finding.title || finding.category}`.slice(0, 250), description } })
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields })
     });
-    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : 'Jira could not create the investigation task.' };
+    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : createdResponse.status === 400 ? 'Jira rejected the investigation fields. Check the assignee and project configuration.' : 'Jira could not create the consolidated investigation.' };
     const created = await createdResponse.json();
-    if (investigationKey && isValidJiraIssueKey(created.key)) {
-      try { await kvs.set(investigationKey, { issueKey: created.key, createdAt: new Date().toISOString() }); } catch { /* Jira issue creation remains successful if the idempotency record cannot be stored. */ }
+    if (!isValidJiraIssueKey(created?.key)) return { success: false, error: 'Jira did not return a valid investigation reference.' };
+    if (storageKey) {
+      try { await kvs.set(storageKey, { issueKey: created.key, analysisId, findingCount: findings.length, createdAt: new Date().toISOString() }); } catch { /* Jira is the source of truth. */ }
     }
-    return { success: true, issueKey: created.key, findingId, message: `Investigation ${created.key} created for ${findingId}.` };
+    return { success: true, issueKey: created.key, findingCount: findings.length, analysisId, message: 'One Jira investigation ' + created.key + ' was created with all ' + findings.length + ' findings.' };
   } catch {
-    return { success: false, error: 'The Jira investigation could not be created. Please try again.' };
+    return { success: false, error: 'The consolidated Jira investigation could not be created. Please retry.' };
   }
 }
+
+
+
+export async function searchInvestigationAssignees(payload, context) {
+  const project = getRovoProjectContext(payload, context);
+  const query = String(payload?.query || '').trim().slice(0, 100);
+  if (!project.projectKey || query.length < 2) return { users: [] };
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=${project.projectKey}&query=${query}&maxResults=20`);
+    if (!response.ok) return { users: [], error: 'Could not search assignable Jira users. Check project permissions.' };
+    const users = await response.json();
+    return { users: (Array.isArray(users) ? users : []).filter((u) => u?.accountId && u?.displayName).map((u) => ({ accountId: u.accountId, displayName: u.displayName, emailAddress: u.emailAddress || '' })) };
+  } catch { return { users: [], error: 'Jira users could not be loaded.' }; }
+}
+
+export async function assignProcurementInvestigation(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo investigations cannot be assigned.' };
+  const project = getRovoProjectContext(payload, context);
+  const accountId = String(payload?.assigneeAccountId || '').trim();
+  if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee.' };
+  try {
+    const saved = await kvs.get(project.key);
+    if (!saved?.analysis) return { success: false, error: 'No saved company analysis exists in this project.' };
+    const investigation = await loadJiraInvestigation(project, saved);
+    if (!investigation?.issueKey) return { success: false, error: 'Create the consolidated investigation before assigning it.' };
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${investigation.issueKey}/assignee`, {
+      method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId })
+    });
+    if (!response.ok) return { success: false, error: response.status === 403 ? 'You do not have permission to assign this Jira issue.' : 'Jira could not assign the investigation. Confirm that the selected user is assignable.' };
+    return { success: true, issueKey: investigation.issueKey, assigneeAccountId: accountId, message: 'Investigation ' + investigation.issueKey + ' assigned successfully.' };
+  } catch { return { success: false, error: 'The Jira investigation could not be assigned.' }; }
+}
+
+resolver.define('searchInvestigationAssignees', async ({ payload, context }) => searchInvestigationAssignees(payload, context));
+resolver.define('assignProcurementInvestigation', async ({ payload, context }) => assignProcurementInvestigation(payload, context));
+
+resolver.define('createProcurementInvestigation', async ({ payload, context }) => createProcurementInvestigation(payload, context));
+resolver.define('getProcurementInvestigation', async ({ payload, context }) => getProcurementInvestigation(payload, context));
 
 export const handler = resolver.getDefinitions();

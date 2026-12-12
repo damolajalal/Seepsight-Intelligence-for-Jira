@@ -6,6 +6,7 @@ const DATASETS = {
       supplier: ['supplier','supplier_name','vendor','vendor_name','payee'],
       supplierId: ['supplier_id','vendor_id','vendor_code'],
       product: ['product','product_name','item','item_description','sku','material'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code','material_code'],
       quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
       unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
       total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
@@ -15,7 +16,8 @@ const DATASETS = {
       contractId: ['contract_id','agreement_id'],
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center'],
-      branchId: ['branch_id','site_id','location_id'],
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code'],
+      branch: ['branch','branch_name','site','location'],
       category: ['category','commodity_category'],
       requisitionId: ['requisition_id','requisition_number','request_id'],
       status: ['po_status','order_status']
@@ -27,6 +29,7 @@ const DATASETS = {
       poId: ['po_id','po_number','purchase_order','order_id'],
       receiptId: ['receipt_id','grn_number','grn','goods_receipt_id'],
       supplierId: ['supplier_id','vendor_id'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code'],
       product: ['product','product_name','item','sku','material'],
       received: ['received_qty','quantity_received','delivered_qty','qty_received','grn_qty'],
       accepted: ['accepted_qty','quantity_accepted','approved_qty'],
@@ -99,7 +102,7 @@ const DATASETS = {
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center'],
       category: ['category','commodity_category'],
-      branchId: ['branch_id','site_id','location_id']
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code']
     }
   },
   requisitions: {
@@ -137,7 +140,7 @@ const DATASETS = {
   products: {
     label: 'Products / items',
     aliases: {
-      productId: ['product_id','sku','item_id','material_id'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code','material_code'],
       product: ['product','product_name','item','description','material'],
       unitPrice: ['standard_unit_cost','unit_cost','standard_price'],
       reorder: ['reorder_level','reorder_point','minimum_stock']
@@ -146,7 +149,7 @@ const DATASETS = {
   inventory: {
     label: 'Inventory / stock',
     aliases: {
-      productId: ['product_id','sku','item_id'],
+      productId: ['product_id','sku','item_id','item_code','stock_code'],
       product: ['product','product_name','item'],
       onHand: ['stock_on_hand','quantity_on_hand','on_hand','available_stock'],
       reorder: ['reorder_level','reorder_point','minimum_stock'],
@@ -167,7 +170,7 @@ const DATASETS = {
   branches: {
     label: 'Branches / locations',
     aliases: {
-      branchId: ['branch_id','site_id','location_id'],
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code'],
       branch: ['branch','branch_name','site','location'],
       region: ['region','state','province']
     }
@@ -176,10 +179,10 @@ const DATASETS = {
     label: 'PO price amendments',
     aliases: {
       amendmentId: ['amendment_id','price_amendment_id'],
-      poId: ['po_id','po_number','purchase_order'],
+      poId: ['po_id','po_number','purchase_order','purchase_order_id','order_id','po_no'],
       contractId: ['contract_id','agreement_id'],
-      originalPrice: ['original_unit_price','old_unit_price'],
-      amendedPrice: ['amended_unit_price','new_unit_price','revised_price'],
+      originalPrice: ['original_unit_price','old_unit_price','original_price','previous_unit_price','before_unit_price'],
+      amendedPrice: ['amended_unit_price','new_unit_price','revised_price','updated_unit_price','new_price'],
       approvalStatus: ['approval_status','amendment_status','status'],
       effectiveDate: ['effective_date','amendment_date']
     }
@@ -187,7 +190,7 @@ const DATASETS = {
   market_prices: {
     label: 'Market prices',
     aliases: {
-      productId: ['product_id','sku','item_id'],
+      productId: ['product_id','sku','item_id','item_code','stock_code'],
       product: ['product','product_name','item','commodity'],
       marketPrice: ['market_price','benchmark_price','reference_price'],
       currency: ['currency','currency_code'],
@@ -210,7 +213,7 @@ const REQUIRED_FIELDS = {
   returns: ['returnId', 'supplierId'],
   budgets: ['amount', 'start', 'end', 'status', 'currency']
 };
-const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals', 'inventory', 'requisitions', 'returns', 'budgets']);
+const ACTIVE_DATASET_CHECKS = new Set(['orders', 'receipts', 'invoices', 'payments', 'suppliers', 'contracts', 'approvals', 'inventory', 'requisitions', 'returns', 'budgets', 'products', 'branches', 'price_amendments']);
 
 const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 const key = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -349,11 +352,28 @@ export function analyseProcurementDatasets(files) {
     const poKey = key(order.poId);
     if (poKey) { const group = ordersByPo.get(poKey) || []; group.push(order); ordersByPo.set(poKey, group); }
   }
+  const ambiguousReceiptMatches = new Set();
+  const matchingReceiptsForOrder = (order) => {
+    const samePoOrders = ordersByPo.get(key(order.poId)) || [];
+    const orderProductId = key(order.productId), orderProduct = key(order.product);
+    return (receiptsByPo.get(key(order.poId)) || []).filter((receipt) => {
+      const receiptProductId = key(receipt.productId), receiptProduct = key(receipt.product);
+      if (samePoOrders.length > 1) {
+        if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
+        if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
+        ambiguousReceiptMatches.add(String(order.poId || ''));
+        return false;
+      }
+      if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
+      if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
+      return true;
+    });
+  };
   const asOf = new Date();
   for (const order of orders) {
     const promised = dateValue(order.promised);
     if (!promised) continue;
-    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const matchingReceipts = matchingReceiptsForOrder(order);
     const actualDates = matchingReceipts.map((r) => dateValue(r.date)).filter(Boolean);
     if (actualDates.length) {
       const latest = new Date(Math.max(...actualDates.map((d) => d.getTime())));
@@ -361,7 +381,7 @@ export function analyseProcurementDatasets(files) {
         const daysLate = Math.ceil((latest - promised) / 86400000);
         push('Late delivery', `Purchase order ${order.poId || ''} arrived ${daysLate} day(s) after its promised date`, order.supplier, order.poId, { promisedDate: order.promised, latestReceiptDate: latest.toISOString().slice(0,10), daysLate, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
       }
-    } else if (tables.receipts && promised < asOf) {
+    } else if (tables.receipts && promised < asOf && !ambiguousReceiptMatches.has(String(order.poId || ''))) {
       const daysOverdue = Math.floor((asOf - promised) / 86400000);
       push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
     }
@@ -373,7 +393,18 @@ export function analyseProcurementDatasets(files) {
       }, 0);
       const ordered = num(order.quantity);
       if (receiptConfirmed && ordered !== null && accepted < ordered && promised < asOf) {
-        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+        const shortfall = ordered - accepted;
+        const unitPrice = num(order.unitPrice);
+        const potentialExposure = unitPrice !== null && shortfall > 0 ? shortfall * unitPrice : null;
+        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, {
+          orderedQuantity: ordered,
+          acceptedReceiptQuantity: accepted,
+          shortfall,
+          unitPrice,
+          potentialExposure,
+          currency: order.currency || null,
+          receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow }))
+        }, 'orders', order);
       }
     }
   }
@@ -381,7 +412,7 @@ export function analyseProcurementDatasets(files) {
   for (const order of orders) {
     const supplier = String(order.supplier || '').trim();
     const orderDate = dateValue(order.date), promised = dateValue(order.promised);
-    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const matchingReceipts = matchingReceiptsForOrder(order);
     const actualDates = matchingReceipts.map((receipt) => dateValue(receipt.date)).filter(Boolean);
     if (!supplier || !orderDate || !promised || !actualDates.length) continue;
     const actual = new Date(Math.max(...actualDates.map((date) => date.getTime())));
@@ -553,10 +584,23 @@ export function analyseProcurementDatasets(files) {
   for (const group of returnGroups.values()) {
     if (group.length >= 2) for (const record of group) push('Repeated supplier returns', `${group.length} distinct return records are linked to supplier ${record.supplier || record.supplierId}`, record.supplier || record.supplierId, record.returnId, { returnCount: group.length, returnIds: group.map((item) => item.returnId) }, 'returns', record);
   }
+  const productMaster = new Map((tables.products || []).filter((item) => key(item.productId)).map((item) => [key(item.productId), item]));
+  const branchMaster = new Map((tables.branches || []).filter((item) => key(item.branchId)).map((item) => [key(item.branchId), item]));
   for (const inventory of tables.inventory || []) {
     const stock = num(inventory.onHand), threshold = num(inventory.reorder), snapshot = dateValue(inventory.date);
     if (stock === null || threshold === null || !snapshot || stock < 0 || threshold < 0 || stock > threshold) continue;
-    push('Inventory at or below reorder level', `Stock for ${inventory.product || inventory.productId || 'an item'} is at or below its reorder threshold`, inventory.supplier || inventory.product || inventory.productId, inventory.productId, { productId: inventory.productId || null, product: inventory.product || null, stockOnHand: stock, reorderLevel: threshold, shortfallToReorder: threshold - stock, asOfDate: inventory.date }, 'inventory', inventory);
+    const product = productMaster.get(key(inventory.productId)) || (tables.products || []).find((item) => key(item.product) === key(inventory.product));
+    const linkedOrders = orders.filter((order) => key(order.productId) && key(order.productId) === key(inventory.productId));
+    push('Inventory at or below reorder level', `Stock for ${product?.product || inventory.product || inventory.productId || 'an item'} is at or below its reorder threshold`, inventory.supplier || inventory.product || product?.product || inventory.productId, inventory.productId, {
+      productId: inventory.productId || null,
+      product: product?.product || inventory.product || null,
+      productMasterReference: product?._sourceRow ? { file: product._file, row: product._sourceRow } : null,
+      linkedPurchaseOrders: linkedOrders.map((order) => ({ poId: order.poId, supplier: order.supplier, file: order._file, row: order._sourceRow })),
+      stockOnHand: stock,
+      reorderLevel: threshold,
+      shortfallToReorder: threshold - stock,
+      asOfDate: inventory.date
+    }, 'inventory', inventory);
   }
   const requisitionStatuses = new Map();
   for (const requisition of tables.requisitions || []) {
@@ -633,6 +677,36 @@ export function analyseProcurementDatasets(files) {
     const contractDateComparable = (!start && !end) || (Boolean(orderDate) && (!start || orderDate >= start) && (!end || orderDate <= end));
     if (poPrice !== null && contractPrice !== null && poPrice > contractPrice && contractDateComparable) push('Contract price variance', `Purchase order ${order.poId || ''} exceeds its linked contract unit price`, order.supplier || contract.supplier, order.poId, { purchaseOrderUnitPrice: poPrice, contractUnitPrice: contractPrice, variancePerUnit: poPrice - contractPrice, contractId: order.contractId }, 'orders', order);
   }
+  const amendmentsByPo = new Map();
+  for (const amendment of tables.price_amendments || []) {
+    const po = key(amendment.poId);
+    if (!po) continue;
+    const group = amendmentsByPo.get(po) || [];
+    group.push(amendment);
+    amendmentsByPo.set(po, group);
+  }
+  for (const order of orders) {
+    const amendments = amendmentsByPo.get(key(order.poId)) || [];
+    if (amendments.length !== 1) continue;
+    const amendment = amendments[0];
+    const status = String(amendment.approvalStatus || '').trim().toLowerCase();
+    const original = num(amendment.originalPrice), amended = num(amendment.amendedPrice), poPrice = num(order.unitPrice), quantity = num(order.quantity);
+    const approved = ['approved','authorised','authorized','accepted'].includes(status);
+    if (!status || approved || original === null || amended === null || poPrice === null || amended <= original || poPrice < amended) continue;
+    const potentialExposure = quantity !== null && quantity > 0 ? (amended - original) * quantity : null;
+    push('Purchase price change without approved amendment', `Purchase order ${order.poId || ''} uses a revised unit price while its linked amendment is ${status}`, order.supplier, order.poId, {
+      amendmentId: amendment.amendmentId || null,
+      amendmentStatus: amendment.approvalStatus,
+      originalUnitPrice: original,
+      amendedUnitPrice: amended,
+      purchaseOrderUnitPrice: poPrice,
+      quantity,
+      potentialExposure,
+      currency: order.currency || null,
+      amendmentSourceFile: amendment._file || null,
+      amendmentSourceRow: amendment._sourceRow || null
+    }, 'orders', order);
+  }
   const supplierStatus = new Map(suppliers.map((r) => [key(r.supplierId || r.supplier), r.status]));
   for (const order of orders) {
     const status = supplierStatus.get(key(order.supplierId || order.supplier));
@@ -669,6 +743,9 @@ export function analyseProcurementDatasets(files) {
     item.flags = findings.filter((finding) => (finding.supplierNames || [finding.supplier]).includes(item.supplier)).length;
     item.risk = item.flags ? 'Review needed' : 'No flags detected';
   }
+  for (const poId of ambiguousReceiptMatches) {
+    if (poId) warnings.push(`Purchase order ${poId} has multiple product lines but its receipt records do not contain a matching product identifier; quantity reconciliation was skipped for ambiguous receipt rows.`);
+  }
   if (!tables.orders) warnings.push('Purchase-order dataset is missing. Upload the orders file to enable cross-dataset reconciliation.');
   if (tables.invoices && !tables.receipts) warnings.push('Goods-receipt dataset is missing; invoice quantity matching was not run.');
   if (tables.invoices && !tables.payments) warnings.push('Payment dataset is missing; payment reconciliation was not run.');
@@ -676,11 +753,54 @@ export function analyseProcurementDatasets(files) {
   const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
+  const orderReferencesWithFindings = new Set();
+  for (const finding of findings) {
+    for (const record of finding.evidenceRecords || []) {
+      const reference = record.reference || record.evidence?.purchaseOrder || record.evidence?.poId;
+      const orderLinkedDataset = ['orders', 'invoices', 'payments', 'receipts'].includes(record.sourceDataset);
+      if (reference && reference !== 'Not supplied' && (orderLinkedDataset || record.evidence?.purchaseOrder || record.evidence?.poId)) {
+        orderReferencesWithFindings.add(key(reference));
+      }
+    }
+  }
+  const orderSpend = orders.reduce((sum, order) => sum + (num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0))), 0);
+  const summaryCurrency = currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null;
   return {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
+    relationships: {
+      ordersToReceipts: orders.filter((order) => matchingReceiptsForOrder(order).length > 0).length,
+      ordersToInvoices: orders.filter((order) => key(order.poId) && invoices.some((invoice) => key(invoice.poId) === key(order.poId)
+        && (!(ordersByPo.get(key(order.poId)) || []).length || (ordersByPo.get(key(order.poId)) || []).length === 1
+          || (key(order.productId) && key(invoice.productId) && key(order.productId) === key(invoice.productId))
+          || (key(order.product) && key(invoice.product) && key(order.product) === key(invoice.product))))).length,
+      invoicesToPayments: invoices.filter((invoice) => key(invoice.invoiceId) && payments.some((payment) => key(payment.invoiceId) && key(payment.invoiceId) === key(invoice.invoiceId))).length,
+      ordersToSuppliers: orders.filter((order) => key(order.supplierId || order.supplier) && suppliers.some((supplier) => key(supplier.supplierId || supplier.supplier) === key(order.supplierId || order.supplier))).length,
+      ordersToContracts: orders.filter((order) => key(order.contractId) && contracts.some((contract) => key(contract.contractId) === key(order.contractId))).length,
+      ordersToApprovals: orders.filter((order) => key(order.poId) && (tables.approvals || []).some((approval) => key(approval.poId) === key(order.poId))).length,
+      ordersToRequisitions: orders.filter((order) => key(order.requisitionId) && (tables.requisitions || []).some((req) => key(req.requisitionId) === key(order.requisitionId))).length,
+      ordersToProducts: orders.filter((order) => (key(order.productId) && (tables.products || []).some((product) => key(product.productId) === key(order.productId)))
+        || (key(order.product) && (tables.products || []).some((product) => key(product.product) === key(order.product)))).length,
+      ordersToBranches: orders.filter((order) => (key(order.branchId) && branchMaster.has(key(order.branchId)))
+        || (key(order.branch) && (tables.branches || []).some((branch) => key(branch.branch) === key(order.branch)))).length,
+      ordersToPriceAmendments: orders.filter((order) => (amendmentsByPo.get(key(order.poId)) || []).length === 1).length
+    },
+    summary: {
+      findings: findings.length,
+      categoryDistribution: findings.map((finding) => ({ category: finding.category, count: finding.affectedRecords })),
+      affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0),
+      highRisk: findings.filter((f) => f.severity === 'High').length,
+      suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size,
+      topSuppliers: [...supplierTotals.values()].filter((item) => item.potentialExposure > 0).sort((a, b) => b.potentialExposure - a.potentialExposure).slice(0, 6).map((item) => ({ supplier: item.supplier, potentialExposure: item.potentialExposure, currency: item.currency, flags: item.flags, risk: item.risk })),
+      totalOrders: new Set(orders.map((order) => key(order.poId)).filter(Boolean)).size,
+      ordersWithIssues: orderReferencesWithFindings.size,
+      totalSpend: currencies.length > 1 ? null : orderSpend,
+      potentialExposure: currencies.length > 1 ? null : totalExposure,
+      currency: summaryCurrency,
+      datasets: datasetSummary.length,
+      rows: totalRows
+    },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }
