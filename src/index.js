@@ -221,6 +221,7 @@ function compactAnalysisFinding(finding) {
     sourceFiles: Array.isArray(finding?.sourceFiles) ? finding.sourceFiles.slice(0, 100) : (finding?.sourceFile ? [finding.sourceFile] : []),
     evidenceRecordCount: Number.isFinite(Number(finding?.evidenceRecordCount)) ? Number(finding.evidenceRecordCount) : (Array.isArray(finding?.evidenceRecords) ? finding.evidenceRecords.length : 1),
     evidenceChunkCount: Number(finding?.evidenceChunkCount || 0),
+    evidenceChunkSizes: Array.isArray(finding?.evidenceChunkSizes) ? finding.evidenceChunkSizes.map((size) => Math.max(0, Math.min(100, Math.floor(Number(size) || 0)))) : [],
     sourceDataset: finding?.sourceDataset || null,
     sourceFile: finding?.sourceFile || null,
     sourceRow: finding?.sourceRow ?? null,
@@ -340,12 +341,25 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 50)));
     if (!finding.evidenceChunkCount) return { records: [finding.evidence || {}].slice(offset, offset + limit), total };
-    const firstChunk = Math.floor(offset / 100);
-    const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
+    const chunkSizes = Array.isArray(finding.evidenceChunkSizes) && finding.evidenceChunkSizes.length
+      ? finding.evidenceChunkSizes
+      : Array.from({ length: Number(finding.evidenceChunkCount) || 0 }, (_, index) => index === Number(finding.evidenceChunkCount) - 1 ? Math.max(0, total - index * 100) : 100);
+    let cursor = 0;
+    let firstChunk = -1;
+    let lastChunk = -1;
+    let skip = 0;
+    for (let index = 0; index < chunkSizes.length; index += 1) {
+      const next = cursor + Math.max(0, Number(chunkSizes[index]) || 0);
+      if (firstChunk < 0 && offset < next) { firstChunk = index; skip = offset - cursor; }
+      if (firstChunk >= 0 && cursor < offset + limit && next > offset) lastChunk = index;
+      cursor = next;
+      if (cursor >= offset + limit) break;
+    }
+    if (firstChunk < 0 || lastChunk < firstChunk) return { records: [], total, offset };
     const evidencePrefix = saved.evidenceUploadId ? `${key}:evidence:${saved.evidenceUploadId}:` : `${key}:evidence:`;
     const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${evidencePrefix}${findingId}:${firstChunk + index}`)));
     const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
-    return { records: records.slice(offset % 100, offset % 100 + limit), total, offset };
+    return { records: records.slice(skip, skip + limit), total, offset };
   } catch {
     return { records: [], total: 0, error: 'Supporting evidence could not be loaded. Please try again.' };
   }
