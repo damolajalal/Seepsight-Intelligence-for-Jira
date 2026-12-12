@@ -591,7 +591,8 @@ function renderExecutiveOverview() {
     if(wrap){
       wrap.replaceChildren();
       const findings=currentAnalysis?.findings||[];
-      const grouped=new Map((summary.categoryDistribution||[]).map((item)=>[String(item.category||'Other'),Number(item.count)||0]));
+      const grouped=new Map();
+      (summary.categoryDistribution||[]).forEach((item)=>{const category=String(item.category||'Other');grouped.set(category,(grouped.get(category)||0)+(Number(item.count)||0));});
       if(!grouped.size) findings.forEach((finding)=>{const label=String(finding.category||finding.title||'Other');grouped.set(label,(grouped.get(label)||0)+1);});
       const entries=isCompany?[...grouped.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5):isDemo?[['Delivery variance',3],['Price movement',2],['Approval delays',1]]:[];
       const total=entries.reduce((sum,item)=>sum+item[1],0);
