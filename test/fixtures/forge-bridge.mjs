@@ -4,6 +4,7 @@ const dashboardState = params.get('dashboardState');
 const savedReviews = new Map();
 let jiraLinked = false;
 let savedProcurementAnalysis = null;
+const savedEvidenceChunks = new Map();
 
 export const view = {
   async getContext() {
@@ -19,6 +20,14 @@ export async function invoke(resolverName, payload = {}) {
     return { status: 'scaffold' };
   }
   if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'saveProcurementEvidenceChunk') {
+    const { findingId, chunkIndex, records } = payload;
+    if (!/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(String(findingId || '')) || !Number.isInteger(chunkIndex) || !Array.isArray(records) || records.length > 100) {
+      return { success: false, error: 'The supporting evidence chunk is invalid.' };
+    }
+    savedEvidenceChunks.set(`${findingId}:${chunkIndex}`, records);
+    return { success: true, findingId, chunkIndex, count: records.length };
+  }
   if (resolverName === 'saveProcurementAnalysis') {
     savedProcurementAnalysis = payload.analysis;
     return { success: true, analysis: { ...payload.analysis, findings: payload.analysis.findings.slice(0, 100), findingCount: payload.analysis.findings.length } };
