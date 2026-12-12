@@ -193,12 +193,14 @@ test('company and demo dashboards remain separate while sharing the same layout'
   await expect(page.locator('.metrics')).not.toContainText('2,437');
   await expect(page.locator('.metrics')).toContainText('Not available');
   await expect(page.locator('#recent-queue-title')).toHaveText('Priority findings');
+  await expect(page.locator('#recent-queue-action')).toHaveAttribute('data-view', 'findings');
   await expect(page.locator('#recent-investigations-body')).not.toContainText('Northstar Supplies');
   await page.getByRole('button', { name: 'Demo', exact: true }).click();
   await expect(page.locator('.notice')).toContainText('Synthetic sample figures only');
   await expect(page.locator('.metrics')).toContainText('2,437');
   await expect(page.locator('.metrics')).toContainText('NGN 148,489,249');
   await expect(page.locator('#recent-queue-title')).toHaveText('Recent investigations');
+  await expect(page.locator('#recent-queue-action')).toHaveAttribute('data-view', 'investigations');
   await expect(page.locator('#recent-investigations-body')).toContainText('Northstar Supplies');
   await page.getByRole('button', { name: 'Refresh Jira project context' }).click();
   await expect(page.locator('.notice')).toContainText('Synthetic sample figures only');
