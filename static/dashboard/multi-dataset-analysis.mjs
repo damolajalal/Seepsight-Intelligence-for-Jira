@@ -351,11 +351,18 @@ export function analyseProcurementDatasets(files) {
     const poKey = key(order.poId);
     if (poKey) { const group = ordersByPo.get(poKey) || []; group.push(order); ordersByPo.set(poKey, group); }
   }
+  const matchingReceiptsForOrder = (order) => (receiptsByPo.get(key(order.poId)) || []).filter((receipt) => {
+    const orderProductId = key(order.productId), receiptProductId = key(receipt.productId);
+    if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
+    const orderProduct = key(order.product), receiptProduct = key(receipt.product);
+    if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
+    return true;
+  });
   const asOf = new Date();
   for (const order of orders) {
     const promised = dateValue(order.promised);
     if (!promised) continue;
-    const matchingReceipts = receiptsByPo.get(key(order.poId)) || [];
+    const matchingReceipts = matchingReceiptsForOrder(order);
     const actualDates = matchingReceipts.map((r) => dateValue(r.date)).filter(Boolean);
     if (actualDates.length) {
       const latest = new Date(Math.max(...actualDates.map((d) => d.getTime())));
