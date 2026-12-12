@@ -201,10 +201,15 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('Promised Date');
   console.log('MULTI-CSV: company finding details rendered');
   await page.locator('.nav-item[data-view="overview"]').click();
+  console.log('MULTI-CSV: clicked overview');
   await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
+  console.log('MULTI-CSV: live notice verified');
   await expect(page.locator('.metrics')).not.toContainText('2,437');
+  console.log('MULTI-CSV: company metrics verified');
   await expect(page.locator('#recent-investigations-body')).toContainText('Late delivery');
+  console.log('MULTI-CSV: company queue category verified');
   await expect(page.locator('#recent-investigations-body')).not.toContainText('Northstar Supplies');
+  console.log('MULTI-CSV: demo rows excluded from company queue');
   console.log('MULTI-CSV: company overview rendered');
   await page.getByRole('button', { name: 'Demo', exact: true }).click();
   await expect(page.locator('.metrics')).toContainText('2,437');
