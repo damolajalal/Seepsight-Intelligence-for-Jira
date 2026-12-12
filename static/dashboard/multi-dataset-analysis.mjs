@@ -771,19 +771,19 @@ export function analyseProcurementDatasets(files) {
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
     relationships: {
       ordersToReceipts: orders.filter((order) => matchingReceiptsForOrder(order).length > 0).length,
-      ordersToInvoices: orders.filter((order) => invoices.some((invoice) => key(invoice.poId) === key(order.poId)
+      ordersToInvoices: orders.filter((order) => key(order.poId) && invoices.some((invoice) => key(invoice.poId) === key(order.poId)
         && (!(ordersByPo.get(key(order.poId)) || []).length || (ordersByPo.get(key(order.poId)) || []).length === 1
           || (key(order.productId) && key(invoice.productId) && key(order.productId) === key(invoice.productId))
           || (key(order.product) && key(invoice.product) && key(order.product) === key(invoice.product))))).length,
-      invoicesToPayments: invoices.filter((invoice) => payments.some((payment) => key(payment.invoiceId) === key(invoice.invoiceId))).length,
-      ordersToSuppliers: orders.filter((order) => suppliers.some((supplier) => key(supplier.supplierId || supplier.supplier) === key(order.supplierId || order.supplier))).length,
+      invoicesToPayments: invoices.filter((invoice) => key(invoice.invoiceId) && payments.some((payment) => key(payment.invoiceId) && key(payment.invoiceId) === key(invoice.invoiceId))).length,
+      ordersToSuppliers: orders.filter((order) => key(order.supplierId || order.supplier) && suppliers.some((supplier) => key(supplier.supplierId || supplier.supplier) === key(order.supplierId || order.supplier))).length,
       ordersToContracts: orders.filter((order) => key(order.contractId) && contracts.some((contract) => key(contract.contractId) === key(order.contractId))).length,
       ordersToApprovals: orders.filter((order) => key(order.poId) && (tables.approvals || []).some((approval) => key(approval.poId) === key(order.poId))).length,
       ordersToRequisitions: orders.filter((order) => key(order.requisitionId) && (tables.requisitions || []).some((req) => key(req.requisitionId) === key(order.requisitionId))).length,
-      ordersToProducts: orders.filter((order) => (order.productId && (tables.products || []).some((product) => key(product.productId) === key(order.productId)))
-        || (order.product && (tables.products || []).some((product) => key(product.product) === key(order.product)))).length,
-      ordersToBranches: orders.filter((order) => (order.branchId && branchMaster.has(key(order.branchId)))
-        || (order.branch && (tables.branches || []).some((branch) => key(branch.branch) === key(order.branch)))).length,
+      ordersToProducts: orders.filter((order) => (key(order.productId) && (tables.products || []).some((product) => key(product.productId) === key(order.productId)))
+        || (key(order.product) && (tables.products || []).some((product) => key(product.product) === key(order.product)))).length,
+      ordersToBranches: orders.filter((order) => (key(order.branchId) && branchMaster.has(key(order.branchId)))
+        || (key(order.branch) && (tables.branches || []).some((branch) => key(branch.branch) === key(order.branch)))).length,
       ordersToPriceAmendments: orders.filter((order) => (amendmentsByPo.get(key(order.poId)) || []).length === 1).length
     },
     summary: {
