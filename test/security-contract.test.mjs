@@ -184,6 +184,18 @@ test('live company dashboard and Rovo never fall back to demo rows after an uplo
   assert.match(dashboard, /DEMO WORKSPACE/);
 });
 
+test('manual Jira investigation creation uses only a saved company finding and is idempotent', async () => {
+  const resolver = await read('../src/index.js');
+  const start = resolver.indexOf("resolver.define('createFindingIssue'");
+  const end = resolver.indexOf('const DEMO_PROCUREMENT', start);
+  const create = resolver.slice(start, end);
+  assert.match(create, /getAnalysisKey\(context\)/);
+  assert.match(create, /readFindingById\(analysisKey, saved, findingId\)/);
+  assert.doesNotMatch(create, /const finding = payload\?\.finding/);
+  assert.match(create, /procurement-investigation:/);
+  assert.match(create, /already exists for/);
+});
+
 test('analysis storage commits the active metadata pointer only after all finding and evidence chunks', async () => {
   const resolver = await read('../src/index.js');
   const start = resolver.indexOf("resolver.define('saveProcurementAnalysis'");
