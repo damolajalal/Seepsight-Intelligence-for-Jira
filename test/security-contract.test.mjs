@@ -184,6 +184,13 @@ test('live company dashboard and Rovo never fall back to demo rows after an uplo
   assert.match(dashboard, /DEMO WORKSPACE/);
 });
 
+test('evidence chunk resolver enforces bounded payload size and variable chunk metadata', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /JSON\.stringify\(records\)\.length \* 2 > 200 \* 1024/);
+  assert.match(resolver, /evidenceChunkSizes: Array\.isArray\(finding\?\.evidenceChunkSizes\)/);
+  assert.match(resolver, /getEvidenceChunkWindow\(chunkSizes, offset, limit\)/);
+});
+
 test('manual Jira investigation creation uses only a saved company finding and is idempotent', async () => {
   const resolver = await read('../src/index.js');
   const start = resolver.indexOf("resolver.define('createFindingIssue'");
