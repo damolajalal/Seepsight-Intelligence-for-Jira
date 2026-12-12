@@ -691,11 +691,12 @@ export function analyseProcurementDatasets(files) {
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
     summary: {
       findings: findings.length,
+      categoryDistribution: findings.map((finding) => ({ category: finding.category, count: finding.affectedRecords })),
       affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0),
       highRisk: findings.filter((f) => f.severity === 'High').length,
       suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size,
       totalOrders: orders.length,
-      ordersWithIssues: orderReferencesWithFindings.size || (orders.length && findings.length ? Math.min(orders.length, findings.reduce((sum, item) => sum + item.affectedRecords, 0)) : 0),
+      ordersWithIssues: orderReferencesWithFindings.size,
       totalSpend: currencies.length > 1 ? null : orderSpend,
       potentialExposure: currencies.length > 1 ? null : totalExposure,
       currency: summaryCurrency,
