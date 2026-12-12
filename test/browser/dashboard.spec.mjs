@@ -169,3 +169,14 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('PO-1');
   await expect(page.getByRole('dialog')).toContainText('Promised Date');
 });
+
+test('company and demo dashboards remain separate while sharing the same layout', async ({ page }) => {
+  await page.getByRole('button', { name: 'Company', exact: true }).click();
+  await expect(page.locator('.notice')).toContainText('No company dataset has been uploaded');
+  await expect(page.locator('.metrics')).not.toContainText('2,437');
+  await expect(page.locator('.metrics')).toContainText('Not available');
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await expect(page.locator('.notice')).toContainText('Synthetic sample figures only');
+  await expect(page.locator('.metrics')).toContainText('2,437');
+  await expect(page.locator('.metrics')).toContainText('NGN 148,489,249');
+});
