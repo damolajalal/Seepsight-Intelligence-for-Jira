@@ -263,3 +263,12 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
   .table-search{max-width:none;width:100%;min-height:40px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Jira-native investigation ownership controls */
+.investigation-assign{display:grid;gap:9px;margin-top:16px;padding:15px;background:#F7F8F5;border:1px solid var(--sp-border);border-radius:10px;max-width:560px}
+.investigation-assign label{font-size:12px;font-weight:700;color:var(--sp-navy)}
+.investigation-assign input,.investigation-assign select{width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--sp-border);border-radius:7px;background:#fff;color:var(--sp-text);font:inherit;font-size:12px}
+.investigation-assign input:focus,.investigation-assign select:focus{outline:2px solid var(--sp-sage-dark);outline-offset:2px}
+.investigation-assign .upload-submit{width:max-content}
+.investigation-assign .view-note{margin:0}
