@@ -34,11 +34,13 @@ modules:
         - Summarise the latest procurement analysis in this Jira project.
         - Show high-risk procurement findings and their evidence.
         - Which supplier issues need investigation?
-        - Create one investigation for all findings in this company analysis.\n        - Check the assigned owner and progress of the procurement investigation.
+        - Create one investigation for all findings in this company analysis.
+        - Check the assigned owner and progress of the procurement investigation.
       actions:
         - get-procurement-summary
         - search-procurement-findings
-        - create-procurement-investigation\n        - get-procurement-investigation
+        - create-procurement-investigation
+        - get-procurement-investigation
   action:
     - key: get-procurement-summary
       name: Get procurement analysis summary
@@ -82,7 +84,17 @@ modules:
           type: integer
           required: false
           description: Maximum number of findings to return, up to 100.
-    - key: get-procurement-investigation\n      name: Get procurement investigation status\n      function: getProcInvestigation\n      actionVerb: GET\n      description: Retrieve the consolidated Jira investigation for this project, including status and assignee.\n      inputs:\n        workspaceMode:\n          title: Workspace mode\n          type: string\n          required: false\n          description: Use live for the uploaded company analysis.\n    - key: create-procurement-investigation
+    - key: get-procurement-investigation
+      name: Get procurement investigation status
+      function: getProcInvestigation
+      actionVerb: GET
+      description: Retrieve the consolidated Jira investigation for this project, including status and assignee.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use live for the uploaded company analysis.\n    - key: create-procurement-investigation
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
@@ -93,11 +105,11 @@ modules:
           type: string
           required: false
           description: Must be live. Demo mode is read-only and cannot create Jira investigations.
-        findingId:
-          title: Finding reference
+        assigneeAccountId:
+          title: Assignee account ID
           type: string
-          required: true
-          description: Exact live finding ID returned by the Seepsight procurement analysis.
+          required: false
+          description: Optional Jira account ID of the responsible investigator.
   function:
     - key: resolver
       handler: index.handler
@@ -107,6 +119,8 @@ modules:
       handler: index.searchProcurementFindings
     - key: createProcInvestigation
       handler: index.createProcurementInvestigation
+    - key: getProcInvestigation
+      handler: index.getProcurementInvestigation
 resources:
   - key: dashboard
     path: static/dashboard/build
