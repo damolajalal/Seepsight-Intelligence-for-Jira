@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { zipSync, strToU8 } from 'fflate';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -137,6 +138,35 @@ test('dashboard opens the native Seepsight Rovo agent with procurement context',
     agentName: 'Seepsight Procurement',
     agentKey: 'seepsight-procurement-agent'
   });
+});
+
+test('accepts JSON and Excel procurement datasets using the first worksheet', async ({ page }) => {
+  const workbook = zipSync({
+    'xl/workbook.xml': strToU8('<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Receipts" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8('<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>PO Number</t></is></c><c r="B1" t="inlineStr"><is><t>Accepted Qty</t></is></c><c r="C1" t="inlineStr"><is><t>Received Date</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>PO-JSON</t></is></c><c r="B2"><v>5</v></c><c r="C2" t="inlineStr"><is><t>2026-01-10</t></is></c></row></sheetData></worksheet>')
+  });
+  await page.locator('.nav-item[data-view="analysis"]').click();
+  await page.locator('#procurement-files').setInputFiles([
+    {
+      name: 'orders.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify([
+        { 'PO Number': 'PO-JSON', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'PO Unit Price': 100, Currency: 'NGN' }
+      ]))
+    },
+    {
+      name: 'receipts.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(workbook)
+    }
+  ]);
+  await expect(page.locator('.dataset-file-row')).toHaveCount(2);
+  await expect(page.locator('#analysis-status')).toContainText('2 dataset(s) ready');
+  await page.getByRole('button', { name: 'Analyse all datasets' }).click();
+  await expect(page.locator('#analysis-status')).toContainText('2 datasets · 2 rows reviewed');
+  await expect(page.locator('#analysis-results')).toContainText('Short delivery');
+  await expect(page.locator('#analysis-results')).toContainText('500');
 });
 
 test('analyses multiple related CSV datasets in one Jira upload', async ({ page }) => {
