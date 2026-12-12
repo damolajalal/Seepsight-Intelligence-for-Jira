@@ -191,3 +191,24 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 #ask-rovo{white-space:nowrap;border:1px solid #28564b;border-radius:7px;padding:8px 10px}
 #ask-rovo:disabled{opacity:.65;cursor:wait}
 @media(max-width:620px){.topbar{flex-wrap:wrap}.top-actions{max-width:100%;flex-wrap:wrap;justify-content:flex-start;gap:7px}.project-chip{max-width:125px}}
+
+/* Shared executive dashboard layout for demo and live company workspaces */
+.metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+.metric{min-width:0}
+.metric-value{font-size:clamp(17px,1.8vw,25px);overflow-wrap:anywhere}
+.content-grid{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr)}
+.chart{height:auto;min-height:205px;padding:14px 0 14px 0;background:none;display:grid;align-content:center;gap:13px}
+.exposure-bar-row{display:grid;grid-template-columns:minmax(90px,1.15fr) minmax(60px,1.5fr) minmax(90px,auto);align-items:center;gap:10px;min-height:22px}
+.exposure-bar-name{font-size:10px;color:var(--sp-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exposure-bar-track{height:9px;background:#edf1ee;border-radius:99px;overflow:hidden}
+.exposure-bar-track i{display:block;height:100%;background:linear-gradient(90deg,#8BAAA0,#47796B);border-radius:99px}
+.exposure-bar-value{font-size:10px;color:var(--sp-navy);text-align:right;white-space:nowrap}
+.donut-wrap{justify-content:flex-start;gap:22px;min-height:205px}
+.donut{position:relative}
+.legend{flex:1;min-width:0}
+.legend>span{display:flex;align-items:center;gap:8px;min-width:0}
+.legend>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.legend>span>b{margin-left:auto;white-space:nowrap}
+.notice{line-height:1.6}
+@media(max-width:1120px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.content-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-value{font-size:19px}.content-grid{grid-template-columns:1fr}.exposure-bar-row{grid-template-columns:minmax(75px,1fr) minmax(50px,1.2fr);gap:7px}.exposure-bar-value{grid-column:2;justify-self:end}.donut-wrap{gap:14px}.donut{width:105px;height:105px}.donut:before{width:73px;height:73px}}
