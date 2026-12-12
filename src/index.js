@@ -342,7 +342,7 @@ resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context, payload);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -358,7 +358,7 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
-  const key = getAnalysisKey(context, payload);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
   try {
@@ -386,7 +386,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 });
 
 resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
-  const key = getAnalysisKey(context, payload);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   const uploadId = String(payload?.uploadId || '');
   const chunkIndex = Number(payload?.chunkIndex);
@@ -407,7 +407,7 @@ resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => 
 });
 
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context, payload);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const analysis = payload?.analysis;
   if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
