@@ -529,7 +529,9 @@ export async function searchProcurementFindings(payload, context) {
     const query = String(payload?.query || '').trim().toLowerCase();
     const severity = String(payload?.severity || '').trim().toLowerCase();
     const filtered = DEMO_PROCUREMENT.findings.filter((finding) => (!severity || finding.severity.toLowerCase() === severity) && (!query || [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence)].join(' ').toLowerCase().includes(query)));
-    return { mode: DEMO_PROCUREMENT.mode, findings: filtered.slice(offset, offset + limit), offset, nextOffset: offset + Math.min(limit, filtered.length - offset), total: filtered.length, hasMore: offset + limit < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
+    const findings = filtered.slice(offset, offset + limit);
+    const nextOffset = offset + findings.length;
+    return { mode: DEMO_PROCUREMENT.mode, findings, offset, nextOffset, total: filtered.length, hasMore: nextOffset < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
   }
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
