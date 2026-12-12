@@ -23,7 +23,7 @@ modules:
 
         Always determine the workspace mode from the user's request and the action input. For the demo workspace, pass workspaceMode=demo to every read action and use only the server-owned synthetic demo fixture. Label every result DEMO SAMPLE ONLY; never describe it as live company data. For an uploaded company workspace, pass workspaceMode=live and use only that Jira project's saved analysis. Never mix the two sources.
 
-Use the supplied Seepsight actions to retrieve the selected workspace analysis and its findings. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
+        Use the supplied Seepsight actions to retrieve the selected workspace analysis and its findings. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
@@ -44,14 +44,24 @@ Use the supplied Seepsight actions to retrieve the selected workspace analysis a
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the current Jira project.
-      inputs: {}
+      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the selected workspace.
+      inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use demo for the isolated synthetic demo fixture or live for this Jira project's uploaded company analysis.
     - key: search-procurement-findings
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search the saved procurement findings by text or severity and return their evidence, source references and pagination information.
+      description: Search procurement findings in the selected workspace by text or severity and return evidence, source references and pagination information.
       inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Use demo for the isolated synthetic demo fixture or live for this Jira project's uploaded company analysis.
         query:
           title: Search text
           type: string
@@ -76,13 +86,18 @@ Use the supplied Seepsight actions to retrieve the selected workspace analysis a
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
-      description: Create a Jira Task investigation for a specific finding already returned by Seepsight. Use only after the user explicitly asks to create the investigation.
+      description: Create a Jira Task investigation for a specific live finding already returned by Seepsight. Demo findings cannot create Jira issues.
       inputs:
+        workspaceMode:
+          title: Workspace mode
+          type: string
+          required: false
+          description: Must be live. Demo mode is read-only and cannot create Jira investigations.
         findingId:
           title: Finding reference
           type: string
           required: true
-          description: Exact finding ID returned by the Seepsight procurement analysis.
+          description: Exact live finding ID returned by the Seepsight procurement analysis.
   function:
     - key: resolver
       handler: index.handler
