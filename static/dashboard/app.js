@@ -1,4 +1,4 @@
-import { view, invoke, rovo } from '@forge/bridge';
+import { view, invoke as forgeInvoke, rovo } from '@forge/bridge';
 import { unzipSync } from 'fflate';
 import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
@@ -38,6 +38,13 @@ const labels = { overview: 'Overview', analysis: 'Analyse data', investigations:
 let currentAnalysis = null;
 let jiraSiteUrl = '';
 let activeWorkspaceMode = 'demo';
+let activeProjectKey = null;
+
+async function invoke(resolverName, payload) {
+  const request = { ...(payload && typeof payload === 'object' ? payload : {}) };
+  if (activeProjectKey) request.projectKey = activeProjectKey;
+  return forgeInvoke(resolverName, Object.keys(request).length ? request : undefined);
+}
 let activeView = 'overview';
 let workspaceModeInitialised = false;
 
@@ -962,10 +969,40 @@ async function loadContext() {
       const candidateSiteUrl = new URL(context?.siteUrl || '');
       if (candidateSiteUrl.protocol === 'https:') jiraSiteUrl = candidateSiteUrl.origin;
     } catch { jiraSiteUrl = ''; }
-    const projectKey = context?.extension?.project?.key;
-    if (projectKey) projectChip.textContent = `Jira project · ${projectKey}`;
+    const contextProjectKey = context?.extension?.project?.key || null;
     const project = await invoke('getProjectContext');
-    if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
+    activeProjectKey = contextProjectKey || project?.projectKey || null;
+    const projectSelect = document.getElementById('project-select');
+    if (activeProjectKey) {
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+      if (projectSelect) projectSelect.hidden = true;
+    } else {
+      const listing = await invoke('listAccessibleProjects');
+      const projects = Array.isArray(listing?.projects) ? listing.projects : [];
+      if (!projects.length) throw new Error(listing?.error || 'No accessible Jira projects were returned.');
+      if (projectSelect) {
+        projectSelect.replaceChildren();
+        projects.forEach((item) => {
+          const option = document.createElement('option');
+          option.value = item.key;
+          option.textContent = `${item.name} (${item.key})`;
+          projectSelect.append(option);
+        });
+        projectSelect.hidden = false;
+        if (!activeProjectKey || !projects.some((item) => item.key === activeProjectKey)) activeProjectKey = projects[0].key;
+        projectSelect.value = activeProjectKey;
+        projectSelect.onchange = async () => {
+          activeProjectKey = projectSelect.value;
+          projectChip.textContent = `Jira project · ${activeProjectKey}`;
+          const next = await invoke('getProcurementAnalysis');
+          currentAnalysis = next?.analysis || null;
+          setWorkspaceMode(currentAnalysis ? 'company' : 'demo');
+          renderExecutiveOverview();
+          notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project has no saved analysis yet.');
+        };
+      }
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+    }
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
     if (!workspaceModeInitialised) {
