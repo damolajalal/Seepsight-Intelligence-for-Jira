@@ -236,4 +236,5 @@ test('dashboard summary reports order count, distinct affected orders and purcha
   assert.equal(result.summary.ordersWithIssues, 1);
   assert.equal(result.summary.totalSpend, 3000);
   assert.equal(result.summary.currency, 'NGN');
+  assert.deepEqual(result.summary.categoryDistribution, [{ category: 'Late delivery', count: 1 }]);
 });
