@@ -595,7 +595,7 @@ export async function searchProcurementFindings(payload, context) {
     const nextOffset = offset + findings.length;
     return { mode: DEMO_PROCUREMENT.mode, findings, offset, nextOffset, total: filtered.length, hasMore: nextOffset < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
   }
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
   try {
     const saved = await kvs.get(project.key);
@@ -632,7 +632,7 @@ async function loadJiraInvestigation(project, saved) {
 
 export async function getProcurementInvestigation(payload, context) {
   if (payload?.workspaceMode === 'demo') return { investigation: null, message: 'Demo data cannot be used as company evidence.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { investigation: null, error: 'Open this action from the Seepsight Jira project.' };
   try {
     const saved = await kvs.get(project.key);
@@ -645,7 +645,7 @@ export async function getProcurementInvestigation(payload, context) {
 
 export async function createProcurementInvestigation(payload, context) {
   if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
   try {
     const saved = await kvs.get(project.key);
@@ -702,7 +702,7 @@ export async function createProcurementInvestigation(payload, context) {
 
 
 export async function searchInvestigationAssignees(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const query = String(payload?.query || '').trim().slice(0, 100);
   if (!project.projectKey || query.length < 2) return { users: [] };
   try {
@@ -715,7 +715,7 @@ export async function searchInvestigationAssignees(payload, context) {
 
 export async function assignProcurementInvestigation(payload, context) {
   if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo investigations cannot be assigned.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const accountId = String(payload?.assigneeAccountId || '').trim();
   if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee.' };
   try {
