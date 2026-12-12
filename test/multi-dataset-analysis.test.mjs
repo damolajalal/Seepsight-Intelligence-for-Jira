@@ -270,6 +270,7 @@ test('matches receipt quantities to product lines when a purchase order has mult
   assert.equal(shortDelivery.evidence.shortfall, 10);
   assert.equal(shortDelivery.evidence.potentialExposure, 2000);
   assert.equal(result.summary.potentialExposure, 2000);
+  assert.equal(result.summary.totalOrders, 1);
 });
 
 test('calculates short-delivery exposure from the linked purchase-order unit price', () => {
