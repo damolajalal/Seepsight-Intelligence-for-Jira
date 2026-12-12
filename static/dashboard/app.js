@@ -38,6 +38,7 @@ const labels = { overview: 'Overview', analysis: 'Analyse data', investigations:
 let currentAnalysis = null;
 let activeWorkspaceMode = 'demo';
 let activeView = 'overview';
+let workspaceModeInitialised = false;
 
 const demoRows = {
   investigations: [
@@ -758,7 +759,12 @@ async function loadContext() {
     if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
-    setWorkspaceMode(currentAnalysis ? 'company' : activeWorkspaceMode);
+    if (!workspaceModeInitialised) {
+      setWorkspaceMode(currentAnalysis ? 'company' : 'demo');
+      workspaceModeInitialised = true;
+    } else {
+      setWorkspaceMode(activeWorkspaceMode);
+    }
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
