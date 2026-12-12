@@ -22,11 +22,23 @@ function getReviewKey(context) {
 
 resolver.define('getHealth', async () => createHealthPayload());
 
-resolver.define('getProjectContext', async ({ context }) => ({
+resolver.define('getProjectContext', async ({ payload, context }) => ({
   cloudId: context?.cloudId ?? null,
-  projectKey: context?.extension?.project?.key ?? null,
+  projectKey: context?.extension?.project?.key ?? payload?.projectKey ?? null,
   projectId: context?.extension?.project?.id ?? null
 }));
+
+resolver.define('listAccessibleProjects', async () => {
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/project/search?startAt=0&maxResults=100&orderBy=name`);
+    if (!response?.ok) return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
+    const result = await response.json();
+    const projects = Array.isArray(result?.values) ? result.values : [];
+    return { projects: projects.filter((project) => project?.key && project?.name).map((project) => ({ key: project.key, name: project.name, id: project.id })) };
+  } catch {
+    return { projects: [], error: 'Jira projects could not be loaded. Please try again.' };
+  }
+});
 
 resolver.define('getCurrentIssue', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key;
@@ -199,9 +211,9 @@ resolver.define('saveEvidenceReview', async ({ payload, context }) => {
 });
 
 
-function getAnalysisKey(context) {
+function getAnalysisKey(context, payload = {}) {
   const cloudId = context?.cloudId;
-  const projectKey = context?.extension?.project?.key ?? context?.jira?.projectKey ?? context?.projectKey;
+  const projectKey = context?.extension?.project?.key ?? payload?.projectKey ?? context?.jira?.projectKey ?? context?.projectKey;
   if (!cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
@@ -301,8 +313,8 @@ async function readFindingById(key, metadata, findingId) {
   return null;
 }
 
-resolver.define('getProcurementAnalysis', async ({ context }) => {
-  const key = getAnalysisKey(context);
+resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
+  const key = getAnalysisKey(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -315,7 +327,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
 });
 
 resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = getAnalysisKey(context, payload);
   if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -331,7 +343,7 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = getAnalysisKey(context, payload);
   const findingId = String(payload?.findingId || '');
   if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
   try {
@@ -359,7 +371,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 });
 
 resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = getAnalysisKey(context, payload);
   const findingId = String(payload?.findingId || '');
   const uploadId = String(payload?.uploadId || '');
   const chunkIndex = Number(payload?.chunkIndex);
@@ -380,7 +392,7 @@ resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => 
 });
 
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = getAnalysisKey(context, payload);
   const analysis = payload?.analysis;
   if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
@@ -436,8 +448,8 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 });
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
-  const projectKey = context?.extension?.project?.key;
-  const analysisKey = getAnalysisKey(context);
+  const projectKey = context?.extension?.project?.key ?? payload?.projectKey;
+  const analysisKey = getAnalysisKey(context, payload);
   const findingId = String(payload?.finding?.id || '').trim();
   if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !findingId) {
     return { success: false, error: 'A valid project and saved procurement finding are required.' };
