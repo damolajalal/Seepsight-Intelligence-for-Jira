@@ -648,7 +648,7 @@ async function loadDemoJiraInvestigation(project) {
   const issue = await response.json();
   return {
     issueKey: existing.issueKey,
-    analysisId: 'synthetic-demo',
+    analysisId: 'synthetic-demo-v2',
     findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length,
     summary: issue.fields?.summary || 'Seepsight synthetic demo investigation',
     status: issue.fields?.status?.name || 'Unknown',
@@ -722,13 +722,13 @@ async function createDemoProcurementInvestigation(payload, context) {
     if (!isValidJiraIssueKey(created?.key)) return { success: false, error: 'Jira did not return a valid demo investigation reference.' };
     let trackingSaved = true;
     try {
-      await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo', findingCount: findings.length, createdAt: new Date().toISOString() });
+      await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo-v2', findingCount: findings.length, createdAt: new Date().toISOString() });
     } catch { trackingSaved = false; }
     return {
       success: true,
       issueKey: created.key,
       findingCount: findings.length,
-      analysisId: 'synthetic-demo',
+      analysisId: 'synthetic-demo-v2',
       demo: true,
       trackingSaved,
       message: trackingSaved
