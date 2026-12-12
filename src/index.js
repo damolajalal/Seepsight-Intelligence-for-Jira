@@ -542,18 +542,26 @@ const DEMO_PROCUREMENT = Object.freeze({
   disclaimer: 'This is synthetic demonstration data only. It is not a live company analysis, confirmed loss, or proof of misconduct. Verify every illustrative record against source documents.'
 });
 
-function getRovoProjectContext(payload, context) {
-  const appContext = payload?.context || context || {};
+async function getRovoProjectContext(payload, context) {
+  // Only Forge-supplied context is trusted. A project key supplied by the UI/Rovo
+  // request is accepted only after getAnalysisKeyForRequest verifies user access.
+  const appContext = context || {};
+  const projectKey = appContext?.extension?.project?.key
+    ?? payload?.projectKey
+    ?? appContext?.jira?.projectKey
+    ?? appContext?.projectKey
+    ?? null;
+  const key = await getAnalysisKeyForRequest(appContext, { ...payload, projectKey });
   return {
-    key: getAnalysisKey(appContext, payload),
+    key,
     cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.extension?.project?.key ?? payload?.projectKey ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    projectKey: key ? projectKey : null
   };
 }
 
 export async function getProcurementSummary(payload, context) {
   if (payload?.workspaceMode === 'demo') return { ...DEMO_PROCUREMENT, priorityFindings: DEMO_PROCUREMENT.findings, totalFindings: 3, datasetCount: DEMO_PROCUREMENT.datasets.length, warnings: ['Synthetic fixture only; do not use as evidence about a real supplier or company.'] };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
   try {
     const saved = await kvs.get(project.key);
