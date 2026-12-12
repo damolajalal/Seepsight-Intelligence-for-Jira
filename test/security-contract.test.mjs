@@ -74,6 +74,9 @@ test('consolidated Jira investigation supports project-scoped assignee search an
   assert.match(dashboard, /searchInvestigationAssignees/);
   assert.match(dashboard, /assignProcurementInvestigation/);
   assert.match(dashboard, /Assign investigation to/);
+  assert.match(dashboard, /workspaceMode: isDemo \? 'demo' : 'live'/);
+  assert.match(dashboard, /Create one investigation for all .* demo findings/);
+  assert.match(dashboard, /getProcurementInvestigation/);
 });
 
 test('Rovo uses native Forge agent actions without an external connector', async () => {
