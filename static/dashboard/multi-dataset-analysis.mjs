@@ -375,7 +375,18 @@ export function analyseProcurementDatasets(files) {
       }, 0);
       const ordered = num(order.quantity);
       if (receiptConfirmed && ordered !== null && accepted < ordered && promised < asOf) {
-        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+        const shortfall = ordered - accepted;
+        const unitPrice = num(order.unitPrice);
+        const potentialExposure = unitPrice !== null && shortfall > 0 ? shortfall * unitPrice : null;
+        push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, {
+          orderedQuantity: ordered,
+          acceptedReceiptQuantity: accepted,
+          shortfall,
+          unitPrice,
+          potentialExposure,
+          currency: order.currency || null,
+          receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow }))
+        }, 'orders', order);
       }
     }
   }
