@@ -735,7 +735,7 @@ function renderUploadView() {
         }
         if(chunkRecords.length) evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:chunkRecords});
         const {evidenceRecords,...compact}=finding;
-        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:evidenceUploads.filter(chunk=>chunk.findingId===finding.id).length};
+        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:chunkIndex+(chunkRecords.length?1:0)};
       });
       status.textContent='Saving evidence-backed findings securely…';
       for(let index=0;index<evidenceUploads.length;index+=1) {
