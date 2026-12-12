@@ -44,12 +44,12 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
 
 test('consolidated investigation includes every saved finding and rejects demo data', async () => {
   const resolver = await read('../src/index.js');
-  assert.match(resolver, /for \\(let offset = 0; offset < total; offset \\+= FINDING_PAGE_SIZE\\)/);
-  assert.match(resolver, /findings\\.length !== total/);
+  assert.match(resolver, /for \(let offset = 0; offset < total; offset \+= FINDING_PAGE_SIZE\)/);
+  assert.match(resolver, /findings\.length !== total/);
   assert.match(resolver, /SEEPSIGHT CONSOLIDATED PROCUREMENT INVESTIGATION/);
   assert.match(resolver, /One Jira investigation covers every finding/);
   assert.match(resolver, /procurement-investigation:/);
-  assert.match(resolver, /payload\\?\\.workspaceMode === 'demo'/);
+  assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
   assert.match(resolver, /getProcurementInvestigation/);
 });
 
