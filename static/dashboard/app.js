@@ -144,7 +144,7 @@ function renderTable(viewName) {
   const headingGroup = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'eyebrow';
-  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE UPLOADED ANALYSIS' : isLive ? (workspaceData.stale ? 'LAST SYNCED LIVE DATA · REFRESH UNAVAILABLE' : 'LIVE DATA · VERIFIED WORKSPACE') : 'PREVIEW DATA · NOT LIVE';
+  eyebrow.textContent = hasLocalAnalysis && localRows ? 'JIRA-NATIVE COMPANY ANALYSIS' : isLive ? 'COMPANY WORKSPACE · NO UPLOAD' : 'DEMO SAMPLE ONLY';
   const heading = document.createElement('h2');
   heading.textContent = labels[viewName];
   headingGroup.append(eyebrow, heading);
@@ -343,6 +343,28 @@ function openRecordDetails(viewName, record) {
     const evidenceList = document.createElement('div'); evidenceList.id = 'finding-evidence-records'; detailNode.append(evidenceList);
     const evidenceStatus = document.createElement('p'); evidenceStatus.className = 'record-dialog-note'; evidenceStatus.textContent = 'Loading source records…'; detailNode.append(evidenceStatus);
     loadFindingEvidence(finding, evidenceList, evidenceStatus, 0);
+    document.getElementById('record-dialog-related').replaceChildren();
+    document.getElementById('record-dialog-related-section').hidden = true;
+    if (!dialog.open) dialog.showModal(); else document.getElementById('record-dialog-title').focus();
+    return;
+  }
+  if (activeWorkspaceMode === 'company' && currentAnalysis && viewName === 'suppliers') {
+    const supplier = currentAnalysis.suppliers[Number(record[0]) - 1];
+    if (!supplier) return;
+    const dialog = document.getElementById('record-dialog');
+    if (!dialog.open) { dialogOpener = document.activeElement; dialogFallbackFocus = document.querySelector('.nav-item[aria-current="page"]'); }
+    document.getElementById('record-dialog-title').textContent = String(supplier.supplier || 'Supplier');
+    document.getElementById('record-dialog-reference').textContent = 'COMPANY SUPPLIER · UPLOADED ANALYSIS';
+    document.getElementById('record-dialog-summary').textContent = 'Supplier indicators and purchasing values calculated from the latest uploaded company datasets. Review the underlying source records before making a supplier decision.';
+    const detailNode = document.getElementById('record-dialog-fields');
+    detailNode.replaceChildren();
+    const fields = [['Records', supplier.records], ['Indicators', supplier.flags], ['Purchasing value', (supplier.currency || '') + ' ' + Number(supplier.value || 0).toLocaleString()], ['Potential exposure', (supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString()], ['Risk status', supplier.risk]];
+    fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
+      const item = document.createElement('div'); item.className = 'record-field';
+      const key = document.createElement('span'); key.textContent = label;
+      const detail = document.createElement('b'); detail.textContent = String(value);
+      item.append(key, detail); detailNode.append(item);
+    });
     document.getElementById('record-dialog-related').replaceChildren();
     document.getElementById('record-dialog-related-section').hidden = true;
     if (!dialog.open) dialog.showModal(); else document.getElementById('record-dialog-title').focus();
