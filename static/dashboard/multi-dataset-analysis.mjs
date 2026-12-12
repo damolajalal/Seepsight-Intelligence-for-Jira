@@ -6,7 +6,7 @@ const DATASETS = {
       supplier: ['supplier','supplier_name','vendor','vendor_name','payee'],
       supplierId: ['supplier_id','vendor_id','vendor_code'],
       product: ['product','product_name','item','item_description','sku','material'],
-      productId: ['product_id','sku','item_id','material_id'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code','material_code'],
       quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
       unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
       total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
@@ -16,7 +16,7 @@ const DATASETS = {
       contractId: ['contract_id','agreement_id'],
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center'],
-      branchId: ['branch_id','site_id','location_id'],
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code'],
       branch: ['branch','branch_name','site','location'],
       category: ['category','commodity_category'],
       requisitionId: ['requisition_id','requisition_number','request_id'],
@@ -178,10 +178,10 @@ const DATASETS = {
     label: 'PO price amendments',
     aliases: {
       amendmentId: ['amendment_id','price_amendment_id'],
-      poId: ['po_id','po_number','purchase_order'],
+      poId: ['po_id','po_number','purchase_order','purchase_order_id','order_id','po_no'],
       contractId: ['contract_id','agreement_id'],
-      originalPrice: ['original_unit_price','old_unit_price'],
-      amendedPrice: ['amended_unit_price','new_unit_price','revised_price'],
+      originalPrice: ['original_unit_price','old_unit_price','original_price','previous_unit_price','before_unit_price'],
+      amendedPrice: ['amended_unit_price','new_unit_price','revised_price','updated_unit_price','new_price'],
       approvalStatus: ['approval_status','amendment_status','status'],
       effectiveDate: ['effective_date','amendment_date']
     }
