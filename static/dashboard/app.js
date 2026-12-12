@@ -223,6 +223,70 @@ function renderTable(viewName) {
   note.className = 'view-note';
   note.textContent = isLive ? (currentAnalysis ? `Company data from ${currentAnalysis.datasetCount || currentAnalysis.datasets?.length || 0} uploaded datasets · ${Number(currentAnalysis.rowCount || 0).toLocaleString()} source rows analysed.` : 'This company workspace contains no uploaded analysis yet. Demo sample records are kept separate.') : 'These sample records demonstrate the intended workflow. They are illustrative only and are not company findings.';
   secondaryView.append(panelHead, wrap, emptyState, note);
+
+  if (viewName === 'findings' && isLive && currentAnalysis && Number(currentAnalysis.findingCount || currentAnalysis.findings?.length || 0) > 0) {
+    const investigationAction = document.createElement('div');
+    investigationAction.className = 'investigation-action';
+    const actionNote = document.createElement('p');
+    actionNote.className = 'view-note';
+    actionNote.textContent = 'Send the complete analysis to Jira as one investigation. Every finding and its reference will be included in the same Jira issue.';
+    const createButton = document.createElement('button');
+    createButton.type = 'button';
+    createButton.className = 'upload-submit';
+    createButton.textContent = 'Create one investigation for all ' + Number(currentAnalysis.findingCount || currentAnalysis.findings.length).toLocaleString() + ' findings';
+    createButton.addEventListener('click', async () => {
+      createButton.disabled = true;
+      createButton.textContent = 'Creating Jira investigation…';
+      try {
+        const result = await invoke('createProcurementInvestigation', { workspaceMode: 'live' });
+        if (!result?.success) throw new Error(result?.error || 'Jira investigation could not be created.');
+        notify(result.message || ('Investigation ' + result.issueKey + ' is ready in Jira.'));
+        setView('investigations');
+      } catch (error) {
+        notify(error?.message || 'Could not create the consolidated Jira investigation.');
+        createButton.disabled = false;
+        createButton.textContent = 'Retry creating the investigation';
+      }
+    });
+    investigationAction.append(actionNote, createButton);
+    secondaryView.append(investigationAction);
+  }
+  if (viewName === 'investigations' && isLive) {
+    const statusPanel = document.createElement('section');
+    statusPanel.className = 'panel investigation-status';
+    const statusHeading = document.createElement('h3');
+    statusHeading.textContent = 'Consolidated Jira investigation';
+    const statusText = document.createElement('p');
+    statusText.className = 'view-note';
+    statusText.textContent = currentAnalysis ? 'Checking Jira for the investigation linked to this analysis…' : 'Upload and analyse company procurement data to begin an investigation.';
+    statusPanel.append(statusHeading, statusText);
+    secondaryView.prepend(statusPanel);
+    if (currentAnalysis) {
+      try {
+        const result = await invoke('getProcurementInvestigation', { workspaceMode: 'live' });
+        if (result?.error) throw new Error(result.error);
+        statusPanel.replaceChildren(statusHeading);
+        if (!result?.investigation) {
+          statusText.textContent = 'No consolidated Jira investigation exists yet. Open Findings and create one when the analysis is ready.';
+          statusPanel.append(statusText);
+        } else {
+          const issue = result.investigation;
+          const details = document.createElement('p');
+          details.className = 'view-note';
+          details.textContent = issue.issueKey + ' · ' + issue.status + ' · Assigned to ' + issue.assignee;
+          const link = document.createElement('a');
+          link.href = '/browse/' + encodeURIComponent(issue.issueKey);
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Open investigation in Jira';
+          statusPanel.append(details, link);
+        }
+      } catch (error) {
+        statusText.textContent = error?.message || 'Could not retrieve the Jira investigation.';
+        statusPanel.append(statusText);
+      }
+    } else statusPanel.append(statusText);
+  }
   if (viewName === 'findings' && hasLocalAnalysis && (currentAnalysis.findingCount || 0) > (currentAnalysis.findings || []).length) {
     const more = document.createElement('button');
     more.type = 'button'; more.className = 'upload-submit'; more.textContent = `Load more findings (${currentAnalysis.findings.length} of ${currentAnalysis.findingCount})`;
