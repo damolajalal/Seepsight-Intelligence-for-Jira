@@ -240,6 +240,22 @@ test('dashboard summary reports order count, distinct affected orders and purcha
 });
 
 
+test('calculates short-delivery exposure from the linked purchase-order unit price', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-SHORT', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 100, 'Unit Price': 250, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-SHORT', 'Received Date': '2026-01-02', 'Accepted Qty': 80 }
+    ] }
+  ]);
+  const finding = result.findings.find((item) => item.category === 'Short delivery');
+  assert.equal(finding.evidence.shortfall, 20);
+  assert.equal(finding.evidence.potentialExposure, 5000);
+  assert.equal(finding.evidence.currency, 'NGN');
+  assert.equal(result.summary.potentialExposure, 5000);
+});
+
 test('counts purchase orders affected by invoice findings in the executive KPI', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
