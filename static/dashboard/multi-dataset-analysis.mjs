@@ -352,13 +352,21 @@ export function analyseProcurementDatasets(files) {
     const poKey = key(order.poId);
     if (poKey) { const group = ordersByPo.get(poKey) || []; group.push(order); ordersByPo.set(poKey, group); }
   }
-  const matchingReceiptsForOrder = (order) => (receiptsByPo.get(key(order.poId)) || []).filter((receipt) => {
-    const orderProductId = key(order.productId), receiptProductId = key(receipt.productId);
-    if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
-    const orderProduct = key(order.product), receiptProduct = key(receipt.product);
-    if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
-    return true;
-  });
+  const ambiguousReceiptMatches = new Set();
+  const matchingReceiptsForOrder = (order) => {
+    const samePoOrders = ordersByPo.get(key(order.poId)) || [];
+    const orderProductId = key(order.productId), orderProduct = key(order.product);
+    return (receiptsByPo.get(key(order.poId)) || []).filter((receipt) => {
+      const receiptProductId = key(receipt.productId), receiptProduct = key(receipt.product);
+      if (samePoOrders.length > 1 && (!(orderProductId || orderProduct) || !(receiptProductId || receiptProduct))) {
+        ambiguousReceiptMatches.add(String(order.poId || ''));
+        return false;
+      }
+      if (orderProductId && receiptProductId) return orderProductId === receiptProductId;
+      if (orderProduct && receiptProduct) return orderProduct === receiptProduct;
+      return true;
+    });
+  };
   const asOf = new Date();
   for (const order of orders) {
     const promised = dateValue(order.promised);
@@ -732,6 +740,9 @@ export function analyseProcurementDatasets(files) {
   for (const item of supplierTotals.values()) {
     item.flags = findings.filter((finding) => (finding.supplierNames || [finding.supplier]).includes(item.supplier)).length;
     item.risk = item.flags ? 'Review needed' : 'No flags detected';
+  }
+  for (const poId of ambiguousReceiptMatches) {
+    if (poId) warnings.push(`Purchase order ${poId} has multiple product lines but its receipt records do not contain a matching product identifier; quantity reconciliation was skipped for ambiguous receipt rows.`);
   }
   if (!tables.orders) warnings.push('Purchase-order dataset is missing. Upload the orders file to enable cross-dataset reconciliation.');
   if (tables.invoices && !tables.receipts) warnings.push('Goods-receipt dataset is missing; invoice quantity matching was not run.');
