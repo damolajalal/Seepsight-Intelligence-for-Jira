@@ -97,7 +97,7 @@ modules:
       name: Get procurement investigation status
       function: getProcInvestigation
       actionVerb: GET
-      description: Retrieve the consolidated Jira investigation for this project, including status and assignee.
+      description: Retrieve the consolidated Jira investigation for the selected live or synthetic demo workspace, including status and assignee.
       inputs:
         workspaceMode:
           title: Workspace mode
@@ -119,13 +119,13 @@ modules:
       name: Assign procurement investigation
       function: assignProcInvestigation
       actionVerb: UPDATE
-      description: Assign the existing consolidated procurement investigation to a selected assignable Jira user.
+      description: Assign the existing consolidated procurement investigation in the selected live or synthetic demo workspace to a Jira user assignable to this project.
       inputs:
         workspaceMode:
           title: Workspace mode
           type: string
           required: false
-          description: Must be live. Demo data cannot be assigned.
+          description: Use live for company data or demo for the synthetic demo investigation.
         assigneeAccountId:
           title: Jira account ID
           type: string
@@ -135,7 +135,7 @@ modules:
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
-      description: Create one consolidated Jira Task containing every finding in the latest saved live company analysis. Demo findings cannot create Jira issues.
+      description: Create one consolidated Jira Task containing every finding in the selected workspace. For demo mode, create one clearly labelled synthetic investigation in the current Jira project.
       inputs:
         workspaceMode:
           title: Workspace mode
