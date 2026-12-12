@@ -152,9 +152,9 @@ modules:
     - key: getProcInvestigation
       handler: index.getProcurementInvestigation
     - key: searchInvAssignees
-      handler: index.searchInvAssignees
+      handler: index.searchInvestigationAssignees
     - key: assignProcInvestigation
-      handler: index.assignProcInvestigation
+      handler: index.assignProcurementInvestigation
 resources:
   - key: dashboard
     path: static/dashboard/build
