@@ -381,7 +381,7 @@ export function analyseProcurementDatasets(files) {
         const daysLate = Math.ceil((latest - promised) / 86400000);
         push('Late delivery', `Purchase order ${order.poId || ''} arrived ${daysLate} day(s) after its promised date`, order.supplier, order.poId, { promisedDate: order.promised, latestReceiptDate: latest.toISOString().slice(0,10), daysLate, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
       }
-    } else if (tables.receipts && promised < asOf) {
+    } else if (tables.receipts && promised < asOf && !ambiguousReceiptMatches.has(String(order.poId || ''))) {
       const daysOverdue = Math.floor((asOf - promised) / 86400000);
       push('Overdue order awaiting receipt confirmation', `Purchase order ${order.poId || ''} is ${daysOverdue} day(s) past its promised date without a receipt record`, order.supplier, order.poId, { promisedDate: order.promised, asOfDate: asOf.toISOString().slice(0,10), daysOverdue, receiptConfirmation: 'Missing from uploaded receipt dataset' }, 'orders', order);
     }
