@@ -265,7 +265,7 @@ test('matches receipt quantities to product lines when a purchase order has mult
       { 'PO Number': 'PO-MULTI', 'Product ID': 'P-B', 'Received Date': '2026-01-02', 'Accepted Qty': 10 }
     ] }
   ]);
-  const shortDelivery = result.find((finding) => finding.category === 'Short delivery');
+  const shortDelivery = result.findings.find((finding) => finding.category === 'Short delivery');
   assert.ok(shortDelivery);
   assert.equal(shortDelivery.evidence.shortfall, 10);
   assert.equal(shortDelivery.evidence.potentialExposure, 2000);
