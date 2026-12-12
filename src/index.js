@@ -3,6 +3,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
 import { getEvidenceChunkWindow } from './evidence-pagination.mjs';
+import { filterProcurementFindings } from './procurement-search.mjs';
 import {
   getIssueLoadError,
   isValidJiraIssueKey,
@@ -564,18 +565,19 @@ export async function searchProcurementFindings(payload, context) {
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
-    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
-    const query = String(payload?.query || '').trim().toLowerCase();
-    const severity = String(payload?.severity || '').trim().toLowerCase();
-    const findings = await readFindingPage(project.key, saved, offset, limit);
-    const filtered = findings.filter((finding) => {
-      const matchesSeverity = !severity || String(finding.severity || '').toLowerCase() === severity;
-      const searchable = [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence || {})].join(' ').toLowerCase();
-      return matchesSeverity && (!query || searchable.includes(query));
-    });
-    const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
-    return { findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
+    const totalStored = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
+    const allMatches = [];
+    // Search every persisted finding page before applying result pagination. Filtering
+    // only the requested storage page silently hid matches in later pages.
+    for (let offset = 0; offset < totalStored; offset += FINDING_PAGE_SIZE) {
+      const page = await readFindingPage(project.key, saved, offset, FINDING_PAGE_SIZE);
+      allMatches.push(...filterProcurementFindings(page, {
+        query: payload?.query,
+        severity: payload?.severity,
+        limit: FINDING_PAGE_SIZE
+      }).findings);
+    }
+    return filterProcurementFindings(allMatches, payload);
   } catch {
     return { findings: [], error: 'Procurement findings could not be retrieved.' };
   }
