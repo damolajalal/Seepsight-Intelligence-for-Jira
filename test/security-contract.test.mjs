@@ -174,8 +174,11 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
 
 test('live company dashboard and Rovo never fall back to demo rows after an upload', async () => {
   const dashboard = await read('../static/dashboard/app.js');
-  assert.match(dashboard, /const isLiveWorkspace = Boolean\(currentAnalysis\)/);
-  assert.match(dashboard, /const isLive = hasLocalAnalysis \|\| workspaceData\.mode === 'live'/);
+  assert.match(dashboard, /const isLiveWorkspace = activeWorkspaceMode === 'company'/);
+  assert.match(dashboard, /const isLive = activeWorkspaceMode === 'company'/);
+  assert.match(dashboard, /const isDemo = activeWorkspaceMode === 'demo'/);
+  assert.match(dashboard, /const rows = isLive \? \(localRows \|\| \[\]\) : \(demoRows\[viewName\] \|\| \[\]\)/);
+  assert.match(dashboard, /COMPANY WORKSPACE · No company dataset has been uploaded yet/);
   assert.match(dashboard, /if \(isOverview\) renderExecutiveOverview\(\)/);
   assert.match(dashboard, /LIVE COMPANY ANALYSIS/);
   assert.match(dashboard, /DEMO WORKSPACE/);
