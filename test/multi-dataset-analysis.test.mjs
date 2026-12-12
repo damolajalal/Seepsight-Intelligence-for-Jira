@@ -240,6 +240,20 @@ test('dashboard summary reports order count, distinct affected orders and purcha
 });
 
 
+test('does not allocate PO-level receipts across multiple product lines without matching product keys', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-AMB', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-AMB', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 20, 'Unit Price': 200, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-AMB', 'Received Date': '2026-01-02', 'Accepted Qty': 10 }
+    ] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Short delivery'), false);
+  assert.ok(result.warnings.some((warning) => warning.includes('PO-AMB') && warning.includes('ambiguous receipt')));
+});
+
 test('matches receipt quantities to product lines when a purchase order has multiple products', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
