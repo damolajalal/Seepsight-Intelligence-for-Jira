@@ -564,7 +564,7 @@ function renderExecutiveOverview() {
     const chart = exposurePanel.querySelector('.chart');
     if (chart) {
       chart.replaceChildren();
-      const suppliers = (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6);
+      const suppliers = isCompany ? (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6) : [];
       if (isDemo) {
         [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',22289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
       }
@@ -595,7 +595,7 @@ function renderExecutiveOverview() {
       const entries=isCompany?[...grouped.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5):isDemo?[['Delivery variance',3],['Price movement',2],['Approval delays',1]]:[];
       const total=entries.reduce((sum,item)=>sum+item[1],0);
       const donut=document.createElement('div');donut.className='donut';
-      const center=document.createElement('div');const count=document.createElement('b');count.textContent=String(isCompany?(summary.findings??currentAnalysis.findingCount??findings.length):6);
+      const center=document.createElement('div');const count=document.createElement('b');count.textContent=String(isCompany?(summary.findings??currentAnalysis.findingCount??findings.length):isDemo?6:0);
       const caption=document.createElement('small');caption.textContent='issue categories';center.append(count,caption);donut.append(center);
       if(total){let cursor=0;const palette=['#47796B','#8BAAA0','#D18A58','#AAB7B2','#557B91'];const stops=entries.map((entry,index)=>{const start=cursor;cursor+=entry[1]/total*100;return palette[index%palette.length]+' '+start+'% '+cursor+'%';});donut.style.background='conic-gradient('+stops.join(',')+')';}
       const legend=document.createElement('div');legend.className='legend';
