@@ -792,6 +792,7 @@ export function analyseProcurementDatasets(files) {
       affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0),
       highRisk: findings.filter((f) => f.severity === 'High').length,
       suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size,
+      topSuppliers: [...supplierTotals.values()].filter((item) => item.potentialExposure > 0).sort((a, b) => b.potentialExposure - a.potentialExposure).slice(0, 6).map((item) => ({ supplier: item.supplier, potentialExposure: item.potentialExposure, currency: item.currency, flags: item.flags, risk: item.risk })),
       totalOrders: new Set(orders.map((order) => key(order.poId)).filter(Boolean)).size,
       ordersWithIssues: orderReferencesWithFindings.size,
       totalSpend: currencies.length > 1 ? null : orderSpend,
