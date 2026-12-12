@@ -12,15 +12,19 @@ test('Forge manifest declares the native Seepsight Rovo agent and its Jira actio
   assert.equal(agent.name, 'Seepsight Procurement');
   assert.ok(agent.name.length <= 30);
   assert.ok(agent.prompt.includes('Never invent findings'));
-  assert.deepEqual(agent.actions, ['get-procurement-summary', 'search-procurement-findings', 'create-procurement-investigation']);
+  assert.deepEqual(agent.actions, ['get-procurement-summary', 'search-procurement-findings', 'create-procurement-investigation', 'get-procurement-investigation', 'search-investigation-assignees', 'assign-procurement-investigation']);
   const actions = new Map(manifest.modules.action.map((action) => [action.key, action]));
   assert.equal(actions.get('get-procurement-summary').function, 'getProcurementSummary');
   assert.equal(actions.get('search-procurement-findings').function, 'searchProcFindings');
   assert.equal(actions.get('create-procurement-investigation').actionVerb, 'CREATE');
+  assert.equal(actions.get('search-investigation-assignees').function, 'searchInvestigationAssignees');
+  assert.equal(actions.get('assign-procurement-investigation').function, 'assignProcurementInvestigation');
   const functions = new Map(manifest.modules.function.map((item) => [item.key, item.handler]));
   assert.equal(functions.get('getProcurementSummary'), 'index.getProcurementSummary');
   assert.equal(functions.get('searchProcFindings'), 'index.searchProcurementFindings');
   assert.equal(functions.get('createProcInvestigation'), 'index.createProcurementInvestigation');
+  assert.equal(functions.get('searchInvestigationAssignees'), 'index.searchInvestigationAssignees');
+  assert.equal(functions.get('assignProcurementInvestigation'), 'index.assignProcurementInvestigation');
 });
 
 test('Forge manifest declares a single project page and its resolver function', () => {
