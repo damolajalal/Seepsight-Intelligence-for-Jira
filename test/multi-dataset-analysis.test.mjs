@@ -338,12 +338,16 @@ test('joins product, branch and price-amendment datasets to purchase orders', ()
 test('keeps top supplier exposure in the compact executive summary', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
-      { 'PO Number': 'PO-A', Supplier: 'Alpha', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
-      { 'PO Number': 'PO-B', Supplier: 'Beta', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
+      { 'PO Number': 'PO-A', Supplier: 'Alpha', 'PO Date': '2026-01-01', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' },
+      { 'PO Number': 'PO-B', Supplier: 'Beta', 'PO Date': '2026-01-01', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
     ] },
-    { name: 'receipts.csv', dataset: 'receipts', records: [
-      { 'PO Number': 'PO-A', 'Received Date': '2026-01-02', 'Accepted Qty': 5 },
-      { 'PO Number': 'PO-B', 'Received Date': '2026-01-02', 'Accepted Qty': 8 }
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-A', 'PO Number': 'PO-A', Supplier: 'Alpha', 'Invoice Amount': 1000, Currency: 'NGN' },
+      { 'Invoice Number': 'INV-B', 'PO Number': 'PO-B', Supplier: 'Beta', 'Invoice Amount': 1000, Currency: 'NGN' }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-A', 'Invoice Number': 'INV-A', Supplier: 'Alpha', Amount: 1500, Currency: 'NGN' },
+      { 'Payment Reference': 'PAY-B', 'Invoice Number': 'INV-B', Supplier: 'Beta', Amount: 1200, Currency: 'NGN' }
     ] }
   ]);
   assert.equal(result.summary.topSuppliers[0].supplier, 'Alpha');
