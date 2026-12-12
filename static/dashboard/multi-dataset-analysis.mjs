@@ -725,7 +725,10 @@ export function analyseProcurementDatasets(files) {
   for (const finding of findings) {
     for (const record of finding.evidenceRecords || []) {
       const reference = record.reference || record.evidence?.purchaseOrder || record.evidence?.poId;
-      if (reference && (record.sourceDataset === 'orders' || record.evidence?.purchaseOrder || record.evidence?.poId)) orderReferencesWithFindings.add(key(reference));
+      const orderLinkedDataset = ['orders', 'invoices', 'payments', 'receipts'].includes(record.sourceDataset);
+      if (reference && reference !== 'Not supplied' && (orderLinkedDataset || record.evidence?.purchaseOrder || record.evidence?.poId)) {
+        orderReferencesWithFindings.add(key(reference));
+      }
     }
   }
   const orderSpend = orders.reduce((sum, order) => sum + (num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0))), 0);
