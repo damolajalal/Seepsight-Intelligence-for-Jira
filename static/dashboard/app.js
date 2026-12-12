@@ -533,7 +533,7 @@ function renderExecutiveOverview() {
       chart.replaceChildren();
       const suppliers = (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6);
       if (!isCompany) {
-        [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',32289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
+        [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',22289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
       }
       if (!suppliers.length) {
         const empty=document.createElement('p');empty.className='view-note';empty.textContent='No supplier-level exposure is available in this analysis.';chart.append(empty);
