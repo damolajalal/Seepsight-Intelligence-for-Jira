@@ -718,10 +718,24 @@ function renderUploadView() {
       const evidenceUploads=[];
       const compactFindings=analysis.findings.map((finding)=> {
         const records=Array.isArray(finding.evidenceRecords)?finding.evidenceRecords:[];
-        const chunkCount=Math.ceil(records.length/100);
-        for(let chunkIndex=0;chunkIndex<chunkCount;chunkIndex+=1) evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:records.slice(chunkIndex*100,(chunkIndex+1)*100)});
+        const maxChunkBytes=180*1024;
+        let chunkRecords=[];
+        let chunkBytes=2;
+        let chunkIndex=0;
+        for(const record of records) {
+          const recordBytes=JSON.stringify(record).length*2+1;
+          if(recordBytes>maxChunkBytes) throw new Error('A single supporting record is too large to store safely. Remove unusually large cells or split that source file.');
+          if(chunkRecords.length && (chunkRecords.length>=100 || chunkBytes+recordBytes>maxChunkBytes)) {
+            evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex:chunkIndex++,records:chunkRecords});
+            chunkRecords=[];
+            chunkBytes=2;
+          }
+          chunkRecords.push(record);
+          chunkBytes+=recordBytes;
+        }
+        if(chunkRecords.length) evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:chunkRecords});
         const {evidenceRecords,...compact}=finding;
-        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:chunkCount};
+        return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:evidenceUploads.filter(chunk=>chunk.findingId===finding.id).length};
       });
       status.textContent='Saving evidence-backed findings securely…';
       for(let index=0;index<evidenceUploads.length;index+=1) {
