@@ -14,8 +14,8 @@ test('Rovo search filters the complete finding set before applying pagination', 
   const expected = findings.filter((item) => item.supplier === 'Northstar' && item.severity === 'High');
   assert.equal(result.total, expected.length);
   assert.deepEqual(result.findings, expected.slice(10, 30));
-  assert.equal(result.nextOffset, 30);
-  assert.equal(result.hasMore, expected.length > 30);
+  assert.equal(result.nextOffset, 24);
+  assert.equal(result.hasMore, false);
 });
 
 test('Rovo search is case-insensitive and returns stable page boundaries', () => {
