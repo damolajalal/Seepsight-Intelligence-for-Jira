@@ -1,57 +1,78 @@
-# Codegeist demo runbook
+# Codegeist 2026 demo runbook
 
 ## Product story
 
-**Seepsight Intelligence for Jira** turns a procurement discrepancy into an evidence-led investigation workflow inside Jira. The current build is a Forge app source build using illustrative procurement data. It is not connected to a production Seepsight workspace. Its issue panel can persist the checklist in Forge app storage and, after an explicit user click, request creation of a Jira Task using the signed-in user's Jira permissions. These Jira write operations have passed simulated browser tests but have not yet been verified in a live Jira installation.
+**Seepsight Intelligence for Jira** helps procurement and finance teams turn fragmented purchasing records into evidence-linked findings and accountable Jira investigations. Users upload procurement datasets, review supplier risk and potential exposure, inspect source references, and create one consolidated investigation in the selected Jira project. A native Rovo agent can summarise the analysis, search findings and support investigation actions.
 
-## Five-minute presentation outline
+The app uses uploaded records in the selected Jira project. The built-in demo is synthetic only. Do not describe synthetic suppliers or sample amounts as live company facts, and do not describe potential exposure as a confirmed loss.
 
-### 0:00–0:35 — Problem
-Procurement and finance teams can miss delivery discrepancies when purchase orders, receiving records, supplier information, and follow-up work are spread across systems. A dashboard alone does not establish whether a loss occurred or who must resolve the issue.
+## Five-minute demonstration
 
-### 0:35–1:15 — Product
-Introduce the Jira project page and issue panel. Explain that the product is designed to keep investigation context and accountable follow-up close to the team's Jira workflow.
+### 0:00–0:30 — Problem
+Explain that procurement evidence is spread across purchase orders, invoices, receipts, supplier records, requisitions, approvals and payment files. A discrepancy needs traceable evidence and an accountable owner.
 
-### 1:15–2:15 — Investigate the sample
-Open the sample investigation **INV-024 — Delivery quantity mismatch**:
-- Purchase order: 1,000 units.
-- Recorded received quantity: 800 units.
-- Quantity difference: 200 units.
-- Illustrative unit price: ₦24,000.
-- Arithmetic exposure: 200 × ₦24,000 = ₦4,800,000.
+### 0:30–1:00 — Open Seepsight in Jira
+Open **Apps → Seepsight Intelligence**, select the Jira project and explain the separation between Company and Demo workspaces.
 
-Explicitly state that this is a demonstration calculation, not a confirmed loss. A real investigation must inspect the signed purchase order, delivery confirmation, goods-received note, approved adjustments, quality/partial-delivery terms, and applicable price.
+### 1:00–2:00 — Upload and analyse
+Switch to Company mode and upload a small prepared dataset set. Show multiple CSV, XLSX or JSON files, dataset recognition, analysis, findings, supplier risk, potential exposure and missing-data warnings. Use only synthetic or non-confidential sample files for the recording.
 
-### 2:15–3:10 — Follow the evidence
-Navigate from the investigation to the linked finding and related sample records. Open the Jira issue panel and walk through its evidence checklist. Mark each sample document as reviewed; explain that checklist progress is stored in the Forge app workspace for that Jira issue. The source documents remain fictional and are not attached evidence.
+### 2:00–2:40 — Inspect evidence
+Open a finding and show its linked source file/row references and the verification steps. Explain that the tool identifies indicators; a human reviewer must verify the source documents and approval trail.
 
-### 3:10–4:10 — Show workflow value
-From finding **FND-108**, open the linked action **ACT-032 — Confirm delivery note and received quantity**. Show its linked investigation (**INV-024**), linked finding (**FND-108**), accountable owner (Procurement team), three source references, and required reconciliation step. Explain the closure condition: obtain signed source documents and confirm whether an approved partial delivery, adjustment, or quality hold accounts for the 200-unit variance. In the Jira issue panel, explicitly trigger creation of the follow-up Task and show the returned Jira issue key and relation result. The app checks that the current project supports the standard Task issue type before creating it. This creates a real Jira Task when run in an installed app with the required project permissions; the Task description clearly labels the sample references as fictional. Then move through Suppliers and Actions to show how the owner and due date sit alongside the evidence trail.
+### 2:40–3:25 — Create one Jira investigation
+Create one consolidated investigation for the selected analysis. Open the resulting Jira Task and show that it contains the available findings and evidence references. Show its status and assignment controls.
 
-### 4:10–5:00 — Architecture and roadmap
-Explain the current Forge project page/issue panel, Jira read/write scopes limited to issue context and user-triggered Task creation, Forge KVS for per-issue checklist state, current-user Jira permissions, and automated UI tests. Then distinguish future work: secure Seepsight API connection, verified evidence retrieval, grounded Gemini explanations, and Rovo actions. Do not claim these integrations are live.
+### 3:25–4:35 — Demonstrate Rovo
+Open the **Seepsight Procurement** agent on the Codegeist Rovo-enabled site. Ask for a demo summary and finding search first. Then explicitly ask it to create one consolidated demo investigation, retrieve its status and, if time permits, assign it to an eligible Jira user. Clearly state that the demo dataset is synthetic.
 
-## Demo readiness checklist
+### 4:35–4:55 — Impact and close
+Close with the value: procurement teams move from fragmented records to evidence-first review and accountable Jira action without treating indicators as proven misconduct or confirmed loss.
 
-- [ ] Register the Forge app once in the authorised Atlassian environment.
-- [ ] Run authenticated Forge lint and resolve all blocking findings.
-- [ ] Deploy to a development environment and install on the Jira Cloud development site.
-- [ ] Verify the project page and issue panel in Jira using a real test project and issue.
-- [ ] Verify a user-triggered Jira Task is created once, linked where permitted, and reported correctly.
-- [ ] Verify evidence-review state persists after closing and reopening the Jira issue panel.
-- [ ] Check narrow-screen layout, keyboard navigation, focus handling, and accessible names in Jira.
-- [ ] Record a public YouTube demo under five minutes.
-- [ ] Complete the Devpost submission, including install instructions, category, and honest technology/integration statements.
+## Judge test prompts
+
+1. "Using only the synthetic demo workspace, summarise the procurement analysis and list the available finding categories. Do not create an issue."
+2. "Search the demo findings for delivery variance and show the evidence references. Do not create an issue."
+3. "Create one consolidated Jira investigation for all documented demo findings."
+4. "Check the demo investigation status and show its assignee."
+5. "Find a Jira user assignable to this project and assign the demo investigation to that user."
+
+## Live acceptance checklist
+
+- [ ] App opens from Jira Apps navigation and project page.
+- [ ] Project selector only offers projects accessible to the signed-in user.
+- [ ] Company and Demo workspaces remain isolated.
+- [ ] CSV upload works.
+- [ ] XLSX upload works.
+- [ ] JSON upload works.
+- [ ] Multi-file analysis correlates shared procurement references and reports missing fields.
+- [ ] Findings show evidence source references and verification caveats.
+- [ ] Supplier risk and potential exposure render without presenting estimates as confirmed losses.
+- [ ] One consolidated company investigation is created for all saved findings.
+- [ ] One consolidated demo investigation is created for all documented demo findings.
+- [ ] Investigation status and assignee load from Jira.
+- [ ] Assignable-user search and assignment work with the current user's Jira permissions.
+- [ ] Rovo agent opens from the app and can call summary and finding-search actions.
+- [ ] Rovo can create, retrieve and assign the consolidated investigation only after explicit instruction.
+- [ ] A second authorised Jira user can install/access the app and test within their permissions.
+- [ ] Narrow-screen layout, keyboard navigation and accessible names are checked.
+
+## Release and submission checklist
+
+- [ ] `npm test` passes.
+- [ ] `npm run build:ui` passes.
+- [ ] `npx forge lint` passes in the authenticated local environment.
+- [ ] Latest source is deployed and verified on the Codegeist Rovo-enabled development site.
+- [ ] Final validated source is deployed to Forge production.
+- [ ] Sharing is enabled in the Atlassian Developer Console and the installation link is copied.
+- [ ] Installation instructions and judge test prompts are included in Devpost.
+- [ ] A demonstration video under five minutes is uploaded to YouTube and set to Public.
+- [ ] Devpost category **Apps for Business Teams** and bonus **Best Agents — Rovo/Assignable agents** are selected.
+- [ ] The technology explanation and honest feature description are completed.
+- [ ] Submission is completed before December 22, 2026, 12:00 p.m. Pacific Time.
 
 ## Claims to avoid
 
-Until implemented and tested, do not claim:
-- live Seepsight or production procurement data access;
-- Gemini, NVIDIA NIM, Rovo, or Teamwork Graph integration;
-- verified live Jira Task creation or issue linking before testing in the installed Jira app;
-- confirmed savings, losses, or financial recovery based on sample values;
-- successful Marketplace publication or production deployment.
+Do not claim a production Seepsight API connection, Gemini or NVIDIA NIM integration, Teamwork Graph, Atlassian MCP, Marketplace publication, confirmed financial loss, or verified savings/recovery. These are not part of the verified current Forge implementation.
 
-## Current technical verification
-
-The repository's GitHub Actions workflow validates unit tests, production Custom UI builds, deterministic test-only Forge bridge builds, and Chromium UI interactions. Authenticated Forge lint and live Jira runtime validation require the user's Atlassian environment and credentials; never commit API tokens.
+Do not claim a test is complete until it has been performed in the installed Jira app. The local test suite and simulated browser tests do not replace live Jira validation.
