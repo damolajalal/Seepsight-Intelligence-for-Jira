@@ -663,6 +663,40 @@ export async function createProcurementInvestigation(payload, context) {
 }
 
 
+
+export async function searchInvestigationAssignees(payload, context) {
+  const project = getRovoProjectContext(payload, context);
+  const query = String(payload?.query || '').trim().slice(0, 100);
+  if (!project.projectKey || query.length < 2) return { users: [] };
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=${project.projectKey}&query=${query}&maxResults=20`);
+    if (!response.ok) return { users: [], error: 'Could not search assignable Jira users. Check project permissions.' };
+    const users = await response.json();
+    return { users: (Array.isArray(users) ? users : []).filter((u) => u?.accountId && u?.displayName).map((u) => ({ accountId: u.accountId, displayName: u.displayName, emailAddress: u.emailAddress || '' })) };
+  } catch { return { users: [], error: 'Jira users could not be loaded.' }; }
+}
+
+export async function assignProcurementInvestigation(payload, context) {
+  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo investigations cannot be assigned.' };
+  const project = getRovoProjectContext(payload, context);
+  const accountId = String(payload?.assigneeAccountId || '').trim();
+  if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee.' };
+  try {
+    const saved = await kvs.get(project.key);
+    if (!saved?.analysis) return { success: false, error: 'No saved company analysis exists in this project.' };
+    const investigation = await loadJiraInvestigation(project);
+    if (!investigation?.issueKey) return { success: false, error: 'Create the consolidated investigation before assigning it.' };
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${investigation.issueKey}/assignee`, {
+      method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId })
+    });
+    if (!response.ok) return { success: false, error: response.status === 403 ? 'You do not have permission to assign this Jira issue.' : 'Jira could not assign the investigation. Confirm that the selected user is assignable.' };
+    return { success: true, issueKey: investigation.issueKey, assigneeAccountId: accountId, message: 'Investigation ' + investigation.issueKey + ' assigned successfully.' };
+  } catch { return { success: false, error: 'The Jira investigation could not be assigned.' }; }
+}
+
+resolver.define('searchInvestigationAssignees', async ({ payload, context }) => searchInvestigationAssignees(payload, context));
+resolver.define('assignProcurementInvestigation', async ({ payload, context }) => assignProcurementInvestigation(payload, context));
+
 resolver.define('createProcurementInvestigation', async ({ payload, context }) => createProcurementInvestigation(payload, context));
 resolver.define('getProcurementInvestigation', async ({ payload, context }) => getProcurementInvestigation(payload, context));
 
