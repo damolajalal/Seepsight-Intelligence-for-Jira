@@ -417,7 +417,10 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     const uploadId = /^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? analysis.evidenceUploadId : null;
     const metadata = { analysis: compact, evidenceUploadId: uploadId, findingsUploadId: uploadId, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
     await kvs.set(key, metadata);
-    const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
+    // The metadata write is the commit point. Do not perform a fallible storage read
+    // after switching the active pointer: a read failure must not report a failed
+    // upload after the new analysis has already replaced the previous one.
+    const firstPage = chunks.flat().slice(0, FINDING_PAGE_SIZE);
     return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
