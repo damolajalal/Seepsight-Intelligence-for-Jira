@@ -101,7 +101,7 @@ const DATASETS = {
       currency: ['currency','currency_code'],
       department: ['department','dept','cost_centre','cost_center'],
       category: ['category','commodity_category'],
-      branchId: ['branch_id','site_id','location_id']
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code']
     }
   },
   requisitions: {
@@ -139,7 +139,7 @@ const DATASETS = {
   products: {
     label: 'Products / items',
     aliases: {
-      productId: ['product_id','sku','item_id','material_id'],
+      productId: ['product_id','sku','item_id','material_id','item_code','stock_code','material_code'],
       product: ['product','product_name','item','description','material'],
       unitPrice: ['standard_unit_cost','unit_cost','standard_price'],
       reorder: ['reorder_level','reorder_point','minimum_stock']
@@ -148,7 +148,7 @@ const DATASETS = {
   inventory: {
     label: 'Inventory / stock',
     aliases: {
-      productId: ['product_id','sku','item_id'],
+      productId: ['product_id','sku','item_id','item_code','stock_code'],
       product: ['product','product_name','item'],
       onHand: ['stock_on_hand','quantity_on_hand','on_hand','available_stock'],
       reorder: ['reorder_level','reorder_point','minimum_stock'],
@@ -169,7 +169,7 @@ const DATASETS = {
   branches: {
     label: 'Branches / locations',
     aliases: {
-      branchId: ['branch_id','site_id','location_id'],
+      branchId: ['branch_id','site_id','location_id','branch_code','location_code'],
       branch: ['branch','branch_name','site','location'],
       region: ['region','state','province']
     }
@@ -189,7 +189,7 @@ const DATASETS = {
   market_prices: {
     label: 'Market prices',
     aliases: {
-      productId: ['product_id','sku','item_id'],
+      productId: ['product_id','sku','item_id','item_code','stock_code'],
       product: ['product','product_name','item','commodity'],
       marketPrice: ['market_price','benchmark_price','reference_price'],
       currency: ['currency','currency_code'],
