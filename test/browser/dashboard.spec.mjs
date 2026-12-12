@@ -200,6 +200,8 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('PO-1');
   await expect(page.getByRole('dialog')).toContainText('Promised Date');
   console.log('MULTI-CSV: company finding details rendered');
+  await page.getByRole('button', { name: 'Close details' }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
   await page.locator('.nav-item[data-view="overview"]').click();
   console.log('MULTI-CSV: clicked overview');
   await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
