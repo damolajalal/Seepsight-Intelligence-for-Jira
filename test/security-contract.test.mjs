@@ -217,7 +217,7 @@ test('manual Jira investigation creation uses only a saved company finding and i
   const start = resolver.indexOf("resolver.define('createFindingIssue'");
   const end = resolver.indexOf('const DEMO_PROCUREMENT', start);
   const create = resolver.slice(start, end);
-  assert.match(create, /getAnalysisKey\(context\)/);
+  assert.match(create, /getAnalysisKeyForRequest\(context, payload\)/);
   assert.match(create, /readFindingById\(analysisKey, saved, findingId\)/);
   assert.doesNotMatch(create, /const finding = payload\?\.finding/);
   assert.match(create, /procurement-investigation:/);
