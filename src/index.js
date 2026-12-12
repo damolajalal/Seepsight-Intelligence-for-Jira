@@ -218,6 +218,21 @@ function getAnalysisKey(context, payload = {}) {
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
 
+async function getAnalysisKeyForRequest(context, payload = {}) {
+  const contextualProjectKey = context?.extension?.project?.key;
+  const requestedProjectKey = payload?.projectKey;
+  if (!contextualProjectKey && requestedProjectKey) {
+    if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(requestedProjectKey)) return null;
+    try {
+      const response = await api.asUser().requestJira(route`/rest/api/3/project/${requestedProjectKey}`);
+      if (!response?.ok) return null;
+    } catch {
+      return null;
+    }
+  }
+  return getAnalysisKey(context, payload);
+}
+
 const FINDING_CHUNK_LIMIT = 18000;
 const FINDING_PAGE_SIZE = 100;
 
@@ -314,7 +329,7 @@ async function readFindingById(key, metadata, findingId) {
 }
 
 resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context, payload);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -449,7 +464,7 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
   const projectKey = context?.extension?.project?.key ?? payload?.projectKey;
-  const analysisKey = getAnalysisKey(context, payload);
+  const analysisKey = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.finding?.id || '').trim();
   if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !findingId) {
     return { success: false, error: 'A valid project and saved procurement finding are required.' };
