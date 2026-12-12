@@ -261,6 +261,83 @@ async function renderTable(viewName) {
     statusText.textContent = currentAnalysis ? 'Checking Jira for the investigation linked to this analysis…' : 'Upload and analyse company procurement data to begin an investigation.';
     statusPanel.append(statusHeading, statusText);
     secondaryView.prepend(statusPanel);
+
+    if (currentAnalysis) {
+      const assignPanel = document.createElement('div');
+      assignPanel.className = 'investigation-assign';
+      const assignLabel = document.createElement('label');
+      assignLabel.textContent = 'Assign investigation to';
+      assignLabel.htmlFor = 'investigation-assignee-search';
+      const userSearch = document.createElement('input');
+      userSearch.id = 'investigation-assignee-search';
+      userSearch.type = 'search';
+      userSearch.autocomplete = 'off';
+      userSearch.placeholder = 'Search Jira users by name…';
+      userSearch.setAttribute('aria-label', 'Search assignable Jira users');
+      const userSelect = document.createElement('select');
+      userSelect.id = 'investigation-assignee-select';
+      userSelect.setAttribute('aria-label', 'Choose investigation assignee');
+      userSelect.disabled = true;
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Search for a user first';
+      userSelect.append(placeholder);
+      const assignButton = document.createElement('button');
+      assignButton.type = 'button';
+      assignButton.className = 'upload-submit';
+      assignButton.textContent = 'Assign investigation';
+      assignButton.disabled = true;
+      const assignMessage = document.createElement('p');
+      assignMessage.className = 'view-note';
+      assignMessage.setAttribute('aria-live', 'polite');
+      let searchTimer;
+      userSearch.addEventListener('input', () => {
+        window.clearTimeout(searchTimer);
+        userSelect.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'Searching…' }));
+        userSelect.disabled = true;
+        assignButton.disabled = true;
+        const query = userSearch.value.trim();
+        if (query.length < 2) {
+          userSelect.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'Enter at least two characters' }));
+          return;
+        }
+        searchTimer = window.setTimeout(async () => {
+          try {
+            const result = await invoke('searchInvestigationAssignees', { query });
+            userSelect.replaceChildren();
+            (result?.users || []).forEach((user) => {
+              const option = document.createElement('option');
+              option.value = user.accountId;
+              option.textContent = user.displayName + (user.emailAddress ? ' · ' + user.emailAddress : '');
+              userSelect.append(option);
+            });
+            if (!result?.users?.length) userSelect.append(Object.assign(document.createElement('option'), { value: '', textContent: result?.error || 'No assignable Jira users found' }));
+            userSelect.disabled = !result?.users?.length;
+            assignButton.disabled = !result?.users?.length;
+          } catch (error) {
+            userSelect.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: error?.message || 'User search failed' }));
+          }
+        }, 300);
+      });
+      assignButton.addEventListener('click', async () => {
+        if (!userSelect.value) return;
+        assignButton.disabled = true;
+        assignButton.textContent = 'Assigning…';
+        try {
+          const result = await invoke('assignProcurementInvestigation', { workspaceMode: 'live', assigneeAccountId: userSelect.value });
+          if (!result?.success) throw new Error(result?.error || 'Assignment failed.');
+          assignMessage.textContent = result.message;
+          notify(result.message);
+          await renderTable('investigations');
+        } catch (error) {
+          assignMessage.textContent = error?.message || 'Jira assignment failed.';
+          assignButton.disabled = false;
+          assignButton.textContent = 'Retry assignment';
+        }
+      });
+      assignPanel.append(assignLabel, userSearch, userSelect, assignButton, assignMessage);
+      statusPanel.append(assignPanel);
+    }
     if (currentAnalysis) {
       try {
         const result = await invoke('getProcurementInvestigation', { workspaceMode: 'live' });
