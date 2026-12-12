@@ -182,3 +182,4 @@ permissions:
     - read:jira-user
     - write:jira-work
     - storage:app
+    - read:chat:rovo
