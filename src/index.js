@@ -612,13 +612,12 @@ export async function createProcurementInvestigation(payload, context) {
   if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
   const project = getRovoProjectContext(payload, context);
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
-  const analysisId = String(saved?.evidenceUploadId || saved?.updatedAt || saved?.analysis?.createdAt || 'current-analysis');
-  const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No procurement analysis is saved in this Jira project.' };
     const analysisId = String(saved.evidenceUploadId || saved.updatedAt || saved.analysis?.createdAt || 'current-analysis');
-    const existing = await loadJiraInvestigation(project);
+    const storageKey = project.cloudId ? 'procurement-investigation:' + project.cloudId + ':' + project.projectKey + ':' + analysisId : null;
+    const existing = await loadJiraInvestigation(project, saved);
     if (existing) return { success: true, ...existing, existing: true, message: 'Investigation ' + existing.issueKey + ' already exists for this project analysis.' };
     const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
     if (!total) return { success: false, error: 'There are no detected findings to investigate.' };
@@ -686,7 +685,7 @@ export async function assignProcurementInvestigation(payload, context) {
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { success: false, error: 'No saved company analysis exists in this project.' };
-    const investigation = await loadJiraInvestigation(project);
+    const investigation = await loadJiraInvestigation(project, saved);
     if (!investigation?.issueKey) return { success: false, error: 'Create the consolidated investigation before assigning it.' };
     const response = await api.asUser().requestJira(route`/rest/api/3/issue/${investigation.issueKey}/assignee`, {
       method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId })
