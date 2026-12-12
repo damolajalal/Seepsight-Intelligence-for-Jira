@@ -565,7 +565,7 @@ function renderExecutiveOverview() {
     const chart = exposurePanel.querySelector('.chart');
     if (chart) {
       chart.replaceChildren();
-      const suppliers = isCompany ? (currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6) : [];
+      const suppliers = isCompany ? (currentAnalysis?.summary?.topSuppliers || currentAnalysis?.suppliers || []).filter((item) => Number(item.potentialExposure) > 0).sort((a,b) => Number(b.potentialExposure)-Number(a.potentialExposure)).slice(0,6) : [];
       if (isDemo) {
         [['Northstar Supplies',58400000],['Greenfield Trading',39700000],['Westline Partners',28100000],['Other suppliers',22289249]].forEach(([supplier,value])=>suppliers.push({supplier,potentialExposure:value,currency:'NGN'}));
       }
