@@ -241,3 +241,24 @@ test('analysis storage commits the active metadata pointer only after all findin
   assert.match(save.slice(pointer), /const firstPage = chunks\.flat\(\)\.slice\(0, FINDING_PAGE_SIZE\)/);
   assert.doesNotMatch(save.slice(pointer), /readFindingPage\(/);
 });
+
+
+test('Rovo button attempts the installed native Forge agent instead of a false-negative availability preflight', async () => {
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /rovo\.open\(\{ type: 'forge', agentName: 'Seepsight Procurement'/);
+  assert.doesNotMatch(dashboard, /rovo\.isEnabled\(\)/);
+});
+
+test('synthetic demo summary, Rovo search fixture and dashboard expose six documented findings', async () => {
+  const [resolver, dashboard] = await Promise.all([
+    read('../src/index.js'),
+    read('../static/dashboard/app.js')
+  ]);
+  const fixture = resolver.slice(resolver.indexOf('const DEMO_PROCUREMENT'), resolver.indexOf('async function getRovoProjectContext'));
+  const ids = [...fixture.matchAll(/id: 'FND-\d+'/g)].map((match) => match[0]);
+  assert.equal(ids.length, 6);
+  assert.match(fixture, /totalIssues: 6/);
+  assert.match(resolver, /priorityFindings: DEMO_PROCUREMENT\.findings, totalFindings: 6/);
+  const dashboardFindings = dashboard.slice(dashboard.indexOf('  findings: ['), dashboard.indexOf('  suppliers: ['));
+  assert.equal([...dashboardFindings.matchAll(/\['FND-\d+'/g)].length, 6);
+});
