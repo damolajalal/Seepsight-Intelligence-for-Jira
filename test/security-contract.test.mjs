@@ -48,6 +48,8 @@ test('consolidated investigation includes every saved finding and rejects demo d
   assert.match(resolver, /findings\.length !== total/);
   assert.match(resolver, /SEEPSIGHT CONSOLIDATED PROCUREMENT INVESTIGATION/);
   assert.match(resolver, /One Jira investigation covers every finding/);
+  assert.match(resolver, /descriptionText\.length > 28000/);
+  assert.doesNotMatch(resolver, /descriptionText\.slice\(0, 28000\)/);
   assert.match(resolver, /procurement-investigation:/);
   assert.match(resolver, /payload\?\.workspaceMode === 'demo'/);
   assert.match(resolver, /getProcurementInvestigation/);
