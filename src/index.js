@@ -545,9 +545,9 @@ const DEMO_PROCUREMENT = Object.freeze({
 function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
   return {
-    key: getAnalysisKey(appContext),
+    key: getAnalysisKey(appContext, payload),
     cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    projectKey: appContext?.extension?.project?.key ?? payload?.projectKey ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
   };
 }
 
