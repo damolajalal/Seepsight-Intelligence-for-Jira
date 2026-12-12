@@ -254,6 +254,7 @@ test('calculates short-delivery exposure from the linked purchase-order unit pri
   assert.equal(finding.evidence.potentialExposure, 5000);
   assert.equal(finding.evidence.currency, 'NGN');
   assert.equal(result.summary.potentialExposure, 5000);
+  assert.equal(result.suppliers[0].potentialExposure, 5000);
 });
 
 test('counts purchase orders affected by invoice findings in the executive KPI', () => {
