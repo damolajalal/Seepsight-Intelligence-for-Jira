@@ -168,6 +168,14 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('JIRA-NATIVE FINDING');
   await expect(page.getByRole('dialog')).toContainText('PO-1');
   await expect(page.getByRole('dialog')).toContainText('Promised Date');
+  await page.locator('.nav-item[data-view="overview"]').click();
+  await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
+  await expect(page.locator('.metrics')).not.toContainText('2,437');
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await expect(page.locator('.metrics')).toContainText('2,437');
+  await page.getByRole('button', { name: 'Company', exact: true }).click();
+  await expect(page.locator('.metrics')).not.toContainText('2,437');
+  await expect(page.locator('.notice')).toContainText('LIVE COMPANY ANALYSIS');
 });
 
 test('company and demo dashboards remain separate while sharing the same layout', async ({ page }) => {
