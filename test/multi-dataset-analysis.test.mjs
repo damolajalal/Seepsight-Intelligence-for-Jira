@@ -240,6 +240,19 @@ test('dashboard summary reports order count, distinct affected orders and purcha
 });
 
 
+test('counts purchase orders affected by invoice findings in the executive KPI', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'PO Date': '2026-01-01', 'Promised Date': '2027-01-02', 'Ordered Qty': 10, 'Unit Price': 100, Currency: 'NGN' }
+    ] },
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-1', 'PO Number': 'PO-1', Supplier: 'Acme', 'Invoice Qty': 10, 'Invoice Unit Price': 120, 'Invoice Amount': 1200, Currency: 'NGN' }
+    ] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Invoice price above PO price'), true);
+  assert.equal(result.summary.ordersWithIssues, 1);
+});
+
 test('joins product, branch and price-amendment datasets to purchase orders', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
