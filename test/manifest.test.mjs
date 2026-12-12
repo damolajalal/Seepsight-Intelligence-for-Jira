@@ -35,7 +35,6 @@ test('Forge manifest exposes Seepsight in Apps and retains its project page', ()
   assert.equal(globalPages[0].resolver.function, 'resolver');
   assert.equal(globalPages[0].title, 'Seepsight Intelligence');
   const pages = manifest.modules['jira:projectPage'];
-  const pages = manifest.modules['jira:projectPage'];
   assert.equal(pages.length, 1);
   assert.equal(pages[0].key, 'seepsight-project-page');
   assert.equal(pages[0].resolver.function, 'resolver');
