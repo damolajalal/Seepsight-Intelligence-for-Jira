@@ -654,7 +654,8 @@ function renderExecutiveOverview() {
     const queueItems = isCompany
       ? (currentAnalysis.findings || []).slice(0, 5).map((finding) => ({
           id: finding.id,
-          title: finding.title || finding.category || 'Procurement indicator',
+          title: finding.category || finding.title || 'Procurement indicator',
+          description: finding.title && finding.category && finding.title !== finding.category ? finding.title : '',
           supplier: (finding.supplierNames || [finding.supplier]).filter(Boolean).slice(0, 2).join(', ') || 'Supplier not supplied',
           severity: finding.severity || 'Review',
           status: finding.status || 'Needs verification',
@@ -662,7 +663,7 @@ function renderExecutiveOverview() {
         }))
       : isDemo
         ? demoRows.investigations.slice(0, 3).map((row, index) => ({
-            id: row[0], title: row[1], supplier: row[2], severity: row[3], status: row[4],
+            id: row[0], title: row[1], description: '', supplier: row[2], severity: row[3], status: row[4],
             source: ['Today', 'Yesterday', '2 days ago'][index]
           }))
         : [];
@@ -676,7 +677,7 @@ function renderExecutiveOverview() {
         const row = document.createElement('tr');
         const titleCell = document.createElement('td');
         const name = document.createElement('b'); name.textContent = item.title;
-        const reference = document.createElement('small'); reference.textContent = item.id + (isDemo ? ' · DEMO SAMPLE' : ' · COMPANY FINDING');
+        const reference = document.createElement('small'); reference.textContent = item.id + (isDemo ? ' · DEMO SAMPLE' : ' · COMPANY FINDING') + (item.description ? ' · ' + item.description : '');
         titleCell.append(name, reference);
         const supplierCell = document.createElement('td'); supplierCell.textContent = item.supplier;
         const riskCell = document.createElement('td'); const risk = document.createElement('span');
