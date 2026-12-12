@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
+import { getEvidenceChunkWindow } from './evidence-pagination.mjs';
 import {
   getIssueLoadError,
   isValidJiraIssueKey,
@@ -344,18 +345,9 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
     const chunkSizes = Array.isArray(finding.evidenceChunkSizes) && finding.evidenceChunkSizes.length
       ? finding.evidenceChunkSizes
       : Array.from({ length: Number(finding.evidenceChunkCount) || 0 }, (_, index) => index === Number(finding.evidenceChunkCount) - 1 ? Math.max(0, total - index * 100) : 100);
-    let cursor = 0;
-    let firstChunk = -1;
-    let lastChunk = -1;
-    let skip = 0;
-    for (let index = 0; index < chunkSizes.length; index += 1) {
-      const next = cursor + Math.max(0, Number(chunkSizes[index]) || 0);
-      if (firstChunk < 0 && offset < next) { firstChunk = index; skip = offset - cursor; }
-      if (firstChunk >= 0 && cursor < offset + limit && next > offset) lastChunk = index;
-      cursor = next;
-      if (cursor >= offset + limit) break;
-    }
-    if (firstChunk < 0 || lastChunk < firstChunk) return { records: [], total, offset };
+    const window = getEvidenceChunkWindow(chunkSizes, offset, limit);
+    if (!window) return { records: [], total, offset };
+    const { firstChunk, lastChunk, skip } = window;
     const evidencePrefix = saved.evidenceUploadId ? `${key}:evidence:${saved.evidenceUploadId}:` : `${key}:evidence:`;
     const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${evidencePrefix}${findingId}:${firstChunk + index}`)));
     const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
