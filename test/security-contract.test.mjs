@@ -42,6 +42,18 @@ test('preview surfaces disclose sample data and clearly separate it from user-tr
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
+test('finding evidence and investigations resolve findings beyond the first storage page', async () => {
+  const resolver = await read('../src/index.js');
+  const helperStart = resolver.indexOf('async function readFindingById');
+  const helperEnd = resolver.indexOf("resolver.define('getProcurementAnalysis'", helperStart);
+  const helper = resolver.slice(helperStart, helperEnd);
+  assert.ok(helperStart >= 0);
+  assert.match(helper, /for \(let index = 0; index < descriptors\.length; index \+= 20\)/);
+  assert.match(helper, /find\(\(item\) => item\.id === findingId\)/);
+  assert.match(resolver, /readFindingById\(key, saved, findingId\)/);
+  assert.match(resolver, /readFindingById\(project\.key, saved, findingId\)/);
+});
+
 test('Rovo uses native Forge agent actions without an external connector', async () => {
   const [manifest, resolver] = await Promise.all([
     read('../manifest.yml'),
