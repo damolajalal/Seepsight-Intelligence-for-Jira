@@ -322,7 +322,8 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
     if (!finding.evidenceChunkCount) return { records: [finding.evidence || {}].slice(offset, offset + limit), total };
     const firstChunk = Math.floor(offset / 100);
     const lastChunk = Math.floor(Math.max(offset, offset + limit - 1) / 100);
-    const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${key}:evidence:${findingId}:${firstChunk + index}`)));
+    const evidencePrefix = saved.evidenceUploadId ? `${key}:evidence:${saved.evidenceUploadId}:` : `${key}:evidence:`;
+    const loaded = await Promise.all(Array.from({ length: lastChunk - firstChunk + 1 }, (_, index) => kvs.get(`${evidencePrefix}${findingId}:${firstChunk + index}`)));
     const records = loaded.flatMap((chunk) => Array.isArray(chunk) ? chunk : []);
     return { records: records.slice(offset % 100, offset % 100 + limit), total, offset };
   } catch {
@@ -333,16 +334,17 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const findingId = String(payload?.findingId || '');
+  const uploadId = String(payload?.uploadId || '');
   const chunkIndex = Number(payload?.chunkIndex);
   const records = payload?.records;
-  if (!key || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(findingId)
+  if (!key || !/^upload-[A-Za-z0-9_-]{1,80}$/.test(uploadId) || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(findingId)
     || !Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 10000
     || !Array.isArray(records) || records.length > 100
     || records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))) {
     return { success: false, error: 'The supporting evidence chunk is invalid.' };
   }
   try {
-    await kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, records);
+    await kvs.set(`${key}:evidence:${uploadId}:${findingId}:${chunkIndex}`, records);
     return { success: true, findingId, chunkIndex, count: records.length };
   } catch {
     return { success: false, error: 'Jira could not store a supporting evidence chunk. Please retry the upload.' };
@@ -392,7 +394,7 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
         kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const metadata = { analysis: compact, evidenceUploadId: /^upload-[A-Za-z0-9_-]{1,80}$/.test(String(analysis.evidenceUploadId || '')) ? analysis.evidenceUploadId : null, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
     return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
