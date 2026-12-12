@@ -639,6 +639,51 @@ function renderExecutiveOverview() {
     });
   }
   if(relationshipMode) relationshipMode.textContent=isCompany?'Latest company upload':isDemo?'Demo · synthetic links':'Company · awaiting upload';
+  const queueTitle = document.getElementById('recent-queue-title');
+  const queueBody = document.getElementById('recent-investigations-body');
+  const queueLastHeading = document.getElementById('recent-queue-last-heading');
+  if (queueTitle) queueTitle.textContent = isDemo ? 'Recent investigations' : 'Priority findings';
+  if (queueLastHeading) queueLastHeading.textContent = isCompany ? 'SOURCE FILES' : isDemo ? 'UPDATED' : 'SOURCE FILES';
+  if (queueBody) {
+    queueBody.replaceChildren();
+    const queueItems = isCompany
+      ? (currentAnalysis.findings || []).slice(0, 5).map((finding) => ({
+          id: finding.id,
+          title: finding.title || finding.category || 'Procurement indicator',
+          supplier: (finding.supplierNames || [finding.supplier]).filter(Boolean).slice(0, 2).join(', ') || 'Supplier not supplied',
+          severity: finding.severity || 'Review',
+          status: finding.status || 'Needs verification',
+          source: (finding.sourceFiles || []).join(', ') || 'Source file unavailable'
+        }))
+      : isDemo
+        ? demoRows.investigations.slice(0, 3).map((row, index) => ({
+            id: row[0], title: row[1], supplier: row[2], severity: row[3], status: row[4],
+            source: ['Today', 'Yesterday', '2 days ago'][index]
+          }))
+        : [];
+    if (!queueItems.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td'); cell.colSpan = 5;
+      cell.textContent = 'No company findings yet. Upload procurement datasets to populate this priority queue.';
+      row.append(cell); queueBody.append(row);
+    } else {
+      queueItems.forEach((item) => {
+        const row = document.createElement('tr');
+        const titleCell = document.createElement('td');
+        const name = document.createElement('b'); name.textContent = item.title;
+        const reference = document.createElement('small'); reference.textContent = item.id + (isDemo ? ' · DEMO SAMPLE' : ' · COMPANY FINDING');
+        titleCell.append(name, reference);
+        const supplierCell = document.createElement('td'); supplierCell.textContent = item.supplier;
+        const riskCell = document.createElement('td'); const risk = document.createElement('span');
+        risk.className = String(item.severity).toLowerCase() === 'high' ? 'risk-high' : 'risk-medium';
+        risk.textContent = item.severity; riskCell.append(risk);
+        const statusCell = document.createElement('td'); const status = document.createElement('span');
+        status.className = 'status'; status.textContent = item.status; statusCell.append(status);
+        const sourceCell = document.createElement('td'); sourceCell.textContent = item.source;
+        row.append(titleCell, supplierCell, riskCell, statusCell, sourceCell); queueBody.append(row);
+      });
+    }
+  }
   const notice=document.querySelector('.notice');
   if(notice) notice.textContent=isCompany
     ? 'LIVE COMPANY ANALYSIS · Figures below are calculated from the latest successful upload saved to this Jira project. Potential exposure is not confirmed loss.'
