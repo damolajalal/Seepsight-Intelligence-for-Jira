@@ -128,7 +128,7 @@ function notify(message) {
   window.__toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
-function renderTable(viewName) {
+async function renderTable(viewName) {
   const hasLocalAnalysis = activeWorkspaceMode === 'company' && Boolean(currentAnalysis);
   const isLive = activeWorkspaceMode === 'company';
   const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
