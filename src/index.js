@@ -643,7 +643,8 @@ export async function createProcurementInvestigation(payload, context) {
       'Total findings: ' + findings.length, '', ...lines, '',
       'INVESTIGATION GUIDANCE',
       'Verify each finding against supporting purchase orders, invoices, receipts, approvals, contracts and supplier records. Record missing evidence, conclusions and corrective actions. Distinguish potential exposure from confirmed loss.'
-    ].join('\n').slice(0, 28000);
+    ].join('\n');
+    if (descriptionText.length > 28000) return { success: false, error: 'This analysis contains too much finding detail for one Jira issue description. No issue was created; reduce the analysis size or split the source data before retrying.' };
     const description = { type: 'doc', version: 1, content: descriptionText.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line.slice(0, 3000) }] : [] })) };
     const fields = { project: { id: String(jiraProject.id) }, issuetype: { id: String(taskType.id) }, summary: ('Seepsight procurement investigation — ' + findings.length + ' finding(s)').slice(0, 250), description };
     const assigneeAccountId = String(payload?.assigneeAccountId || '').trim();
