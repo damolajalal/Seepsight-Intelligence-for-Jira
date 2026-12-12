@@ -589,7 +589,7 @@ async function loadJiraInvestigation(project) {
   const existing = storageKey ? await kvs.get(storageKey) : null;
   if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
   const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
-  if (!response.ok) return null;
+  if (!response.ok) return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: 'Existing Jira investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true };
   const issue = await response.json();
   return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: issue.fields?.summary || 'Seepsight procurement investigation', status: issue.fields?.status?.name || 'Unknown', assignee: issue.fields?.assignee?.displayName || 'Unassigned', assigneeAccountId: issue.fields?.assignee?.accountId || null, updated: issue.fields?.updated || null, dueDate: issue.fields?.duedate || null };
 }
