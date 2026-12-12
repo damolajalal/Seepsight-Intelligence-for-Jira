@@ -714,11 +714,12 @@ function renderUploadView() {
     submit.disabled=true;submit.textContent='Analysing…';status.textContent='Mapping datasets and reconciling their shared references…';
     try {
       const analysis=analyseProcurementDatasets(files);
+      const evidenceUploadId='upload-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
       const evidenceUploads=[];
       const compactFindings=analysis.findings.map((finding)=> {
         const records=Array.isArray(finding.evidenceRecords)?finding.evidenceRecords:[];
         const chunkCount=Math.ceil(records.length/100);
-        for(let chunkIndex=0;chunkIndex<chunkCount;chunkIndex+=1) evidenceUploads.push({findingId:finding.id,chunkIndex,records:records.slice(chunkIndex*100,(chunkIndex+1)*100)});
+        for(let chunkIndex=0;chunkIndex<chunkCount;chunkIndex+=1) evidenceUploads.push({uploadId:evidenceUploadId,findingId:finding.id,chunkIndex,records:records.slice(chunkIndex*100,(chunkIndex+1)*100)});
         const {evidenceRecords,...compact}=finding;
         return {...compact,evidenceRecordCount:records.length,evidenceChunkCount:chunkCount};
       });
@@ -729,7 +730,7 @@ function renderUploadView() {
         if(!result?.success) throw new Error(result?.error||'A supporting evidence chunk could not be saved. The previous analysis has been retained.');
         status.textContent='Saving supporting evidence '+(index+1)+' of '+evidenceUploads.length+'…';
       }
-      const savePayload={...analysis,findings:compactFindings};
+      const savePayload={...analysis,evidenceUploadId,findings:compactFindings};
       const saved=await invoke('saveProcurementAnalysis',{analysis:savePayload});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||savePayload),findings:(saved.analysis?.findings||compactFindings),findingCount:analysis.findings.length};
