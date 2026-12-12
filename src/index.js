@@ -330,6 +330,25 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   }
 });
 
+resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const findingId = String(payload?.findingId || '');
+  const chunkIndex = Number(payload?.chunkIndex);
+  const records = payload?.records;
+  if (!key || !/^MULTI-[A-Za-z0-9_-]{1,80}$/.test(findingId)
+    || !Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 10000
+    || !Array.isArray(records) || records.length > 100
+    || records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))) {
+    return { success: false, error: 'The supporting evidence chunk is invalid.' };
+  }
+  try {
+    await kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, records);
+    return { success: true, findingId, chunkIndex, count: records.length };
+  } catch {
+    return { success: false, error: 'Jira could not store a supporting evidence chunk. Please retry the upload.' };
+  }
+});
+
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const analysis = payload?.analysis;
@@ -341,7 +360,11 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const orderedFindings = [...analysis.findings].sort((a, b) => (severityRank[b?.severity] || 0) - (severityRank[a?.severity] || 0));
   const evidenceChunksByFinding = new Map();
   for (const finding of orderedFindings) evidenceChunksByFinding.set(String(finding.id), makeEvidenceChunks(finding.evidenceRecords || []));
-  const chunks = makeFindingChunks(orderedFindings.map((finding) => ({ ...finding, evidenceChunkCount: evidenceChunksByFinding.get(String(finding.id))?.length || 0 })));
+  const chunks = makeFindingChunks(orderedFindings.map((finding) => ({
+    ...finding,
+    evidenceRecordCount: Number.isFinite(Number(finding.evidenceRecordCount)) ? Number(finding.evidenceRecordCount) : (finding.evidenceRecords || []).length,
+    evidenceChunkCount: evidenceChunksByFinding.get(String(finding.id))?.length || Math.max(0, Math.floor(Number(finding.evidenceChunkCount) || 0))
+  })));
   const descriptors = [];
   let start = 0;
   chunks.forEach((chunk, index) => {
