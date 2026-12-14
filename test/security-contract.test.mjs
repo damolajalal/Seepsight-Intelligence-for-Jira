@@ -33,12 +33,15 @@ test('Forge bridge mock is enabled only for an explicit test build', async () =>
   assert.doesNotMatch(build, /FORGE_BRIDGE_MOCK\s*=\s*true/);
 });
 
-test('preview surfaces disclose sample data and clearly separate it from user-triggered Jira actions', async () => {
+test('company dashboard starts without sample figures and demo data remains explicitly separated', async () => {
   const [dashboard, issuePanel] = await Promise.all([
     read('../static/dashboard/index.html'),
     read('../static/issue-panel/index.html')
   ]);
-  assert.match(dashboard, /Preview figures remain clearly labelled as examples/);
+  assert.match(dashboard, /Demo sample/);
+  assert.match(dashboard, /Waiting for Jira project analysis/);
+  assert.match(dashboard, /Supplier exposure will appear after a company dataset is analysed/);
+  assert.doesNotMatch(dashboard, /Northstar Supplies|Greenfield Trading|Westline Partners|Illustrative exposure trend|sample findings/);
   assert.match(issuePanel, /Sample source documents only · Jira tasks are created only after an explicit user action/);
 });
 
@@ -193,7 +196,9 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(workflow, /FORGE_EMAIL/);
   assert.match(workflow, /FORGE_API_TOKEN/);
   assert.match(workflow, /npm run deploy:dev/);
-  assert.match(workflow, /forge install --upgrade --site seepsight\.atlassian\.net --product Jira --environment development/);
+  assert.match(workflow, /forge install --upgrade --site one-atlas-ndvw\.atlassian\.net --product jira --environment development/);
+  assert.match(workflow, /--non-interactive --confirm-scopes/);
+  assert.doesNotMatch(workflow, /seepsight\.atlassian\.net/);
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
