@@ -9,6 +9,7 @@ const savedSourceChunks = new Map();
 export const view = {
   async getContext() {
     if (dashboardState === 'context-failure') throw new Error('SIMULATED_CONTEXT_FAILURE_SECRET');
+    if (dashboardState === 'project-failure') throw new Error('SIMULATED_PROJECT_FAILURE_SECRET');
     return { extension: { project: { key: 'DEMO' } } };
   }
 };
