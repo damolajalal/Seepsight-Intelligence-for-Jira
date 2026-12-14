@@ -201,6 +201,22 @@ function buildProcurementCharts(tables = {}) {
     if (!po) continue;
     const group = receiptsByPo.get(po) || []; group.push(receipt); receiptsByPo.set(po, group);
   }
+  const supplierDelayValues = new Map();
+  for (const [po, order] of poById) {
+    const supplier = String(order.supplier || order.supplierId || 'Unspecified supplier');
+    const promised = asDate(order.promised);
+    const actualDates = (receiptsByPo.get(po) || []).map(row => asDate(row.date)).filter(Boolean);
+    if (promised && actualDates.length) {
+      const latest = new Date(Math.max(...actualDates.map(date => date.getTime())));
+      const delay = (latest - promised) / 86400000;
+      const values = supplierDelayValues.get(supplier) || [];
+      values.push(delay); supplierDelayValues.set(supplier, values);
+    }
+  }
+  const supplierPerformance = [...supplierDelayValues.entries()].map(([supplier, values]) => ({
+    supplier, spend: Number(supplierSpend.get(supplier)?.value || 0),
+    averageDelay: values.reduce((sum,value)=>sum+value,0)/values.length
+  })).filter(row => row.spend > 0 && Number.isFinite(row.averageDelay)).slice(0,30);
   for (const [po, order] of poById) {
     const promised = asDate(order.promised);
     if (!promised) continue;
@@ -217,6 +233,7 @@ function buildProcurementCharts(tables = {}) {
     monthly: [...monthly.values()].sort((a,b)=>a.label.localeCompare(b.label)),
     suppliers: [...supplierSpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     supplierMonthly: [...supplierMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
+    supplierPerformance,
     commodities: [...commoditySpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     commodityMonthly: [...commodityMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
     delays: [...delayMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,value])=>({label,value}))
