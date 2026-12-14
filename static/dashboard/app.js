@@ -637,6 +637,7 @@ function setView(nextView) {
   overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview || demoOverview) && node !== secondaryView); });
   secondaryView.hidden = !(!isOverview || liveOverview || companyOverview || demoOverview);
   if (companyOverview) renderCompanyOverview();
+  else if (demoOverview) renderDemoOverview();
   else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
   else if (!isOverview) renderTable(nextView);
