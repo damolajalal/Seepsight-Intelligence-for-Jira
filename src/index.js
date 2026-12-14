@@ -311,7 +311,7 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   return all.filter((item) => item.position >= start && item.position < end).sort((a, b) => a.position - b.position).map((item) => item.finding);
 }
 
-resolver.define('getProcurementAnalysis', async ({ context }) => {
+resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
   const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
