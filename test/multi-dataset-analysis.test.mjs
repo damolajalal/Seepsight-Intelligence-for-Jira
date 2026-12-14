@@ -343,3 +343,21 @@ test('the actual dashboard demo fixture generates all six expected procurement c
   assert.equal(result.summary.ordersWithFinding, 7);
   assert.equal(result.summary.ordersWithoutFinding, 0);
 });
+
+
+test('reports distinct affected purchase orders and their full PO value separately from exposure', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'Ordered Qty': 10, 'PO Unit Price': 100, 'PO Total Amount': 1000, Currency: 'NGN' },
+      { 'PO Number': 'PO-2', Supplier: 'Beta', 'Ordered Qty': 5, 'PO Unit Price': 200, 'PO Total Amount': 1000, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-1', 'Received Qty': 8, 'Received Date': '2026-01-10' }
+    ] }
+  ]);
+  assert.equal(result.summary.totalOrders, 2);
+  assert.equal(result.summary.ordersWithFinding, 1);
+  assert.equal(result.summary.ordersWithoutFinding, 1);
+  assert.equal(result.summary.affectedOrderValue, 1000);
+  assert.notEqual(result.summary.affectedOrderValue, result.summary.potentialExposure);
+});
