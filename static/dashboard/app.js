@@ -830,7 +830,7 @@ function renderUploadView() {
         for (const row of rows) {
           const rowSize = JSON.stringify(row).length + 1;
           if (rowSize > 120000) throw new Error(`A row in ${dataset} is too large to upload safely.`);
-          if (batch.length && batchSize + rowSize > 120000) {
+          if (batch.length && (batchSize + rowSize > 120000 || batch.length >= 500)) {
             chunks.push(batch);
             batch = [];
             batchSize = 2;
