@@ -26,3 +26,17 @@ test('demo and company analysis share time, supplier, commodity and delivery-del
   assert.ok(dashboard.includes('analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables)'));
   assert.match(dashboard, /renderProcurementCharts\(secondaryView, analysis\.procurementCharts\)/);
 });
+
+test('uses appropriate visual chart types and exposes findings-to-Jira action', async () => {
+  const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
+  assert.match(dashboard, /function addLineTrend/);
+  assert.match(dashboard, /function addColumns/);
+  assert.match(dashboard, /function addDonut/);
+  assert.match(dashboard, /function addCorrelation/);
+  assert.match(dashboard, /Purchase value by month/);
+  assert.match(dashboard, /Supplier spend vs delivery delay/);
+  assert.match(dashboard, /Send to Jira/);
+  assert.match(dashboard, /invoke\('createFindingIssue'/);
+  assert.match(dashboard, /Dataset coverage/);
+  assert.doesNotMatch(dashboard, /Persisted source datasets/);
+});
