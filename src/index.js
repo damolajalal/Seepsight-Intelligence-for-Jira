@@ -325,7 +325,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
 });
 
 resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -341,7 +341,7 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const tableName = String(payload?.dataset || '');
   if (!key || !/^[a-z_]{1,40}$/.test(tableName)) return { rows: [], total: 0, error: 'A valid saved dataset is required.' };
   try {
@@ -369,7 +369,7 @@ resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
   try {
@@ -393,7 +393,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 });
 
 resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const uploadId = String(payload?.uploadId || '');
   const dataset = String(payload?.dataset || '');
   const chunkIndex = Number(payload?.chunkIndex);
@@ -412,7 +412,7 @@ resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
 });
 
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const analysis = payload?.analysis;
   if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
