@@ -554,6 +554,7 @@ export async function searchProcurementFindings(payload, context) {
 }
 
 export async function createProcurementInvestigation(payload, context) {
+  if (String(payload?.workspace || '').toLowerCase() === 'demo') return { success: false, error: 'Demo findings are synthetic. Jira investigations can only be created from findings in the company workspace.' };
   const project = getRovoProjectContext(payload, context);
   const findingId = String(payload?.findingId || '').trim();
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
