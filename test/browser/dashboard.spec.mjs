@@ -10,6 +10,18 @@ test.beforeEach(async ({ page }) => {
   await page.goto(dashboardUrl);
 });
 
+test('global workspace requires an explicit accessible Jira project selection', async ({ page }) => {
+  const url = new URL(dashboardUrl);
+  url.searchParams.set('dashboardState', 'global-context');
+  await page.goto(url.href);
+  const projectSelect = page.locator('#project-select');
+  await expect(projectSelect).toBeVisible();
+  await expect(projectSelect).toHaveValue('');
+  await expect(projectSelect.locator('option')).toHaveCount(3);
+  await projectSelect.selectOption('PROC');
+  await expect(page.locator('#project-chip')).toHaveText('Jira project · PROC');
+});
+
 test('dashboard shows the resolved Jira project and Forge connection state', async ({ page }) => {
   await expect(page.locator('#connection-label')).toHaveAttribute('data-state', 'connected');
   await expect(page.locator('#connection-label')).toHaveText('Jira connected · Native analysis');
