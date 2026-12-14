@@ -154,6 +154,47 @@ async function loadCompanySourceTables(analysis) {
   return analysis;
 }
 
+function renderDemoOverview() {
+  secondaryView.replaceChildren();
+  const analysis = demoAnalysis;
+  const summary = analysis.summary || {};
+  const head = document.createElement('div'); head.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'SYNTHETIC DEMO · DETECTOR OUTPUT';
+  const heading = document.createElement('h2'); heading.textContent = 'Demo procurement overview';
+  group.append(eyebrow, heading); head.append(group); secondaryView.append(head);
+  const note = document.createElement('p'); note.className = 'view-note';
+  note.textContent = 'Synthetic records only. These figures demonstrate the procurement analysis engine and are not company or production data.';
+  secondaryView.append(note);
+  const money = (value) => value == null ? 'Not available' : `${summary.currency || ''} ${Number(value).toLocaleString()}`.trim();
+  const cards = [
+    ['Orders reviewed', Number(summary.totalOrders || 0).toLocaleString()],
+    ['Orders with finding', Number(summary.ordersWithFinding || 0).toLocaleString()],
+    ['Orders without finding', Number(summary.ordersWithoutFinding || 0).toLocaleString()],
+    ['Issue categories', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
+    ['Total order value with findings', money(summary.affectedOrderValue)],
+    ['Potential exposure', money(summary.potentialExposure)]
+  ];
+  const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
+  cards.forEach(([labelText, value]) => {
+    const card = document.createElement('article'); card.className = 'analysis-metric';
+    const label = document.createElement('span'); label.textContent = labelText;
+    const strong = document.createElement('b'); strong.textContent = value;
+    card.append(label, strong); metrics.append(card);
+  });
+  secondaryView.append(metrics);
+  const caveat = document.createElement('p'); caveat.className = 'analysis-caveat';
+  caveat.textContent = 'Orders with findings count distinct purchase-order IDs once, even when several findings refer to the same order. Total order value is the full recorded PO value for those affected orders; potential exposure is a separate estimated risk amount.';
+  secondaryView.append(caveat);
+  const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Detected demo issue categories'; secondaryView.append(findingsTitle);
+  (analysis.findings || []).forEach((finding) => {
+    const item = document.createElement('article'); item.className = 'finding-card';
+    const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator';
+    const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`;
+    item.append(title, detail); secondaryView.append(item);
+  });
+}
+
 function renderCompanyOverview() {
   secondaryView.replaceChildren();
   const analysis = currentAnalysis;
@@ -177,7 +218,7 @@ function renderCompanyOverview() {
   const ordersWithoutFinding = summary.ordersWithoutFinding;
   const cards = [
     ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
-    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],\n    ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
     ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
     ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
@@ -592,9 +633,9 @@ function setView(nextView) {
   });
   const isOverview = nextView === 'overview';
   const liveOverview = isOverview && workspaceData.mode === 'live';
-  const companyOverview = isOverview && activeWorkspace === 'company';
-  overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview) && node !== secondaryView); });
-  secondaryView.hidden = !(!isOverview || liveOverview || companyOverview);
+  const companyOverview = isOverview && activeWorkspace === 'company';\n  const demoOverview = isOverview && activeWorkspace === 'demo' && workspaceData.mode !== 'live';
+  overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview || demoOverview) && node !== secondaryView); });
+  secondaryView.hidden = !(!isOverview || liveOverview || companyOverview || demoOverview);
   if (companyOverview) renderCompanyOverview();
   else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
