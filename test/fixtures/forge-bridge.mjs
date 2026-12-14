@@ -9,7 +9,6 @@ const savedSourceChunks = new Map();
 export const view = {
   async getContext() {
     if (dashboardState === 'context-failure') throw new Error('SIMULATED_CONTEXT_FAILURE_SECRET');
-    if (dashboardState === 'project-failure') throw new Error('SIMULATED_PROJECT_FAILURE_SECRET');
     if (dashboardState === 'global-context') return { extension: {} };
     return { extension: { project: { key: 'DEMO' } } };
   }
@@ -22,7 +21,10 @@ export async function invoke(resolverName, payload = {}) {
     if (dashboardState === 'health-warning') return { status: 'unavailable' };
     return { status: 'scaffold' };
   }
-  if (resolverName === 'getProcurementAnalysis') return { analysis: savedProcurementAnalysis };
+  if (resolverName === 'getProcurementAnalysis') {
+    if (dashboardState === 'project-failure') throw new Error('SIMULATED_PROJECT_FAILURE_SECRET');
+    return { analysis: savedProcurementAnalysis };
+  }
   if (resolverName === 'getProcurementDatasetPage') {
     const descriptors = savedProcurementAnalysis?.sourceTables?.[payload.dataset] || [];
     const total = descriptors.reduce((sum, item) => sum + item.count, 0);
