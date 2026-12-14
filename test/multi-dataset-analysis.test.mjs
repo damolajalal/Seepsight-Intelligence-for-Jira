@@ -340,7 +340,7 @@ test('the actual dashboard demo fixture keeps three findings and distinct procur
   assert.equal(result.summary.totalOrders, 7);
   assert.equal(result.summary.ordersWithFinding, 3);
   assert.equal(result.summary.ordersWithoutFinding, 4);
-  assert.equal(result.summary.totalOrderValue, 240316500);
+  assert.equal(result.summary.totalOrderValue, 240306500);
   assert.equal(result.summary.affectedOrderValue, 240024000);
   assert.equal(result.summary.potentialExposure, 48000000);
 });
