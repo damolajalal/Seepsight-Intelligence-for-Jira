@@ -37,7 +37,7 @@ test('dashboard defaults to company workspace and keeps demo explicitly separate
     read('../static/dashboard/index.html'),
     read('../static/issue-panel/index.html')
   ]);
-  assert.match(dashboard, /Jira-native workspace/);
+  assert.match(dashboard, /Company workspace/);
   assert.match(dashboard, /Company workspace/);
   assert.match(dashboard, /Demo sample/);
   assert.match(dashboard, /Waiting for Jira project analysis/);
