@@ -60,3 +60,17 @@ test('all declared Custom UI resources have build output paths', () => {
     assert.ok(existsSync(new URL('../' + resource.path.replace('/build', '/index.html'), import.meta.url)));
   }
 });
+
+
+test('Forge manifest exposes Seepsight in Jira Apps and retains its project page', () => {
+  const globalPages = manifest.modules['jira:globalPage'];
+  assert.equal(globalPages.length, 1);
+  assert.equal(globalPages[0].key, 'seepsight-global-page');
+  assert.equal(globalPages[0].resource, 'dashboard');
+  assert.equal(globalPages[0].resolver.function, 'resolver');
+  assert.equal(globalPages[0].title, 'Seepsight Intelligence');
+  const projectPages = manifest.modules['jira:projectPage'];
+  assert.equal(projectPages.length, 1);
+  assert.equal(projectPages[0].key, 'seepsight-project-page');
+  assert.ok(manifest.modules.function.some((item) => item.key === 'resolver' && item.handler === 'index.handler'));
+});
