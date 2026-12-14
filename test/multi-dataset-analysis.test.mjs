@@ -360,6 +360,8 @@ test('reports distinct affected purchase orders and their full PO value separate
   assert.equal(result.summary.totalOrders, 2);
   assert.equal(result.summary.ordersWithFinding, 1);
   assert.equal(result.summary.ordersWithoutFinding, 1);
+  assert.equal(result.summary.totalOrderValue, 2000);
+  assert.equal(result.summary.purchaseOrdersWithValue, 2);
   assert.equal(result.summary.affectedOrderValue, 1000);
   assert.notEqual(result.summary.affectedOrderValue, result.summary.potentialExposure);
 });
