@@ -32,13 +32,19 @@ test('dashboard record dialog has an accessible name and close control', async (
   assert.match(html, /id="record-dialog-close" type="button" aria-label="Close details"/);
 });
 
-test('dashboard and issue panel explicitly identify preview-only content', async () => {
+test('dashboard defaults to company workspace and keeps demo explicitly separate', async () => {
   const [dashboard, issuePanel] = await Promise.all([
     read('../static/dashboard/index.html'),
     read('../static/issue-panel/index.html')
   ]);
   assert.match(dashboard, /Jira-native workspace/);
-  assert.match(dashboard, /Preview figures remain clearly labelled as examples/);
+  assert.match(dashboard, /Company workspace/);
+  assert.match(dashboard, /Demo sample/);
+  assert.match(dashboard, /Waiting for Jira project analysis/);
+  const app = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /id="company-mode"[^>]*aria-pressed="true"/);
+  assert.match(app, /let activeWorkspaceMode = 'company'/);
+  assert.match(app, /setWorkspaceMode\('company'\)/);
   assert.match(issuePanel, /SAMPLE ONLY/);
   assert.match(issuePanel, /Forge app workspace · Checklist progress persists per Jira issue · Sample source documents only/);
 });
