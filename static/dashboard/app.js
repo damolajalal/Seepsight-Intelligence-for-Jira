@@ -235,7 +235,7 @@ function renderCompanyOverview() {
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
   const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
-  relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Orders with finding”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
+  relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Purchase orders with findings”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
   secondaryView.append(relationshipNote);
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
@@ -961,7 +961,9 @@ function renderAnalysisResults(host,analysis) {
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Orders with finding',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Findings',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const purchaseValueLabel = analysis.summary.totalOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.totalOrderValue).toLocaleString() : Number(analysis.summary.totalOrderValue).toLocaleString());
+  const affectedOrderValueLabel = analysis.summary.affectedOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.affectedOrderValue).toLocaleString() : Number(analysis.summary.affectedOrderValue).toLocaleString());
+  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Purchase orders with findings',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Purchase value reviewed',purchaseValueLabel],['Full value of affected orders',affectedOrderValueLabel],['Findings',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   const reconciliation = analysis.summary.reconciliation;
   if (reconciliation) {
     values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
