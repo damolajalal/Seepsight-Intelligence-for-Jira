@@ -159,3 +159,10 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
+
+test('Rovo keeps synthetic demo retrieval separate and blocks demo-to-company issue creation', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /workspace: isDemo \? 'demo' : 'company'/);
+  assert.match(resolver, /Demo findings are synthetic\. Jira investigations can only be created from findings in the company workspace\./);
+  assert.match(resolver, /getSyntheticDemoAnalysis\(\)/);
+});
