@@ -558,7 +558,7 @@ export async function getProcurementSummary(payload, context) {
 }
 
 export async function searchProcurementFindings(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
@@ -584,7 +584,7 @@ export async function searchProcurementFindings(payload, context) {
 
 export async function createProcurementInvestigation(payload, context) {
   if (String(payload?.workspace || '').toLowerCase() === 'demo') return { success: false, error: 'Demo findings are synthetic. Jira investigations can only be created from findings in the company workspace.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const findingId = String(payload?.findingId || '').trim();
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
     return { success: false, error: 'A valid Jira project and finding reference are required.' };
