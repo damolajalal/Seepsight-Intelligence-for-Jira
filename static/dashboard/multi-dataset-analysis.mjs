@@ -739,14 +739,28 @@ export function analyseProcurementDatasets(files) {
   for (const order of orders) {
     const poKey = key(order.poId);
     if (!poKey) continue;
-    const amount = num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0));
-    if (amount === null || !Number.isFinite(amount)) continue;
-    const lineSignature = [poKey, key(order.product), num(order.quantity), num(order.unitPrice), num(order.total)].join('|');
-    const seen = orderValuesByPo.get(poKey) || { amount: 0, lines: new Set() };
-    if (!seen.lines.has(lineSignature)) { seen.amount += amount; seen.lines.add(lineSignature); }
+    const seen = orderValuesByPo.get(poKey) || { explicitTotal: null, lineAmount: 0, lines: new Set() };
+    const explicitTotal = num(order.total);
+    if (explicitTotal !== null && Number.isFinite(explicitTotal)) {
+      // PO-level totals can be repeated on every item row; count that total once per PO.
+      if (seen.explicitTotal === null) seen.explicitTotal = explicitTotal;
+      else if (seen.explicitTotal !== explicitTotal) seen.explicitTotal = null;
+    } else {
+      const quantity = num(order.quantity), unitPrice = num(order.unitPrice);
+      if (quantity !== null && unitPrice !== null) {
+        const lineSignature = [key(order.product), quantity, unitPrice].join('|');
+        if (!seen.lines.has(lineSignature)) {
+          seen.lineAmount += quantity * unitPrice;
+          seen.lines.add(lineSignature);
+        }
+      }
+    }
     orderValuesByPo.set(poKey, seen);
   }
-  const affectedOrderValue = [...affectedPurchaseOrders].reduce((sum, poKey) => sum + (orderValuesByPo.get(poKey)?.amount || 0), 0);
+  const affectedOrderValue = [...affectedPurchaseOrders].reduce((sum, poKey) => {
+    const value = orderValuesByPo.get(poKey);
+    return sum + (value?.explicitTotal ?? value?.lineAmount ?? 0);
+  }, 0);
   const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
