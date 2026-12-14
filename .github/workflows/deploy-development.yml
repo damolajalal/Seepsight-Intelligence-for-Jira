@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - scripts/deploy-dev.mjs
   workflow_dispatch:
     inputs:
       confirm_forge_development:
