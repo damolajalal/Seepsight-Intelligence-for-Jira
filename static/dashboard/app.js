@@ -167,8 +167,13 @@ function renderCompanyOverview() {
   const summary = analysis.summary || {};
   const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
+  const totalOrders = summary.totalOrders ?? summary.reconciliation?.uniquePurchaseOrders;
+  const ordersWithFinding = summary.ordersWithFinding;
+  const ordersWithoutFinding = summary.ordersWithoutFinding;
   const cards = [
-    ['Source rows', Number(analysis.rowCount || 0).toLocaleString()],
+    ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
+    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
     ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
     ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
@@ -181,7 +186,7 @@ function renderCompanyOverview() {
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
   const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
-  relationshipNote.textContent = 'Source-row totals are not unique transactions. Cross-dataset linkage and unmatched-record counts are not yet verified; do not interpret the source-row total as a count of unique purchase orders.';
+  relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Orders with finding”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
   secondaryView.append(relationshipNote);
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
