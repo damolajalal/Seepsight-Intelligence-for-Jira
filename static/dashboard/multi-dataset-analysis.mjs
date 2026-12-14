@@ -8,7 +8,7 @@ const DATASETS = {
       product: ['product','product_name','item','item_description','sku','material'],
       quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
       unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
-      total: ['po_total_amount','total_amount','order_value','po_value','total_value'],
+      total: ['po_total_amount','purchase_order_amount','po_amount','order_amount','total_amount','order_value','po_value','total_value'],
       date: ['po_date','order_date','date_ordered','created_date'],
       promised: ['promised_date','expected_delivery_date','due_date','delivery_due_date'],
       receivedDate: ['received_date','actual_delivery_date','delivery_date'],
@@ -323,7 +323,7 @@ export function analyseProcurementDatasets(files) {
   const findings = [];
   const push = (category, title, supplier, reference, evidence, dataset, row) => {
     const supplierName = supplier || 'Unspecified supplier';
-    const record = { title, supplier: supplierName, reference: reference || 'Not supplied', evidence: evidence || {}, sourceDataset: dataset || null, sourceFile: row?._file || null, sourceRow: row?._sourceRow || null };
+    const record = { title, supplier: supplierName, reference: reference || 'Not supplied', purchaseOrder: row?.poId || evidence?.purchaseOrder || evidence?.poId || null, evidence: evidence || {}, sourceDataset: dataset || null, sourceFile: row?._file || null, sourceRow: row?._sourceRow || null };
     let grouped = findings.find((item) => item.category === category);
     if (!grouped) {
       grouped = { id: `MULTI-${findings.length + 1}`, category, title: category, supplier: supplierName, supplierNames: [], reference: record.reference, severity: highRiskCategories.has(category) ? 'High' : 'Medium', evidence: record.evidence, evidenceRecords: [], affectedRecords: 0, sourceDataset: dataset || null, sourceFile: record.sourceFile, sourceRow: record.sourceRow, sourceFiles: [], status: 'Needs verification' };
@@ -406,6 +406,13 @@ export function analyseProcurementDatasets(files) {
     const deterioration = recent - early;
     if (deterioration > 2) { const trendFinding = push('Supplier performance decline', `Average delivery delay for ${supplier} increased from ${early.toFixed(1)} to ${recent.toFixed(1)} days`, supplier, supplier, { earlyAverageDelayDays: Number(early.toFixed(2)), recentAverageDelayDays: Number(recent.toFixed(2)), deteriorationDays: Number(deterioration.toFixed(2)), earlyMonths: orderedMonths.slice(0, window).map(([month]) => month), recentMonths: orderedMonths.slice(-window).map(([month]) => month), minimumMonthsRequired: 6, supportingOrders: orders.filter((order) => key(order.supplier) === key(supplier)).map((order) => ({ purchaseOrder: order.poId, file: order._file, row: order._sourceRow })) }, 'orders', null); if (deterioration >= 5) trendFinding.severity = 'High'; }
   }
+  if (tables.approvals) {
+    const approvedPoKeys = new Set((tables.approvals || []).map((approval) => key(approval.poId)).filter(Boolean));
+    for (const order of orders) {
+      const poKey = key(order.poId);
+      if (poKey && !approvedPoKeys.has(poKey)) push('Missing purchase-order approval evidence', `No approval record was found for purchase order ${order.poId}`, order.supplier, order.poId, { purchaseOrder: order.poId, approvalDataset: 'approvals', evidenceStatus: 'No matching approval row in uploaded approval history' }, 'orders', order);
+    }
+  }
   for (const approval of tables.approvals || []) {
     const requested = dateValue(approval.requested), completed = dateValue(approval.completed);
     if (!requested || !completed || completed < requested) continue;
@@ -413,6 +420,22 @@ export function analyseProcurementDatasets(files) {
     if (days > 5) {
       const order = (ordersByPo.get(key(approval.poId)) || [])[0];
       push('Slow approvals', `Approval for ${approval.poId || approval.invoiceId || 'procurement record'} took ${days.toFixed(1)} days`, order?.supplier, approval.poId, { requestedAt: approval.requested, completedAt: approval.completed, elapsedDays: Number(days.toFixed(2)), policyThresholdDays: 5, approver: approval.approver || null }, 'approvals', approval);
+    }
+  }
+  const repeatOrderGroups = new Map();
+  for (const order of orders) {
+    const supplier = key(order.supplierId || order.supplier), product = key(order.product), currency = key(order.currency);
+    const price = num(order.unitPrice), orderDate = dateValue(order.date);
+    if (!supplier || !product || price === null || !orderDate) continue;
+    const groupKey = [supplier, product, currency].join('|');
+    const group = repeatOrderGroups.get(groupKey) || [];
+    group.push({ order, price, orderDate }); repeatOrderGroups.set(groupKey, group);
+  }
+  for (const group of repeatOrderGroups.values()) {
+    group.sort((a, b) => a.orderDate - b.orderDate);
+    for (let index = 1; index < group.length; index += 1) {
+      const previous = group[index - 1], current = group[index];
+      if (current.price > previous.price) push('Unit price increased across repeat orders', `Unit price for ${current.order.product || 'the same item'} increased from ${previous.price} to ${current.price} across repeat purchase orders`, current.order.supplier, current.order.poId, { previousPurchaseOrder: previous.order.poId, currentPurchaseOrder: current.order.poId, previousUnitPrice: previous.price, currentUnitPrice: current.price, increasePerUnit: current.price - previous.price, currency: current.order.currency || previous.order.currency || null, previousOrderDate: previous.order.date, currentOrderDate: current.order.date }, 'orders', current.order);
     }
   }
   const invoicesById = new Map();
@@ -455,6 +478,9 @@ export function analyseProcurementDatasets(files) {
       && (!invoice.currency || !candidate.currency || key(invoice.currency) === key(candidate.currency))
     );
     const billedPrice = num(invoice.unitPrice), agreedPrice = num(order?.unitPrice), quantity = num(invoice.quantity);
+    const poAmount = num(order?.total) ?? ((num(order?.quantity) ?? 0) * (num(order?.unitPrice) ?? 0));
+    const invoiceAmount = num(invoice.amount);
+    if (order && invoiceAmount !== null && poAmount > 0 && invoiceAmount > poAmount) push('Invoice amount exceeds purchase-order amount', `Invoice ${invoice.invoiceId || ''} exceeds the linked purchase-order amount`, invoice.supplier || order.supplier, invoice.poId, { invoiceId: invoice.invoiceId || null, purchaseOrder: order.poId, purchaseOrderAmount: poAmount, invoiceAmount, excessAmount: invoiceAmount - poAmount, currency: invoice.currency || order.currency || null }, 'invoices', invoice);
     if (order && billedPrice !== null && agreedPrice !== null && quantity !== null && billedPrice > agreedPrice) {
       const variance = billedPrice - agreedPrice;
       push('Invoice price above PO price', `Invoice ${invoice.invoiceId || ''} is priced above the linked purchase order`, invoice.supplier || order.supplier, invoice.poId, { invoiceId: invoice.invoiceId || null, purchaseOrderUnitPrice: agreedPrice, invoiceUnitPrice: billedPrice, variancePerUnit: variance, invoicedQuantity: quantity, potentialExposure: variance * quantity, currency: invoice.currency || order.currency || null }, 'invoices', invoice);
@@ -516,6 +542,13 @@ export function analyseProcurementDatasets(files) {
       && (!payment.supplier || !invoice.supplier || key(payment.supplier) === key(invoice.supplier))
       && (!payment.currency || !invoice.currency || key(payment.currency) === key(invoice.currency)));
     for (const invoice of matchingInvoices) {
+      const linkedPo = invoice.poId || payment.poId;
+      const linkedReceipts = receiptsByPo.get(key(linkedPo)) || [];
+      const receiptDates = linkedReceipts.map((receipt) => dateValue(receipt.date)).filter(Boolean);
+      if (receiptDates.length) {
+        const firstReceipt = new Date(Math.min(...receiptDates.map((date) => date.getTime())));
+        if (paymentDate < firstReceipt) push('Payment made before goods receipt', `Payment ${payment.paymentId || ''} was recorded before goods receipt for purchase order ${linkedPo}`, payment.supplier || invoice.supplier, linkedPo, { paymentId: payment.paymentId || null, invoiceId: invoice.invoiceId, purchaseOrder: linkedPo, paymentDate: payment.date, firstReceiptDate: firstReceipt.toISOString().slice(0,10), paymentAmount: num(payment.amount), currency: payment.currency || invoice.currency || null }, 'payments', payment);
+      }
       const dueDate = dateValue(invoice.dueDate);
       if (!dueDate || paymentDate <= dueDate) continue;
       const daysLate = Math.ceil((paymentDate - dueDate) / 86400000);
@@ -679,6 +712,11 @@ export function analyseProcurementDatasets(files) {
   if (tables.invoices && !tables.payments) warnings.push('Payment dataset is missing; payment reconciliation was not run.');
   if (tables.orders && !tables.suppliers) warnings.push('Supplier master is missing; supplier approval checks were not run.');
   const uniquePurchaseOrders = new Set(orders.map((row) => key(row.poId)).filter(Boolean));
+  const affectedPurchaseOrders = new Set();
+  for (const item of findings) for (const record of item.evidenceRecords) {
+    const po = key(record.purchaseOrder || record.evidence?.purchaseOrder || record.evidence?.poId || record.reference);
+    if (po && uniquePurchaseOrders.has(po)) affectedPurchaseOrders.add(po);
+  }
   const relationMetrics = (sourceRows, sourceKey, targetRows, targetKey) => {
     const targetKeys = new Set(targetRows.map((row) => key(row[targetKey])).filter(Boolean));
     const identified = sourceRows.filter((row) => key(row[sourceKey]));
@@ -705,7 +743,7 @@ export function analyseProcurementDatasets(files) {
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     canonicalTables: Object.fromEntries(Object.entries(tables).map(([type, rows]) => [type, rows])),
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { reconciliation, findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
+    summary: { reconciliation, totalOrders: uniquePurchaseOrders.size, ordersWithFinding: affectedPurchaseOrders.size, ordersWithoutFinding: Math.max(0, uniquePurchaseOrders.size - affectedPurchaseOrders.size), findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }
