@@ -166,7 +166,8 @@ function buildProcurementCharts(tables = {}) {
     return Number.isNaN(date.getTime()) ? null : date;
   };
   const amountFor = (row) => {
-    const total = Number(row.total);
+    const hasTotal = row.total !== null && row.total !== undefined && String(row.total).trim() !== '';
+    const total = hasTotal ? Number(row.total) : NaN;
     if (Number.isFinite(total) && total >= 0) return total;
     const quantity = Number(row.quantity), price = Number(row.unitPrice);
     return Number.isFinite(quantity) && Number.isFinite(price) && quantity >= 0 && price >= 0 ? quantity * price : null;
@@ -187,7 +188,7 @@ function buildProcurementCharts(tables = {}) {
     const month = monthFor(order.date);
     if (month && amount != null) add(monthly, month, amount);
     if (amount != null) {
-      const supplier = String(order.supplier || 'Unspecified supplier');
+      const supplier = String(order.supplier || order.supplierId || 'Unspecified supplier');
       add(supplierSpend, supplier, amount);
       if (month) add(supplierMonthly, month + ' · ' + supplier, amount);
       const commodity = String(order.category || order.product || 'Unclassified commodity');
