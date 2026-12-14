@@ -38,7 +38,7 @@ let workspaceData = { mode: 'preview', linked: false, stale: false, findings: []
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
 let jiraSiteUrl = '';
-let activeWorkspaceMode = 'demo';
+let activeWorkspaceMode = 'company';
 let activeProjectKey = null;
 
 async function invoke(resolverName, payload) {
@@ -1002,7 +1002,7 @@ async function loadContext() {
           projectChip.textContent = `Jira project · ${activeProjectKey}`;
           const next = await invoke('getProcurementAnalysis');
           currentAnalysis = next?.analysis || null;
-          setWorkspaceMode(currentAnalysis ? 'company' : 'demo');
+          setWorkspaceMode('company');
           renderExecutiveOverview();
           notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project has no saved analysis yet.');
         };
@@ -1012,7 +1012,7 @@ async function loadContext() {
     const saved = await invoke('getProcurementAnalysis');
     currentAnalysis = saved?.analysis || null;
     if (!workspaceModeInitialised) {
-      setWorkspaceMode(currentAnalysis ? 'company' : 'demo');
+      setWorkspaceMode('company');
       workspaceModeInitialised = true;
     } else {
       setWorkspaceMode(activeWorkspaceMode);
