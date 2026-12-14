@@ -922,7 +922,7 @@ function renderUploadView() {
           const chunk = chunks[chunkIndex];
           status.textContent = `Saving source table ${dataset} · chunk ${chunkIndex + 1}/${chunks.length}…`;
           const chunkSaved = await invoke('saveProcurementSourceChunk', {
-            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk
+            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk, projectKey: activeProjectKey
           });
           if (!chunkSaved?.success) throw new Error(chunkSaved?.error || `Could not save source table ${dataset}.`);
           sourceTableDescriptors[dataset].push({ index: chunkIndex, start: rowStart, count: chunk.length });
