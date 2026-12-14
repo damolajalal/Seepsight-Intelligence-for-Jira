@@ -217,7 +217,7 @@ test('company source tables upload in bounded chunks before analysis activation'
   const app = await read('../static/dashboard/app.js');
   const resolver = await read('../src/index.js');
   assert.match(app, /invoke\('saveProcurementSourceChunk'/);
-  assert.match(app, /batchSize \+ rowSize > 120000/);
+  assert.match(app, /batchSize \+ rowSize > 36000/);
   assert.match(app, /sourceTableDescriptors\[dataset\]\.push\(\{ index: chunkIndex, start: rowStart, count: chunk\.length \}\)/);
   assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey\}\)/);
   assert.match(resolver, /resolver\.define\('saveProcurementSourceChunk'/);

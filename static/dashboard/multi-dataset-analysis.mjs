@@ -7,8 +7,8 @@ const DATASETS = {
       supplierId: ['supplier_id','vendor_id','vendor_code'],
       product: ['product','product_name','item','item_description','sku','material'],
       quantity: ['ordered_qty','quantity_ordered','ordered_quantity','po_quantity','order_quantity','qty_ordered','quantity','qty'],
-      unitPrice: ['po_unit_price','unit_price','unit_cost','agreed_price','contract_price','price'],
-      total: ['po_total_amount','purchase_order_amount','po_amount','order_amount','total_amount','order_value','po_value','total_value'],
+      unitPrice: ['po_unit_price','unit_price_ngn','unit_price','unit_cost','agreed_price','contract_price','price'],
+      total: ['po_total_amount','purchase_order_amount','po_amount','subtotal_ngn','total_amount_ngn','order_amount','total_amount','order_value','po_value','total_value'],
       date: ['po_date','order_date','date_ordered','created_date'],
       promised: ['promised_date','expected_delivery_date','due_date','delivery_due_date'],
       receivedDate: ['received_date','actual_delivery_date','delivery_date'],
@@ -322,7 +322,7 @@ export function analyseProcurementDatasets(files) {
   ]);
   const findings = [];
   const push = (category, title, supplier, reference, evidence, dataset, row) => {
-    const supplierName = supplier || 'Unspecified supplier';
+    const supplierName = supplier || row?.supplier || row?.supplierId || 'Unspecified supplier';
     const record = { title, supplier: supplierName, reference: reference || 'Not supplied', purchaseOrder: row?.poId || evidence?.purchaseOrder || evidence?.poId || null, evidence: evidence || {}, sourceDataset: dataset || null, sourceFile: row?._file || null, sourceRow: row?._sourceRow || null };
     let grouped = findings.find((item) => item.category === category);
     if (!grouped) {

@@ -166,7 +166,8 @@ function buildProcurementCharts(tables = {}) {
     return Number.isNaN(date.getTime()) ? null : date;
   };
   const amountFor = (row) => {
-    const total = Number(row.total);
+    const hasTotal = row.total !== null && row.total !== undefined && String(row.total).trim() !== '';
+    const total = hasTotal ? Number(row.total) : NaN;
     if (Number.isFinite(total) && total >= 0) return total;
     const quantity = Number(row.quantity), price = Number(row.unitPrice);
     return Number.isFinite(quantity) && Number.isFinite(price) && quantity >= 0 && price >= 0 ? quantity * price : null;
@@ -187,7 +188,7 @@ function buildProcurementCharts(tables = {}) {
     const month = monthFor(order.date);
     if (month && amount != null) add(monthly, month, amount);
     if (amount != null) {
-      const supplier = String(order.supplier || 'Unspecified supplier');
+      const supplier = String(order.supplier || order.supplierId || 'Unspecified supplier');
       add(supplierSpend, supplier, amount);
       if (month) add(supplierMonthly, month + ' · ' + supplier, amount);
       const commodity = String(order.category || order.product || 'Unclassified commodity');
@@ -201,6 +202,22 @@ function buildProcurementCharts(tables = {}) {
     if (!po) continue;
     const group = receiptsByPo.get(po) || []; group.push(receipt); receiptsByPo.set(po, group);
   }
+  const supplierDelayValues = new Map();
+  for (const [po, order] of poById) {
+    const supplier = String(order.supplier || order.supplierId || 'Unspecified supplier');
+    const promised = asDate(order.promised);
+    const actualDates = (receiptsByPo.get(po) || []).map(row => asDate(row.date)).filter(Boolean);
+    if (promised && actualDates.length) {
+      const latest = new Date(Math.max(...actualDates.map(date => date.getTime())));
+      const delay = (latest - promised) / 86400000;
+      const values = supplierDelayValues.get(supplier) || [];
+      values.push(delay); supplierDelayValues.set(supplier, values);
+    }
+  }
+  const supplierPerformance = [...supplierDelayValues.entries()].map(([supplier, values]) => ({
+    supplier, spend: Number(supplierSpend.get(supplier)?.value || 0),
+    averageDelay: values.reduce((sum,value)=>sum+value,0)/values.length
+  })).filter(row => row.spend > 0 && Number.isFinite(row.averageDelay)).slice(0,30);
   for (const [po, order] of poById) {
     const promised = asDate(order.promised);
     if (!promised) continue;
@@ -217,6 +234,7 @@ function buildProcurementCharts(tables = {}) {
     monthly: [...monthly.values()].sort((a,b)=>a.label.localeCompare(b.label)),
     suppliers: [...supplierSpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     supplierMonthly: [...supplierMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
+    supplierPerformance,
     commodities: [...commoditySpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     commodityMonthly: [...commodityMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
     delays: [...delayMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,value])=>({label,value}))
@@ -226,40 +244,67 @@ function buildProcurementCharts(tables = {}) {
 function renderProcurementCharts(host, charts) {
   if (!charts || !Array.isArray(charts.monthly) || !charts.monthly.length) {
     const note = document.createElement('p'); note.className = 'view-note';
-    note.textContent = 'Procurement trend charts will appear when purchase orders include usable dates and values.';
+    note.textContent = 'Trend charts need purchase orders with mapped dates and amounts. Other charts appear only when their required fields are available.';
     host.append(note); return;
   }
   const section = document.createElement('section'); section.className = 'procurement-charts';
   const heading = document.createElement('h3'); heading.textContent = 'Procurement performance over time';
   const note = document.createElement('p'); note.className = 'view-note';
-  note.textContent = 'Purchase-order value is grouped by order month. Supplier and commodity comparisons use the same order records; delayed deliveries are counted against the order period.';
+  note.textContent = 'Visuals use the mapped order, supplier, commodity and receipt records. Chart types are selected for each metric.';
   section.append(heading, note);
   const money = (value) => (charts.currency?.length === 1 ? charts.currency[0] + ' ' : '') + Number(value).toLocaleString(undefined,{maximumFractionDigits:0});
-  const addPanel = (titleText, rows, kind) => {
-    if (!rows?.length) return;
-    const panel = document.createElement('article'); panel.className = 'procurement-chart-panel';
-    const title = document.createElement('h4'); title.textContent = titleText; panel.append(title);
-    const max = Math.max(1, ...rows.map(row => Number(row.value)||0));
-    const list = document.createElement('div'); list.className = 'procurement-chart-list';
-    rows.forEach(row => {
-      const line = document.createElement('div'); line.className = 'procurement-chart-row';
-      const label = document.createElement('span'); label.className = 'procurement-chart-label'; label.textContent = row.label;
-      const track = document.createElement('div'); track.className = 'procurement-chart-track';
-      const bar = document.createElement('span'); bar.className = 'procurement-chart-bar'; bar.style.width = Math.max(2, Number(row.value)/max*100) + '%'; track.append(bar);
-      const value = document.createElement('b'); value.className = 'procurement-chart-value'; value.textContent = kind === 'count' ? Number(row.value).toLocaleString() : money(row.value);
-      line.append(label,track,value); list.append(line);
-    });
-    panel.append(list); section.append(panel);
+  const svg = (panel, viewBox='0 0 560 220') => { const node=document.createElementNS('http://www.w3.org/2000/svg','svg'); node.setAttribute('viewBox',viewBox); node.setAttribute('role','img'); node.setAttribute('aria-label',panel); node.classList.add('procurement-chart-svg'); return node; };
+  const el = (parent, tag, attrs={}, textValue=null) => { const node=document.createElementNS('http://www.w3.org/2000/svg',tag); Object.entries(attrs).forEach(([key,value])=>node.setAttribute(key,String(value))); if(textValue!==null)node.textContent=textValue; parent.append(node); return node; };
+  const panelFor = (titleText, description, wide=false) => { const panel=document.createElement('article'); panel.className='procurement-chart-panel'+(wide?' procurement-chart-wide':''); const title=document.createElement('h4'); title.textContent=titleText; panel.append(title); if(description){const caption=document.createElement('p');caption.className='view-note';caption.textContent=description;panel.append(caption);} section.append(panel); return panel; };
+  const maxOf = rows => Math.max(1,...rows.map(row=>Number(row.value)||0));
+  const addLineTrend = (titleText, rows, formatter=money) => {
+    if(!rows?.length)return;
+    const panel=panelFor(titleText,'Monthly trend'); const chart=svg(titleText); const vals=rows.map(r=>Number(r.value)||0), max=maxOf(rows);
+    const pts=vals.map((v,i)=>[42+(rows.length===1?0:i*476/(rows.length-1)),180-v/max*145]);
+    el(chart,'line',{x1:38,y1:180,x2:526,y2:180,stroke:'#d6ded7','stroke-width':1});
+    el(chart,'polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#668d73','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'});
+    pts.forEach((p,i)=>{el(chart,'circle',{cx:p[0],cy:p[1],r:4,fill:'#668d73'});if(rows.length<=12)el(chart,'text',{x:p[0],y:202,'text-anchor':'middle',fill:'#59675e','font-size':10},rows[i].label.slice(0,7));});
+    el(chart,'text',{x:40,y:18,fill:'#59675e','font-size':10},formatter(max)); el(chart,'text',{x:40,y:215,fill:'#59675e','font-size':10},formatter(0)); panel.append(chart);
   };
-  addPanel('Purchase value by month', charts.monthly, 'money');
-  addPanel('Top suppliers by purchase value', charts.suppliers, 'money');
-  addPanel('Supplier spend by month', charts.supplierMonthly, 'money');
-  addPanel('Top commodities by purchase value', charts.commodities, 'money');
-  addPanel('Commodity spend by month', charts.commodityMonthly, 'money');
-  if (charts.delays?.length) addPanel('Late deliveries by purchase month', charts.delays, 'count');
+  const addBars = (titleText, rows, formatter=money) => {
+    if(!rows?.length)return; const panel=panelFor(titleText,'Ranked comparison · horizontal bars'); const chart=svg(titleText, '0 0 560 '+Math.max(150,rows.length*28+25)); const max=maxOf(rows);
+    rows.forEach((row,i)=>{const y=22+i*28;el(chart,'text',{x:8,y:y+12,fill:'#59675e','font-size':11},String(row.label).slice(0,24));el(chart,'rect',{x:205,y,width:Math.max(1,310*(Number(row.value)||0)/max),height:15,rx:4,fill:'#789b83'});el(chart,'text',{x:522,y:y+12,'text-anchor':'end',fill:'#34443a','font-size':10},formatter(row.value));});
+    panel.append(chart);
+  };
+  const addColumns = (titleText, rows, formatter=value=>Number(value).toLocaleString()) => {
+    if(!rows?.length)return; const panel=panelFor(titleText,'Monthly columns'); const chart=svg(titleText); const max=maxOf(rows); const slot=480/rows.length;
+    rows.forEach((row,i)=>{const x=42+i*slot, h=150*(Number(row.value)||0)/max;el(chart,'rect',{x:x+slot*.16,y:180-h,width:Math.max(4,slot*.68),height:h,rx:3,fill:'#789b83'});if(rows.length<=12)el(chart,'text',{x:x+slot/2,y:202,'text-anchor':'middle',fill:'#59675e','font-size':9},String(row.label).slice(0,7));});
+    el(chart,'text',{x:40,y:18,fill:'#59675e','font-size':10},formatter(max));panel.append(chart);
+  };
+  const addDonut = (titleText, rows) => {
+    if(!rows?.length)return; const panel=panelFor(titleText,'Share of total spend · donut chart'); const chart=svg(titleText,'0 0 560 240'); const total=rows.reduce((sum,row)=>sum+(Number(row.value)||0),0);if(total<=0)return;
+    const palette=['#668d73','#91ad98','#c0d0c3','#d9c7a4','#8c9eaa','#b6a2bd','#d8a18b','#7b9caa'];const cx=125,cy=115,radius=76,circ=2*Math.PI*radius;let offset=0;
+    rows.forEach((row,i)=>{const length=circ*(Number(row.value)||0)/total;el(chart,'circle',{cx,cy,r:radius,fill:'none',stroke:palette[i%palette.length],'stroke-width':30,'stroke-dasharray':length+' '+(circ-length),'stroke-dashoffset':-offset,transform:'rotate(-90 '+cx+' '+cy+')'});offset+=length;});
+    el(chart,'text',{x:cx,y:cy-2,'text-anchor':'middle',fill:'#34443a','font-size':13,'font-weight':600},'Spend');el(chart,'text',{x:cx,y:cy+16,'text-anchor':'middle',fill:'#59675e','font-size':10},money(total));
+    rows.slice(0,8).forEach((row,i)=>{const y=30+i*25;el(chart,'rect',{x:260,y:y-9,width:10,height:10,rx:2,fill:palette[i%palette.length]});el(chart,'text',{x:278,y,fill:'#59675e','font-size':11},String(row.label).slice(0,25));el(chart,'text',{x:535,y,'text-anchor':'end',fill:'#34443a','font-size':10},money(row.value));});panel.append(chart);
+  };
+  const addCommodityMonthly = rows => {
+    if(!rows?.length)return;const byCommodity=new Map();rows.forEach(row=>{const [month,...parts]=String(row.label).split(' · ');const commodity=parts.join(' · ')||'Other';const values=byCommodity.get(commodity)||new Map();values.set(month,Number(row.value)||0);byCommodity.set(commodity,values);});
+    const series=[...byCommodity.entries()].sort((a,b)=>[...b[1].values()].reduce((s,v)=>s+v,0)-[...a[1].values()].reduce((s,v)=>s+v,0)).slice(0,5);
+    if(!series.length)return;const months=[...new Set(series.flatMap(([,vals])=>[...vals.keys()]))].sort();const panel=panelFor('Commodity spend by month','Multi-series trend · top five commodities',true);const chart=svg('Commodity spend by month');const palette=['#668d73','#d0a46d','#7b9caa','#b6a2bd','#d8a18b'];const max=Math.max(1,...series.flatMap(([,vals])=>[...vals.values()]));
+    series.forEach(([name,vals],si)=>{const points=months.map((month,i)=>[42+(months.length===1?0:i*476/(months.length-1)),180-(vals.get(month)||0)/max*145]);el(chart,'polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:palette[si], 'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});points.forEach(p=>el(chart,'circle',{cx:p[0],cy:p[1],r:3.2,fill:palette[si]}));el(chart,'text',{x:45,y:20+si*16,fill:palette[si],'font-size':10},String(name).slice(0,28));});
+    if(months.length<=12)months.forEach((month,i)=>el(chart,'text',{x:42+(months.length===1?0:i*476/(months.length-1)),y:202,'text-anchor':'middle',fill:'#59675e','font-size':9},month.slice(5)));panel.append(chart);
+  };
+  const addCorrelation = rows => {
+    if(!rows?.length)return;const panel=panelFor('Supplier spend vs delivery delay','Correlation scatter · each dot is a supplier',true);const chart=svg('Supplier spend vs average delivery delay');const maxSpend=Math.max(1,...rows.map(r=>Number(r.spend)||0)),maxDelay=Math.max(1,...rows.map(r=>Number(r.averageDelay)||0));
+    el(chart,'line',{x1:48,y1:180,x2:526,y2:180,stroke:'#d6ded7'});el(chart,'line',{x1:48,y1:30,x2:48,y2:180,stroke:'#d6ded7'});
+    rows.forEach(row=>{const x=48+Math.max(0,Number(row.spend)||0)/maxSpend*460,y=180-Math.max(0,Number(row.averageDelay)||0)/maxDelay*140;el(chart,'circle',{cx:x,cy:y,r:5,fill:'#789b83'});el(chart,'text',{x:Math.min(520,x+7),y:Math.max(18,y-7),fill:'#59675e','font-size':9},String(row.supplier).slice(0,16));});
+    el(chart,'text',{x:285,y:215,'text-anchor':'middle',fill:'#59675e','font-size':10},'Purchase spend →');el(chart,'text',{x:10,y:20,fill:'#59675e','font-size':10},'Avg delay ↑');panel.append(chart);
+  };
+  addLineTrend('Purchase value by month',charts.monthly);
+  addBars('Top suppliers by purchase value',charts.suppliers);
+  addColumns('Supplier spend by month',charts.supplierMonthly);
+  addDonut('Top commodities by purchase value',charts.commodities);
+  addCommodityMonthly(charts.commodityMonthly);
+  if(charts.delays?.length)addColumns('Late deliveries by purchase month',charts.delays);
+  addCorrelation(charts.supplierPerformance);
   host.append(section);
 }
-
 function renderDemoOverview() {
   secondaryView.replaceChildren();
   const analysis = demoAnalysis;
@@ -349,7 +394,11 @@ function renderCompanyOverview() {
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
   (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
-  const sourceTitle = document.createElement('h3'); sourceTitle.textContent = 'Persisted source datasets'; secondaryView.append(sourceTitle);
+  const coverageTitle = document.createElement('h3'); coverageTitle.textContent = 'Dataset coverage'; secondaryView.append(coverageTitle);
+  const coverage = document.createElement('p'); coverage.className = 'view-note';
+  const coverageNames = ['orders','invoices','receipts','payments','suppliers'];
+  coverage.textContent = coverageNames.map(name => { const dataset = (analysis.datasets || []).find(item => item.type === name); return (dataset?.label || name.replaceAll('_',' ')) + ': ' + Number(dataset?.rows || 0).toLocaleString() + ' rows'; }).join(' · ');
+  secondaryView.append(coverage);
   (analysis.sourceTableLoadWarnings || []).forEach((warning) => {
     const notice = document.createElement('p');
     notice.className = 'view-note';
@@ -357,7 +406,6 @@ function renderCompanyOverview() {
     notice.textContent = 'Could not load source dataset "' + warning.dataset + '". The rest of the Company workspace remains available. ' + warning.message;
     secondaryView.append(notice);
   });
-  appendLiveAnalysisTables(secondaryView);
 }
 
 function getLiveFinding(reference) {
@@ -414,7 +462,7 @@ function renderTable(viewName) {
   const table = document.createElement('table');
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), 'DETAILS'].forEach((label) => {
+  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), ...(viewName === 'findings' && !isLive ? ['JIRA ACTION'] : []), 'DETAILS'].forEach((label) => {
     const th = document.createElement('th');
     th.scope = 'col';
     th.textContent = label;
@@ -436,6 +484,24 @@ function renderTable(viewName) {
       }
       tr.append(td);
     });
+    if (viewName === 'findings' && !isLive) {
+      const issueCell = document.createElement('td');
+      const issueButton = document.createElement('button'); issueButton.className = 'row-action'; issueButton.type = 'button';
+      issueButton.textContent = 'Send to Jira'; issueButton.dataset.createIssue = String(index);
+      issueButton.addEventListener('click', async () => {
+        const sourceFindings = activeWorkspace === 'company' ? (currentAnalysis?.findings || []) : demoAnalysis.findings;
+        const finding = sourceFindings[index];
+        if (!activeProjectKey || !finding) { notify('Select the Jira project and choose a valid finding.'); return; }
+        issueButton.disabled = true; issueButton.textContent = 'Creating…';
+        try {
+          const result = await invoke('createFindingIssue', { finding, projectKey: activeProjectKey });
+          if (!result?.success) throw new Error(result?.error || 'Jira did not confirm issue creation.');
+          issueButton.textContent = result.issueKey || 'Created';
+          notify('Finding sent to Jira: ' + (result.issueKey || 'issue created'));
+        } catch (error) { issueButton.disabled = false; issueButton.textContent = 'Retry send'; notify(error?.message || 'Could not send this finding to Jira.'); }
+      });
+      issueCell.append(issueButton); tr.append(issueCell);
+    }
     if (viewName === 'actions') {
       const updateCell = document.createElement('td');
       const completeButton = document.createElement('button');
