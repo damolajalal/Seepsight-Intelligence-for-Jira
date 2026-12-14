@@ -393,7 +393,11 @@ function renderCompanyOverview() {
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
   (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
-  const sourceTitle = document.createElement('h3'); sourceTitle.textContent = 'Persisted source datasets'; secondaryView.append(sourceTitle);
+  const coverageTitle = document.createElement('h3'); coverageTitle.textContent = 'Dataset coverage'; secondaryView.append(coverageTitle);
+  const coverage = document.createElement('p'); coverage.className = 'view-note';
+  const coverageNames = ['orders','invoices','receipts','payments','suppliers'];
+  coverage.textContent = coverageNames.map(name => { const dataset = (analysis.datasets || []).find(item => item.type === name); return (dataset?.label || name.replaceAll('_',' ')) + ': ' + Number(dataset?.rows || 0).toLocaleString() + ' rows'; }).join(' · ');
+  secondaryView.append(coverage);
   (analysis.sourceTableLoadWarnings || []).forEach((warning) => {
     const notice = document.createElement('p');
     notice.className = 'view-note';
@@ -401,7 +405,6 @@ function renderCompanyOverview() {
     notice.textContent = 'Could not load source dataset "' + warning.dataset + '". The rest of the Company workspace remains available. ' + warning.message;
     secondaryView.append(notice);
   });
-  appendLiveAnalysisTables(secondaryView);
 }
 
 function getLiveFinding(reference) {
@@ -458,7 +461,7 @@ function renderTable(viewName) {
   const table = document.createElement('table');
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), 'DETAILS'].forEach((label) => {
+  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), ...(viewName === 'findings' && !isLive ? ['JIRA ACTION'] : []), 'DETAILS'].forEach((label) => {
     const th = document.createElement('th');
     th.scope = 'col';
     th.textContent = label;
@@ -480,6 +483,24 @@ function renderTable(viewName) {
       }
       tr.append(td);
     });
+    if (viewName === 'findings' && !isLive) {
+      const issueCell = document.createElement('td');
+      const issueButton = document.createElement('button'); issueButton.className = 'row-action'; issueButton.type = 'button';
+      issueButton.textContent = 'Send to Jira'; issueButton.dataset.createIssue = String(index);
+      issueButton.addEventListener('click', async () => {
+        const sourceFindings = activeWorkspace === 'company' ? (currentAnalysis?.findings || []) : demoAnalysis.findings;
+        const finding = sourceFindings[index];
+        if (!activeProjectKey || !finding) { notify('Select the Jira project and choose a valid finding.'); return; }
+        issueButton.disabled = true; issueButton.textContent = 'Creating…';
+        try {
+          const result = await invoke('createFindingIssue', { finding, projectKey: activeProjectKey });
+          if (!result?.success) throw new Error(result?.error || 'Jira did not confirm issue creation.');
+          issueButton.textContent = result.issueKey || 'Created';
+          notify('Finding sent to Jira: ' + (result.issueKey || 'issue created'));
+        } catch (error) { issueButton.disabled = false; issueButton.textContent = 'Retry send'; notify(error?.message || 'Could not send this finding to Jira.'); }
+      });
+      issueCell.append(issueButton); tr.append(issueCell);
+    }
     if (viewName === 'actions') {
       const updateCell = document.createElement('td');
       const completeButton = document.createElement('button');
