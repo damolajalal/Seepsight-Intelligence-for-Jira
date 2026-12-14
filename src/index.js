@@ -28,6 +28,18 @@ resolver.define('getProjectContext', async ({ context }) => ({
   projectId: context?.extension?.project?.id ?? null
 }));
 
+resolver.define('listAccessibleProjects', async () => {
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/project/search?startAt=0&maxResults=100&orderBy=name`);
+    if (!response?.ok) return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
+    const result = await response.json();
+    const projects = Array.isArray(result?.values) ? result.values : [];
+    return { projects: projects.filter((project) => project?.key && project?.name).map((project) => ({ key: project.key, name: project.name })) };
+  } catch {
+    return { projects: [], error: 'Jira projects could not be loaded. Please try again.' };
+  }
+});
+
 resolver.define('getCurrentIssue', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key;
   if (!issueKey) return { issueKey: null, issue: null };
@@ -206,6 +218,22 @@ function getAnalysisKey(context) {
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
 
+async function getAnalysisKeyForRequest(context, payload = {}) {
+  const contextualProjectKey = context?.extension?.project?.key;
+  const requestedProjectKey = payload?.projectKey;
+  const projectKey = contextualProjectKey || requestedProjectKey || context?.jira?.projectKey || context?.projectKey;
+  if (!context?.cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
+  if (!contextualProjectKey && requestedProjectKey) {
+    try {
+      const response = await api.asUser().requestJira(route`/rest/api/3/project/${requestedProjectKey}`);
+      if (!response?.ok) return null;
+    } catch {
+      return null;
+    }
+  }
+  return getAnalysisKey({ ...context, projectKey });
+}
+
 const FINDING_CHUNK_LIMIT = 18000;
 
 function getSyntheticDemoAnalysis() {
@@ -284,7 +312,7 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
 }
 
 resolver.define('getProcurementAnalysis', async ({ context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -454,9 +482,10 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 });
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
-  const projectKey = context?.extension?.project?.key;
+  const projectKey = context?.extension?.project?.key || payload?.projectKey;
+  const projectAnalysisKey = await getAnalysisKeyForRequest(context, { ...payload, projectKey });
   const finding = payload?.finding;
-  if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
+  if (!projectAnalysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
     return { success: false, error: 'A valid project and procurement finding are required.' };
   }
   try {
