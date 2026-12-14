@@ -520,7 +520,7 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 
 async function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
-  const projectKey = payload?.projectKey ?? appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
+  const projectKey = appContext?.extension?.project?.key ?? payload?.projectKey ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
   const cloudId = appContext?.cloudId ?? context?.cloudId ?? payload?.context?.cloudId ?? null;
   return {
     key: await getAnalysisKeyForRequest({ ...appContext, cloudId }, { projectKey }),
