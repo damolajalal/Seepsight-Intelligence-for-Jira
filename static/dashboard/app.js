@@ -888,7 +888,7 @@ function renderUploadView() {
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!prepared.length) { status.textContent = 'Select your procurement files first.'; return; }
+    if (!activeProjectKey) { status.textContent = 'Select an accessible Jira project before saving company procurement data.'; return; }\n    if (!prepared.length) { status.textContent = 'Select your procurement files first.'; return; }
     const files = prepared.map(item=>({name:item.file.name,records:item.records,dataset:item.select.value||item.detected}));
     if (files.some(item=>!item.dataset)) { status.textContent='Choose a dataset type for every file that could not be identified.'; return; }
     const totalRows = files.reduce((sum,item)=>sum+item.records.length,0);
