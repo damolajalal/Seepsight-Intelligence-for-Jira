@@ -15,6 +15,8 @@ test('company analysis restores time, supplier, commodity and delivery-delay cha
   assert.match(dashboard, /Purchase value by month/);
   assert.match(dashboard, /Top suppliers by purchase value/);
   assert.match(dashboard, /Top commodities by purchase value/);
+  assert.match(dashboard, /Commodity spend by month/);
+  assert.match(dashboard, /commodityMonthly/);
   assert.match(dashboard, /Late deliveries by purchase month/);
   assert.ok(dashboard.includes('analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables)'));
   assert.match(dashboard, /renderProcurementCharts\(secondaryView, analysis\.procurementCharts\)/);
