@@ -518,19 +518,19 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 });
 
 
-function getRovoProjectContext(payload, context) {
+async function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
   const projectKey = payload?.projectKey ?? appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
   const cloudId = appContext?.cloudId ?? context?.cloudId ?? payload?.context?.cloudId ?? null;
   return {
-    key: getAnalysisKey({ ...appContext, cloudId, projectKey }),
+    key: await getAnalysisKeyForRequest({ ...appContext, cloudId }, { projectKey }),
     cloudId,
     projectKey
   };
 }
 
 export async function getProcurementSummary(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
