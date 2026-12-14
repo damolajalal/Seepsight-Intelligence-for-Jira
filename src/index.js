@@ -2,6 +2,8 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
+import { analyseProcurementDatasets } from '../static/dashboard/multi-dataset-analysis.mjs';
+import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
 import {
   getIssueLoadError,
   isValidJiraIssueKey,
@@ -205,6 +207,10 @@ function getAnalysisKey(context) {
 }
 
 const FINDING_CHUNK_LIMIT = 18000;
+
+function getSyntheticDemoAnalysis() {
+  return analyseProcurementDatasets(demoProcurementFiles);
+}
 const FINDING_PAGE_SIZE = 100;
 
 function compactAnalysisFinding(finding) {
@@ -498,20 +504,24 @@ export async function getProcurementSummary(payload, context) {
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
-    const saved = await kvs.get(project.key);
-    if (!saved?.analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
-    const findings = await readFindingPage(project.key, saved, 0, 100);
+    const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
+    const saved = isDemo ? null : await kvs.get(project.key);
+    const analysis = isDemo ? getSyntheticDemoAnalysis() : saved?.analysis;
+    if (!analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
+    const findings = isDemo ? analysis.findings : await readFindingPage(project.key, saved, 0, 100);
     const priorityRank = { High: 3, Medium: 2, Low: 1 };
     findings.sort((a, b) => (priorityRank[b.severity] || 0) - (priorityRank[a.severity] || 0));
     return {
       project: project.projectKey,
-      summary: saved.analysis.summary,
-      datasetCount: saved.analysis.datasetCount ?? saved.analysis.datasets?.length ?? 0,
-      datasets: (saved.analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
-      totalFindings: saved.findingCount ?? saved.analysis.findings?.length ?? 0,
+      workspace: isDemo ? 'demo' : 'company',
+      dataLabel: isDemo ? 'SYNTHETIC DEMO DATA — NOT COMPANY DATA' : 'COMPANY UPLOADED DATA',
+      summary: analysis.summary,
+      datasetCount: analysis.datasetCount ?? analysis.datasets?.length ?? 0,
+      datasets: (analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
+      totalFindings: isDemo ? analysis.findings.length : (saved.findingCount ?? analysis.findings?.length ?? 0),
       priorityFindings: findings.slice(0, 10),
       warnings: (saved.analysis.warnings || []).slice(0, 20),
-      disclaimer: saved.analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.'
+      disclaimer: isDemo ? 'Synthetic demonstration records only. Indicators require human verification and are not confirmed losses or proof of misconduct.' : (analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.')
     };
   } catch {
     return { error: 'The saved procurement analysis could not be read from Jira storage.' };
@@ -522,20 +532,22 @@ export async function searchProcurementFindings(payload, context) {
   const project = getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
-    const saved = await kvs.get(project.key);
-    if (!saved?.analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
+    const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
+    const saved = isDemo ? null : await kvs.get(project.key);
+    const analysis = isDemo ? getSyntheticDemoAnalysis() : saved?.analysis;
+    if (!analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
     const query = String(payload?.query || '').trim().toLowerCase();
     const severity = String(payload?.severity || '').trim().toLowerCase();
-    const findings = await readFindingPage(project.key, saved, offset, limit);
+    const findings = isDemo ? analysis.findings.slice(offset, offset + limit) : await readFindingPage(project.key, saved, offset, limit);
     const filtered = findings.filter((finding) => {
       const matchesSeverity = !severity || String(finding.severity || '').toLowerCase() === severity;
       const searchable = [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence || {})].join(' ').toLowerCase();
       return matchesSeverity && (!query || searchable.includes(query));
     });
-    const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
-    return { findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
+    const total = isDemo ? analysis.findings.length : (saved.findingCount ?? analysis.findings?.length ?? 0);
+    return { workspace: isDemo ? 'demo' : 'company', dataLabel: isDemo ? 'SYNTHETIC DEMO DATA — NOT COMPANY DATA' : 'COMPANY UPLOADED DATA', findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
   } catch {
     return { findings: [], error: 'Procurement findings could not be retrieved.' };
   }
