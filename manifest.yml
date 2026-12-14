@@ -55,7 +55,7 @@ modules:
           title: Current Jira project key
           type: string
           required: true
-          description: The key of the Jira project currently open, for example CLSD.
+          description: The exact key of the Jira project currently open; never substitute an example project key.
         workspace:
           title: Analysis workspace
           type: string
@@ -71,7 +71,7 @@ modules:
           title: Current Jira project key
           type: string
           required: true
-          description: The key of the Jira project currently open, for example CLSD.
+          description: The exact key of the Jira project currently open; never substitute an example project key.
         workspace:
           title: Analysis workspace
           type: string
@@ -107,7 +107,7 @@ modules:
           title: Current Jira project key
           type: string
           required: true
-          description: The key of the Jira project currently open, for example CLSD.
+          description: The exact key of the Jira project currently open; never substitute an example project key.
         workspace:
           title: Analysis workspace
           type: string
