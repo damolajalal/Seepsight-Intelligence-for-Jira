@@ -157,7 +157,7 @@ async function loadCompanySourceTables(analysis) {
 function buildProcurementCharts(tables = {}) {
   const orders = Array.isArray(tables.orders) ? tables.orders : [];
   const receipts = Array.isArray(tables.receipts) ? tables.receipts : [];
-  const monthly = new Map(), supplierSpend = new Map(), commoditySpend = new Map(), delayMonths = new Map();
+  const monthly = new Map(), supplierSpend = new Map(), commoditySpend = new Map(), commodityMonthly = new Map(), delayMonths = new Map();
   const poById = new Map();
   const asDate = (value) => {
     if (!value) return null;
@@ -187,7 +187,9 @@ function buildProcurementCharts(tables = {}) {
     if (month && amount != null) add(monthly, month, amount);
     if (amount != null) {
       add(supplierSpend, String(order.supplier || 'Unspecified supplier'), amount);
-      add(commoditySpend, String(order.category || order.product || 'Unclassified commodity'), amount);
+      const commodity = String(order.category || order.product || 'Unclassified commodity');
+      add(commoditySpend, commodity, amount);
+      if (month) add(commodityMonthly, month + ' · ' + commodity, amount);
     }
   }
   const receiptsByPo = new Map();
@@ -212,6 +214,7 @@ function buildProcurementCharts(tables = {}) {
     monthly: [...monthly.values()].sort((a,b)=>a.label.localeCompare(b.label)),
     suppliers: [...supplierSpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     commodities: [...commoditySpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
+    commodityMonthly: [...commodityMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
     delays: [...delayMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,value])=>({label,value}))
   };
 }
@@ -247,6 +250,7 @@ function renderProcurementCharts(host, charts) {
   addPanel('Purchase value by month', charts.monthly, 'money');
   addPanel('Top suppliers by purchase value', charts.suppliers, 'money');
   addPanel('Top commodities by purchase value', charts.commodities, 'money');
+  addPanel('Commodity spend by month', charts.commodityMonthly, 'money');
   if (charts.delays?.length) addPanel('Late deliveries by purchase month', charts.delays, 'count');
   host.append(section);
 }
