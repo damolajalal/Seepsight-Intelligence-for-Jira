@@ -348,8 +348,8 @@ test('the actual dashboard demo fixture generates all six expected procurement c
 test('reports distinct affected purchase orders and their full PO value separately from exposure', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
-      { 'PO Number': 'PO-1', Supplier: 'Acme', 'Ordered Qty': 10, 'PO Unit Price': 100, 'PO Total Amount': 1000, Currency: 'NGN' },
-      { 'PO Number': 'PO-2', Supplier: 'Beta', 'Ordered Qty': 5, 'PO Unit Price': 200, 'PO Total Amount': 1000, Currency: 'NGN' }
+      { 'PO Number': 'PO-1', Supplier: 'Acme', 'Ordered Qty': 10, 'PO Unit Price': 100, 'PO Total Amount': 1000, 'Promised Date': '2026-01-01', Currency: 'NGN' },
+      { 'PO Number': 'PO-2', Supplier: 'Beta', 'Ordered Qty': 5, 'PO Unit Price': 200, 'PO Total Amount': 1000, 'Promised Date': '2026-01-01', Currency: 'NGN' }
     ] },
     { name: 'receipts.csv', dataset: 'receipts', records: [
       { 'PO Number': 'PO-1', 'Received Qty': 8, 'Received Date': '2026-01-10' }
