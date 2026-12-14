@@ -377,7 +377,7 @@ export function analyseProcurementDatasets(files) {
           return sum + receiptQuantities[index];
         }, 0);
         if (accepted < ordered) {
-          push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
+          push('Short delivery', `Purchase order ${order.poId || ''} has fewer accepted units than ordered`, order.supplier, order.poId, { orderedQuantity: ordered, acceptedReceiptQuantity: accepted, shortfall: ordered - accepted, potentialExposure: num(order.unitPrice) === null ? null : (ordered - accepted) * num(order.unitPrice), currency: order.currency || null, receiptRows: matchingReceipts.map((r) => ({ file: r._file, row: r._sourceRow })) }, 'orders', order);
         }
       }
     }
@@ -761,6 +761,9 @@ export function analyseProcurementDatasets(files) {
     const value = orderValuesByPo.get(poKey);
     return sum + (value?.explicitTotal ?? value?.lineAmount ?? 0);
   }, 0);
+  const orderValues = [...orderValuesByPo.values()];
+  const knownOrderValues = orderValues.filter((value) => value.explicitTotal !== null || value.lineAmount > 0);
+  const totalOrderValue = knownOrderValues.reduce((sum, value) => sum + (value.explicitTotal ?? value.lineAmount), 0);
   const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
@@ -769,7 +772,7 @@ export function analyseProcurementDatasets(files) {
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     canonicalTables: Object.fromEntries(Object.entries(tables).map(([type, rows]) => [type, rows])),
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { reconciliation, totalOrders: uniquePurchaseOrders.size, ordersWithFinding: affectedPurchaseOrders.size, affectedOrderValue: currencies.length > 1 ? null : affectedOrderValue, ordersWithoutFinding: Math.max(0, uniquePurchaseOrders.size - affectedPurchaseOrders.size), findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
+    summary: { reconciliation, totalOrders: uniquePurchaseOrders.size, ordersWithFinding: affectedPurchaseOrders.size, totalOrderValue: currencies.length > 1 || !knownOrderValues.length ? null : totalOrderValue, purchaseOrdersWithValue: knownOrderValues.length, affectedOrderValue: currencies.length > 1 ? null : affectedOrderValue, ordersWithoutFinding: Math.max(0, uniquePurchaseOrders.size - affectedPurchaseOrders.size), findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }

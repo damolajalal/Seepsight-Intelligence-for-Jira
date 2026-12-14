@@ -13,12 +13,10 @@ const connectionLabel = document.getElementById('connection-label');
 const refreshButton = document.getElementById('refresh');
 const rovoButton = document.getElementById('ask-rovo');
 rovoButton?.addEventListener('click', async () => {
+  if (!activeProjectKey) { notify('Select a Jira project before opening the Company Rovo assistant.'); return; }
   rovoButton.disabled = true;
   try {
-    const enabled = await rovo.isEnabled();
-    if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
-    const projectContext = await invoke('getProjectContext');
-    const projectKey = String(projectContext?.projectKey || '').trim();
+    const projectKey = String(activeProjectKey || '').trim();
     const projectInstruction = projectKey ? ` The current Jira project key is ${projectKey}; pass projectKey: ${projectKey} to every Seepsight action.` : ' Retrieve the current Jira project key from the Jira context before calling any Seepsight action; never guess it.';
     const prompt = (currentAnalysis
       ? 'Review the latest saved Seepsight procurement analysis in this Jira project. Summarise the highest-priority evidence-based findings, missing data and recommended verification steps.'
@@ -37,6 +35,7 @@ let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
+let activeProjectKey = null;
 const demoAnalysis = analyseProcurementDatasets(demoProcurementFiles);
 demoAnalysis.sourceName = 'Synthetic Seepsight demo fixture';
 demoAnalysis.analysedAt = '2026-12-14T00:00:00.000Z';
@@ -112,7 +111,7 @@ function appendLiveAnalysisTables(container) {
     });
     table.append(tbody); wrap.append(table); section.append(heading, caption, wrap); container.append(section);
     const total = Number(workspaceData.analysisTableTotals?.[name] ?? rows.length);
-    if (rows.length < total) { const more = document.createElement('button'); more.type = 'button'; more.className = 'upload-submit'; more.textContent = 'Load more ' + name.replaceAll('_', ' '); more.addEventListener('click', async () => { more.disabled = true; more.textContent = 'Loading…'; try { const page = await invoke('getProcurementDatasetPage', { dataset: name, offset: rows.length, limit: 100 }); if (page?.error) throw new Error(page.error); workspaceData.analysisTables[name] = rows.concat(page?.rows || []); currentAnalysis.analysisTables = workspaceData.analysisTables; renderCompanyOverview(); } catch (error) { more.disabled = false; more.textContent = 'Retry loading rows'; notify(error?.message || 'Could not load more source rows.'); } }); container.append(more); }
+    if (rows.length < total) { const more = document.createElement('button'); more.type = 'button'; more.className = 'upload-submit'; more.textContent = 'Load more ' + name.replaceAll('_', ' '); more.addEventListener('click', async () => { more.disabled = true; more.textContent = 'Loading…'; try { const page = await invoke('getProcurementDatasetPage', { dataset: name, offset: rows.length, limit: 100, projectKey: activeProjectKey }); if (page?.error) throw new Error(page.error); workspaceData.analysisTables[name] = rows.concat(page?.rows || []); currentAnalysis.analysisTables = workspaceData.analysisTables; renderCompanyOverview(); } catch (error) { more.disabled = false; more.textContent = 'Retry loading rows'; notify(error?.message || 'Could not load more source rows.'); } }); container.append(more); }
   });
 }
 
@@ -138,7 +137,7 @@ async function loadCompanySourceTables(analysis) {
   const warnings = [];
   for (const dataset of Object.keys(descriptors)) {
     try {
-      const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100 });
+      const page = await invoke('getProcurementDatasetPage', { dataset, offset: 0, limit: 100, projectKey: activeProjectKey });
       if (page?.error) throw new Error(page.error);
       tables[dataset] = Array.isArray(page?.rows) ? page.rows : [];
       totals[dataset] = Number(page?.total || 0);
@@ -169,10 +168,11 @@ function renderDemoOverview() {
   const money = (value) => value == null ? 'Not available' : `${summary.currency || ''} ${Number(value).toLocaleString()}`.trim();
   const cards = [
     ['Orders reviewed', Number(summary.totalOrders || 0).toLocaleString()],
-    ['Orders with finding', Number(summary.ordersWithFinding || 0).toLocaleString()],
+    ['Purchase orders with findings', Number(summary.ordersWithFinding || 0).toLocaleString()],
     ['Orders without finding', Number(summary.ordersWithoutFinding || 0).toLocaleString()],
-    ['Issue categories', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
-    ['Total order value with findings', money(summary.affectedOrderValue)],
+    ['Findings', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
+    ['Purchase value reviewed', money(summary.totalOrderValue)],
+    ['Full value of affected orders', money(summary.affectedOrderValue)],
     ['Potential exposure', money(summary.potentialExposure)]
   ];
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
@@ -184,7 +184,7 @@ function renderDemoOverview() {
   });
   secondaryView.append(metrics);
   const caveat = document.createElement('p'); caveat.className = 'analysis-caveat';
-  caveat.textContent = 'Orders with findings count distinct purchase-order IDs once, even when several findings refer to the same order. Total order value is the full recorded PO value for those affected orders; potential exposure is a separate estimated risk amount.';
+  caveat.textContent = `Purchase value reviewed includes recorded PO amounts for ${Number(summary.purchaseOrdersWithValue || 0).toLocaleString()} of ${Number(summary.totalOrders || 0).toLocaleString()} distinct purchase orders. Purchase orders with findings are counted once; full affected-order value and potential exposure are separate measures.`;
   secondaryView.append(caveat);
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Detected demo issue categories'; secondaryView.append(findingsTitle);
   (analysis.findings || []).forEach((finding) => {
@@ -212,16 +212,18 @@ function renderCompanyOverview() {
   secondaryView.append(meta);
   const summary = analysis.summary || {};
   const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
+  const purchaseValue = summary.totalOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.totalOrderValue).toLocaleString()}`.trim();
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const totalOrders = summary.totalOrders ?? summary.reconciliation?.uniquePurchaseOrders;
   const ordersWithFinding = summary.ordersWithFinding;
   const ordersWithoutFinding = summary.ordersWithoutFinding;
   const cards = [
     ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
-    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
-    ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
+    ['Purchase orders with findings', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Purchase value reviewed', purchaseValue],
+    ['Full value of affected orders', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
     ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
-    ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Findings', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
     ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
     ['Potential exposure', exposure],
@@ -233,7 +235,7 @@ function renderCompanyOverview() {
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
   const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
-  relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Orders with finding”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
+  relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Purchase orders with findings”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
   secondaryView.append(relationshipNote);
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
@@ -363,7 +365,7 @@ function renderTable(viewName) {
     more.addEventListener('click', async () => {
       more.disabled = true; more.textContent = 'Loading findings…';
       try {
-        const page = await invoke('getProcurementAnalysisPage', { offset: currentAnalysis.findings.length, limit: 100 });
+        const page = await invoke('getProcurementAnalysisPage', { offset: currentAnalysis.findings.length, limit: 100, projectKey: activeProjectKey });
         if (page?.error) throw new Error(page.error);
         currentAnalysis.findings.push(...(page?.findings || []));
         renderTable('findings');
@@ -407,7 +409,7 @@ async function loadFindingEvidence(finding, listNode, statusNode, offset = 0) {
   try {
     let result;
     try {
-      result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50 });
+      result = await invoke('getProcurementFindingEvidence', { findingId: finding.id, offset, limit: 50, projectKey: activeProjectKey });
     } catch (error) {
       // Local multi-dataset analysis already carries its supporting rows. Use them
       // when the remote evidence resolver is unavailable (for example, preview mode).
@@ -719,11 +721,49 @@ async function loadContext() {
     const health = await invoke('getHealth');
     if (health?.status !== 'scaffold') throw new Error('Forge resolver unavailable');
     const context = await view.getContext();
-    const projectKey = context?.extension?.project?.key;
-    if (projectKey) projectChip.textContent = `Jira project · ${projectKey}`;
-    const project = await invoke('getProjectContext');
-    if (project?.projectKey) projectChip.textContent = `Jira project · ${project.projectKey}`;
-    const saved = await invoke('getProcurementAnalysis');
+    const contextProjectKey = context?.extension?.project?.key || null;
+    const projectSelect = document.getElementById('project-select');
+    activeProjectKey = contextProjectKey;
+    if (!activeProjectKey) {
+      const listing = await invoke('listAccessibleProjects');
+      const projects = Array.isArray(listing?.projects) ? listing.projects : [];
+      if (!projects.length) throw new Error(listing?.error || 'No accessible Jira projects were returned.');
+      if (!projectSelect) throw new Error('Choose a Jira project before uploading company data.');
+      projectSelect.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Select a Jira project';
+      projectSelect.append(placeholder);
+      projects.forEach((item) => {
+        const option = document.createElement('option');
+        option.value = item.key;
+        option.textContent = `${item.name} (${item.key})`;
+        projectSelect.append(option);
+      });
+      projectSelect.hidden = false;
+      projectSelect.value = '';
+      projectChip.textContent = 'Choose a Jira project';
+      projectSelect.onchange = async () => {
+        activeProjectKey = projectSelect.value || null;
+        projectChip.textContent = activeProjectKey ? `Jira project · ${activeProjectKey}` : 'Choose a Jira project';
+        if (!activeProjectKey) return;
+        const selected = await invoke('getProcurementAnalysis', { projectKey: activeProjectKey });
+        currentAnalysis = selected?.analysis || null;
+        if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
+        activeWorkspace = currentAnalysis ? 'company' : 'demo';
+        const workspaceSwitch = document.getElementById('workspace-switch');
+        if (workspaceSwitch) {
+          workspaceSwitch.value = activeWorkspace;
+          workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis);
+        }
+        setView(document.querySelector('.nav-item.active')?.dataset.view || 'overview');
+        notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project is ready for a company upload.');
+      };
+    } else {
+      if (projectSelect) projectSelect.hidden = true;
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+    }
+    const saved = activeProjectKey ? await invoke('getProcurementAnalysis', { projectKey: activeProjectKey }) : { analysis: null };
     currentAnalysis = saved?.analysis || null;
     if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
     activeWorkspace = currentAnalysis ? 'company' : 'demo';
@@ -855,6 +895,7 @@ function renderUploadView() {
   });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!activeProjectKey) { status.textContent = 'Select an accessible Jira project before saving company procurement data.'; return; }
     if (!prepared.length) { status.textContent = 'Select your procurement files first.'; return; }
     const files = prepared.map(item=>({name:item.file.name,records:item.records,dataset:item.select.value||item.detected}));
     if (files.some(item=>!item.dataset)) { status.textContent='Choose a dataset type for every file that could not be identified.'; return; }
@@ -889,7 +930,7 @@ function renderUploadView() {
           const chunk = chunks[chunkIndex];
           status.textContent = `Saving source table ${dataset} · chunk ${chunkIndex + 1}/${chunks.length}…`;
           const chunkSaved = await invoke('saveProcurementSourceChunk', {
-            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk
+            uploadId: sourceUploadId, dataset, chunkIndex, rows: chunk, projectKey: activeProjectKey
           });
           if (!chunkSaved?.success) throw new Error(chunkSaved?.error || `Could not save source table ${dataset}.`);
           sourceTableDescriptors[dataset].push({ index: chunkIndex, start: rowStart, count: chunk.length });
@@ -897,7 +938,7 @@ function renderUploadView() {
         }
       }
       const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
-      const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors});
+      const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
       currentAnalysis={...(saved.analysis||analysis),findings:analysis.findings,findingCount:analysis.findings.length};
       await loadCompanySourceTables(currentAnalysis);
@@ -920,7 +961,9 @@ function renderAnalysisResults(host,analysis) {
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Orders with finding',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const purchaseValueLabel = analysis.summary.totalOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.totalOrderValue).toLocaleString() : Number(analysis.summary.totalOrderValue).toLocaleString());
+  const affectedOrderValueLabel = analysis.summary.affectedOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.affectedOrderValue).toLocaleString() : Number(analysis.summary.affectedOrderValue).toLocaleString());
+  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Purchase orders with findings',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Purchase value reviewed',purchaseValueLabel],['Full value of affected orders',affectedOrderValueLabel],['Findings',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   const reconciliation = analysis.summary.reconciliation;
   if (reconciliation) {
     values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
@@ -964,7 +1007,7 @@ function renderAnalysisResults(host,analysis) {
      const evidenceButton=document.createElement('button');evidenceButton.type='button';evidenceButton.className='detail-action';evidenceButton.textContent='Review supporting evidence';
      evidenceButton.addEventListener('click',()=>openRecordDetails('findings',[finding.id]));
      const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
-     action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{finding:{id:finding.id,title:finding.title,category:finding.category,severity:finding.severity,supplier:finding.supplier,supplierNames:finding.supplierNames,reference:finding.reference,sourceFiles:finding.sourceFiles,sourceRow:finding.sourceRow,affectedRecords:finding.affectedRecords,evidence:finding.evidence,evidenceReferences:(finding.evidenceRecords||[]).slice(0,10).map(record=>({reference:record.reference,sourceFile:record.sourceFile,sourceRow:record.sourceRow,supplier:record.supplier}))}});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
+     action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{projectKey: activeProjectKey, finding:{id:finding.id,title:finding.title,category:finding.category,severity:finding.severity,supplier:finding.supplier,supplierNames:finding.supplierNames,reference:finding.reference,sourceFiles:finding.sourceFiles,sourceRow:finding.sourceRow,affectedRecords:finding.affectedRecords,evidence:finding.evidence,evidenceReferences:(finding.evidenceRecords||[]).slice(0,10).map(record=>({reference:record.reference,sourceFile:record.sourceFile,sourceRow:record.sourceRow,supplier:record.supplier}))}});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
      card.append(top,detail,evidenceButton,action);host.append(card);
    });
    const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);

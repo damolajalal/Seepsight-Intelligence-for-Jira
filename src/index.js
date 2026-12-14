@@ -28,6 +28,18 @@ resolver.define('getProjectContext', async ({ context }) => ({
   projectId: context?.extension?.project?.id ?? null
 }));
 
+resolver.define('listAccessibleProjects', async () => {
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/project/search?startAt=0&maxResults=100&orderBy=name`);
+    if (!response?.ok) return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
+    const result = await response.json();
+    const projects = Array.isArray(result?.values) ? result.values : [];
+    return { projects: projects.filter((project) => project?.key && project?.name).map((project) => ({ key: project.key, name: project.name })) };
+  } catch {
+    return { projects: [], error: 'Jira projects could not be loaded. Please try again.' };
+  }
+});
+
 resolver.define('getCurrentIssue', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key;
   if (!issueKey) return { issueKey: null, issue: null };
@@ -206,6 +218,22 @@ function getAnalysisKey(context) {
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
 
+async function getAnalysisKeyForRequest(context, payload = {}) {
+  const contextualProjectKey = context?.extension?.project?.key;
+  const requestedProjectKey = payload?.projectKey;
+  const projectKey = contextualProjectKey || requestedProjectKey || context?.jira?.projectKey || context?.projectKey;
+  if (!context?.cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
+  if (!contextualProjectKey && requestedProjectKey) {
+    try {
+      const response = await api.asUser().requestJira(route`/rest/api/3/project/${requestedProjectKey}`);
+      if (!response?.ok) return null;
+    } catch {
+      return null;
+    }
+  }
+  return getAnalysisKey({ ...context, projectKey });
+}
+
 const FINDING_CHUNK_LIMIT = 18000;
 
 function getSyntheticDemoAnalysis() {
@@ -283,8 +311,8 @@ async function readFindingPage(key, metadata, offset = 0, limit = FINDING_PAGE_S
   return all.filter((item) => item.position >= start && item.position < end).sort((a, b) => a.position - b.position).map((item) => item.finding);
 }
 
-resolver.define('getProcurementAnalysis', async ({ context }) => {
-  const key = getAnalysisKey(context);
+resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -297,7 +325,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
 });
 
 resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -313,7 +341,7 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const tableName = String(payload?.dataset || '');
   if (!key || !/^[a-z_]{1,40}$/.test(tableName)) return { rows: [], total: 0, error: 'A valid saved dataset is required.' };
   try {
@@ -341,7 +369,7 @@ resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
   try {
@@ -365,7 +393,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 });
 
 resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const uploadId = String(payload?.uploadId || '');
   const dataset = String(payload?.dataset || '');
   const chunkIndex = Number(payload?.chunkIndex);
@@ -384,7 +412,7 @@ resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
 });
 
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const analysis = payload?.analysis;
   if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
@@ -454,9 +482,10 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 });
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
-  const projectKey = context?.extension?.project?.key;
+  const projectKey = context?.extension?.project?.key || payload?.projectKey;
+  const projectAnalysisKey = await getAnalysisKeyForRequest(context, { ...payload, projectKey });
   const finding = payload?.finding;
-  if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
+  if (!projectAnalysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
     return { success: false, error: 'A valid project and procurement finding are required.' };
   }
   try {
@@ -489,19 +518,19 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 });
 
 
-function getRovoProjectContext(payload, context) {
+async function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
-  const projectKey = payload?.projectKey ?? appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
+  const projectKey = appContext?.extension?.project?.key ?? payload?.projectKey ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
   const cloudId = appContext?.cloudId ?? context?.cloudId ?? payload?.context?.cloudId ?? null;
   return {
-    key: getAnalysisKey({ ...appContext, cloudId, projectKey }),
+    key: await getAnalysisKeyForRequest({ ...appContext, cloudId }, { projectKey }),
     cloudId,
     projectKey
   };
 }
 
 export async function getProcurementSummary(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
@@ -529,7 +558,7 @@ export async function getProcurementSummary(payload, context) {
 }
 
 export async function searchProcurementFindings(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
@@ -555,7 +584,7 @@ export async function searchProcurementFindings(payload, context) {
 
 export async function createProcurementInvestigation(payload, context) {
   if (String(payload?.workspace || '').toLowerCase() === 'demo') return { success: false, error: 'Demo findings are synthetic. Jira investigations can only be created from findings in the company workspace.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const findingId = String(payload?.findingId || '').trim();
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
     return { success: false, error: 'A valid Jira project and finding reference are required.' };

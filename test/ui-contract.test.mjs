@@ -208,7 +208,7 @@ test('company uploads activate a separate workspace without demo-record fallback
   assert.match(app, /Demo records are kept separate and are not used as fallback data/);
   assert.match(app, /function renderCompanyOverview\(\)/);
   assert.match(app, /Orders reviewed/);
-  assert.match(app, /Orders with finding/);
+  assert.match(app, /Purchase orders with findings/);
   assert.match(app, /Orders without finding/);
   assert.match(app, /Order totals count distinct purchase-order IDs/);
 });
@@ -219,7 +219,7 @@ test('company source tables upload in bounded chunks before analysis activation'
   assert.match(app, /invoke\('saveProcurementSourceChunk'/);
   assert.match(app, /batchSize \+ rowSize > 120000/);
   assert.match(app, /sourceTableDescriptors\[dataset\]\.push\(\{ index: chunkIndex, start: rowStart, count: chunk\.length \}\)/);
-  assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors\}\)/);
+  assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey\}\)/);
   assert.match(resolver, /resolver\.define\('saveProcurementSourceChunk'/);
   assert.match(resolver, /sourceVersion,\s*sourceTables: sourceTableDescriptors/);
   assert.match(resolver, /resolver\.define\('getProcurementDatasetPage'/);
