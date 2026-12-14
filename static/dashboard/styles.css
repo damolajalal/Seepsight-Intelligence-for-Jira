@@ -191,3 +191,21 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 #ask-rovo{white-space:nowrap;border:1px solid #28564b;border-radius:7px;padding:8px 10px}
 #ask-rovo:disabled{opacity:.65;cursor:wait}
 @media(max-width:620px){.topbar{flex-wrap:wrap}.top-actions{max-width:100%;flex-wrap:wrap;justify-content:flex-start;gap:7px}.project-chip{max-width:125px}}
+
+
+/* Consistent Seepsight light workspace styling for upload and analysis views. */
+.project-select-label{display:flex;align-items:center;gap:7px;color:var(--sp-muted);font-size:11px;white-space:nowrap}
+.project-select-label select{max-width:230px;min-width:150px;padding:8px 10px;border:1px solid var(--sp-border);border-radius:7px;background:#fff;color:var(--sp-text);font:inherit;font-size:11px}
+.project-select-label select:focus-visible{outline:2px solid var(--sp-sage-dark);outline-offset:2px}
+.upload-form,.analysis-summary,.finding-card{background:#fff!important;border:1px solid var(--sp-border)!important;color:var(--sp-text)!important;box-shadow:0 5px 20px rgba(20,43,59,.045)}
+.upload-form label,.analysis-summary h3,.finding-card h3,.finding-top b{color:var(--sp-navy)!important}
+.upload-form input{background:#fff!important;border:1px solid var(--sp-border)!important;color:var(--sp-text)!important}
+.upload-form input::file-selector-button{border:1px solid var(--sp-border);border-radius:6px;background:#F3F6F3;color:var(--sp-navy);padding:7px 10px;margin-right:10px}
+.upload-form small,.analysis-metric span,.finding-card p{color:var(--sp-muted)!important}
+.upload-submit{background:var(--sp-navy)!important;border:1px solid var(--sp-navy)!important;color:#fff!important}
+.upload-submit:hover{background:var(--sp-navy-soft)!important}
+.analysis-metric{background:#F7F8F5!important;border:1px solid var(--sp-border)!important}
+.analysis-metric b{color:var(--sp-navy)!important}
+.analysis-caveat,.analysis-warnings{color:#80613B!important}
+.finding-card pre{background:#F3F6F3!important;color:var(--sp-text)!important}
+@media(max-width:620px){.project-select-label{width:100%;justify-content:flex-start}.project-select-label select{flex:1;min-width:0;max-width:none}}
