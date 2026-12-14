@@ -219,7 +219,7 @@ test('company source tables upload in bounded chunks before analysis activation'
   assert.match(app, /invoke\('saveProcurementSourceChunk'/);
   assert.match(app, /batchSize \+ rowSize > 120000/);
   assert.match(app, /sourceTableDescriptors\[dataset\]\.push\(\{ index: chunkIndex, start: rowStart, count: chunk\.length \}\)/);
-  assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors\}\)/);
+  assert.match(app, /invoke\('saveProcurementAnalysis',\{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey\}\)/);
   assert.match(resolver, /resolver\.define\('saveProcurementSourceChunk'/);
   assert.match(resolver, /sourceVersion,\s*sourceTables: sourceTableDescriptors/);
   assert.match(resolver, /resolver\.define\('getProcurementDatasetPage'/);
