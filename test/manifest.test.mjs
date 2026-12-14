@@ -17,6 +17,7 @@ test('Forge manifest declares the native Seepsight Rovo agent and its Jira actio
   assert.equal(actions.get('get-procurement-summary').function, 'getProcurementSummary');
   assert.equal(actions.get('search-procurement-findings').function, 'searchProcFindings');
   assert.equal(actions.get('create-procurement-investigation').actionVerb, 'CREATE');
+  assert.match(actions.get('create-procurement-investigation').inputs.workspace.description, /demo findings are synthetic/i);
   const functions = new Map(manifest.modules.function.map((item) => [item.key, item.handler]));
   assert.equal(functions.get('getProcurementSummary'), 'index.getProcurementSummary');
   assert.equal(functions.get('searchProcFindings'), 'index.searchProcurementFindings');
