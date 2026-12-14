@@ -170,6 +170,7 @@ function renderDemoOverview() {
     ['Orders with finding', Number(summary.ordersWithFinding || 0).toLocaleString()],
     ['Orders without finding', Number(summary.ordersWithoutFinding || 0).toLocaleString()],
     ['Issue categories', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
+    ['Purchase value reviewed', money(summary.totalOrderValue)],
     ['Total order value with findings', money(summary.affectedOrderValue)],
     ['Potential exposure', money(summary.potentialExposure)]
   ];
@@ -210,6 +211,7 @@ function renderCompanyOverview() {
   secondaryView.append(meta);
   const summary = analysis.summary || {};
   const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
+  const purchaseValue = summary.totalOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.totalOrderValue).toLocaleString()}`.trim();
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const totalOrders = summary.totalOrders ?? summary.reconciliation?.uniquePurchaseOrders;
   const ordersWithFinding = summary.ordersWithFinding;
@@ -217,6 +219,7 @@ function renderCompanyOverview() {
   const cards = [
     ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
     ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Purchase value reviewed', purchaseValue],
     ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
     ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
     ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
