@@ -168,11 +168,11 @@ function renderDemoOverview() {
   const money = (value) => value == null ? 'Not available' : `${summary.currency || ''} ${Number(value).toLocaleString()}`.trim();
   const cards = [
     ['Orders reviewed', Number(summary.totalOrders || 0).toLocaleString()],
-    ['Orders with finding', Number(summary.ordersWithFinding || 0).toLocaleString()],
+    ['Purchase orders with findings', Number(summary.ordersWithFinding || 0).toLocaleString()],
     ['Orders without finding', Number(summary.ordersWithoutFinding || 0).toLocaleString()],
-    ['Issue categories', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
+    ['Findings', Number(summary.findings || analysis.findings.length || 0).toLocaleString()],
     ['Purchase value reviewed', money(summary.totalOrderValue)],
-    ['Total order value with findings', money(summary.affectedOrderValue)],
+    ['Full value of affected orders', money(summary.affectedOrderValue)],
     ['Potential exposure', money(summary.potentialExposure)]
   ];
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
@@ -184,7 +184,7 @@ function renderDemoOverview() {
   });
   secondaryView.append(metrics);
   const caveat = document.createElement('p'); caveat.className = 'analysis-caveat';
-  caveat.textContent = 'Orders with findings count distinct purchase-order IDs once, even when several findings refer to the same order. Total order value is the full recorded PO value for those affected orders; potential exposure is a separate estimated risk amount.';
+  caveat.textContent = `Purchase value reviewed includes recorded PO amounts for ${Number(summary.purchaseOrdersWithValue || 0).toLocaleString()} of ${Number(summary.totalOrders || 0).toLocaleString()} distinct purchase orders. Purchase orders with findings are counted once; full affected-order value and potential exposure are separate measures.`;
   secondaryView.append(caveat);
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Detected demo issue categories'; secondaryView.append(findingsTitle);
   (analysis.findings || []).forEach((finding) => {
@@ -219,11 +219,11 @@ function renderCompanyOverview() {
   const ordersWithoutFinding = summary.ordersWithoutFinding;
   const cards = [
     ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
-    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Purchase orders with findings', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
     ['Purchase value reviewed', purchaseValue],
-    ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
+    ['Full value of affected orders', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
     ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
-    ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Findings', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
     ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
     ['Potential exposure', exposure],
@@ -961,7 +961,7 @@ function renderAnalysisResults(host,analysis) {
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Orders with finding',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Orders with finding',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Findings',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   const reconciliation = analysis.summary.reconciliation;
   if (reconciliation) {
     values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
