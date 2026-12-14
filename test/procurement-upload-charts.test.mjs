@@ -7,15 +7,20 @@ test('company source upload defines the same safe chunk limit enforced by the cl
   const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
   assert.match(resolver, /const SOURCE_TABLE_CHUNK_LIMIT = 120000;/);
   assert.match(resolver, /JSON\.stringify\(rows\)\.length > SOURCE_TABLE_CHUNK_LIMIT/);
-  assert.match(dashboard, /batchSize \+ rowSize > 120000/);
+  assert.match(dashboard, /batchSize \+ rowSize > 36000/);
+  assert.match(dashboard, /for \(let attempt = 1; attempt <= 3; attempt\+\+\)/);
 });
 
-test('company analysis restores time, supplier, commodity and delivery-delay charts', async () => {
+test('demo and company analysis share time, supplier, commodity and delivery-delay charts', async () => {
   const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
   assert.match(dashboard, /Purchase value by month/);
   assert.match(dashboard, /Top suppliers by purchase value/);
   assert.match(dashboard, /Top commodities by purchase value/);
   assert.match(dashboard, /Commodity spend by month/);
+  assert.match(dashboard, /Supplier spend by month/);
+  assert.match(dashboard, /supplierMonthly/);
+  assert.match(dashboard, /demoAnalysis\.procurementCharts = buildProcurementCharts/);
+  assert.match(dashboard, /renderProcurementCharts\(secondaryView, analysis\.procurementCharts\)/);
   assert.match(dashboard, /commodityMonthly/);
   assert.match(dashboard, /Late deliveries by purchase month/);
   assert.ok(dashboard.includes('analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables)'));
