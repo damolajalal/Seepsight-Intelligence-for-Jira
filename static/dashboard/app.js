@@ -218,7 +218,8 @@ function renderCompanyOverview() {
   const ordersWithoutFinding = summary.ordersWithoutFinding;
   const cards = [
     ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
-    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],\n    ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
+    ['Orders with finding', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
+    ['Total order value with findings', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
     ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
     ['Issue categories', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
