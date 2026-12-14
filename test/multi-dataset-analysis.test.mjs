@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseProcurementDatasets, classifyProcurementDataset } from '../static/dashboard/multi-dataset-analysis.mjs';
+import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
 
 test('consolidates repeated late-delivery exceptions into one category with every affected source row', () => {
   const result = analyseProcurementDatasets([
@@ -321,6 +322,24 @@ test('detects all six demo control issues and counts distinct purchase orders wi
     'Slow approvals',
     'Missing purchase-order approval evidence'
   ]) assert.ok(categories.has(category), 'missing demo detector: ' + category);
+  assert.equal(result.summary.totalOrders, 7);
+  assert.equal(result.summary.ordersWithFinding, 7);
+  assert.equal(result.summary.ordersWithoutFinding, 0);
+});
+
+import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
+
+test('the actual dashboard demo fixture generates all six expected procurement controls', () => {
+  const result = analyseProcurementDatasets(demoProcurementFiles);
+  const categories = new Set(result.findings.map((finding) => finding.category));
+  for (const category of [
+    'Short delivery',
+    'Unit price increased across repeat orders',
+    'Invoice amount exceeds purchase-order amount',
+    'Payment made before goods receipt',
+    'Slow approvals',
+    'Missing purchase-order approval evidence'
+  ]) assert.ok(categories.has(category), 'dashboard demo is missing: ' + category);
   assert.equal(result.summary.totalOrders, 7);
   assert.equal(result.summary.ordersWithFinding, 7);
   assert.equal(result.summary.ordersWithoutFinding, 0);
