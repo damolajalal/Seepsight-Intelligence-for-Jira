@@ -22,11 +22,23 @@ function getReviewKey(context) {
 
 resolver.define('getHealth', async () => createHealthPayload());
 
-resolver.define('getProjectContext', async ({ context }) => ({
+resolver.define('getProjectContext', async ({ payload, context }) => ({
   cloudId: context?.cloudId ?? null,
-  projectKey: context?.extension?.project?.key ?? null,
+  projectKey: context?.extension?.project?.key ?? payload?.projectKey ?? null,
   projectId: context?.extension?.project?.id ?? null
 }));
+
+resolver.define('listAccessibleProjects', async () => {
+  try {
+    const response = await api.asUser().requestJira(route`/rest/api/3/project/search?startAt=0&maxResults=100&orderBy=name`);
+    if (!response?.ok) return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
+    const result = await response.json();
+    const projects = Array.isArray(result?.values) ? result.values : [];
+    return { projects: projects.filter((project) => project?.key && project?.name).map((project) => ({ key: project.key, name: project.name, id: project.id })) };
+  } catch {
+    return { projects: [], error: 'Jira projects could not be loaded. Please try again.' };
+  }
+});
 
 resolver.define('getCurrentIssue', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key;
@@ -199,11 +211,26 @@ resolver.define('saveEvidenceReview', async ({ payload, context }) => {
 });
 
 
-function getAnalysisKey(context) {
+function getAnalysisKey(context, payload = {}) {
   const cloudId = context?.cloudId;
-  const projectKey = context?.extension?.project?.key ?? context?.jira?.projectKey ?? context?.projectKey;
+  const projectKey = context?.extension?.project?.key ?? payload?.projectKey ?? context?.jira?.projectKey ?? context?.projectKey;
   if (!cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
   return `procurement-analysis:${cloudId}:${projectKey}`;
+}
+
+async function getAnalysisKeyForRequest(context, payload = {}) {
+  const contextualProjectKey = context?.extension?.project?.key;
+  const requestedProjectKey = payload?.projectKey;
+  if (!contextualProjectKey && requestedProjectKey) {
+    if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(requestedProjectKey)) return null;
+    try {
+      const response = await api.asUser().requestJira(route`/rest/api/3/project/${requestedProjectKey}`);
+      if (!response?.ok) return null;
+    } catch {
+      return null;
+    }
+  }
+  return getAnalysisKey(context, payload);
 }
 
 const FINDING_CHUNK_LIMIT = 18000;
@@ -301,8 +328,8 @@ async function readFindingById(key, metadata, findingId) {
   return null;
 }
 
-resolver.define('getProcurementAnalysis', async ({ context }) => {
-  const key = getAnalysisKey(context);
+resolver.define('getProcurementAnalysis', async ({ payload, context }) => {
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { analysis: null, error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -315,7 +342,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
 });
 
 resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   if (!key) return { findings: [], error: 'Open the app from a Jira project.' };
   try {
     const saved = await kvs.get(key);
@@ -331,7 +358,7 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
 });
 
 resolver.define('getProcurementFindingEvidence', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   if (!key || !findingId) return { records: [], total: 0, error: 'A saved finding is required.' };
   try {
@@ -359,7 +386,7 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
 });
 
 resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.findingId || '');
   const uploadId = String(payload?.uploadId || '');
   const chunkIndex = Number(payload?.chunkIndex);
@@ -380,7 +407,7 @@ resolver.define('saveProcurementEvidenceChunk', async ({ payload, context }) => 
 });
 
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
-  const key = getAnalysisKey(context);
+  const key = await getAnalysisKeyForRequest(context, payload);
   const analysis = payload?.analysis;
   if (!key) return { success: false, error: 'Open the app from a valid Jira project.' };
   if (!analysis || !Array.isArray(analysis.findings) || !Array.isArray(analysis.suppliers) || !analysis.summary) {
@@ -436,8 +463,8 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 });
 
 resolver.define('createFindingIssue', async ({ payload, context }) => {
-  const projectKey = context?.extension?.project?.key;
-  const analysisKey = getAnalysisKey(context);
+  const projectKey = context?.extension?.project?.key ?? payload?.projectKey;
+  const analysisKey = await getAnalysisKeyForRequest(context, payload);
   const findingId = String(payload?.finding?.id || '').trim();
   if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !findingId) {
     return { success: false, error: 'A valid project and saved procurement finding are required.' };
@@ -510,23 +537,34 @@ const DEMO_PROCUREMENT = Object.freeze({
   findings: [
     { id: 'FND-108', title: 'Delivered quantity below purchase order', category: 'Delivery variance', severity: 'High', supplier: 'Northstar Supplies', affectedRecords: 4, status: 'Evidence review', reference: 'PO-SAMPLE-108', sourceFiles: ['orders.csv', 'receipts.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-108', orderedQuantity: 100, receivedQuantity: 80, source: 'Illustrative linked order and receipt records', sourceRows: ['orders.csv:109', 'receipts.csv:84'], approvalTrail: 'Sample approval record present; verify authorised quantity against signed documents.' } },
     { id: 'FND-106', title: 'Unit price increased across repeat orders', category: 'Price movement', severity: 'Medium', supplier: 'Greenfield Trading', affectedRecords: 2, status: 'Needs validation', reference: 'PO-SAMPLE-106', sourceFiles: ['orders.csv', 'invoices.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-106', orderUnitPrice: 1250, invoiceUnitPrice: 1400, currency: 'NGN', sourceRows: ['orders.csv:107', 'invoices.csv:93'], approvalTrail: 'Price amendment and approval must be verified before concluding a variance is unauthorised.' } },
-    { id: 'FND-102', title: 'Approval took longer than target', category: 'Process delay', severity: 'Medium', supplier: 'Westline Partners', affectedRecords: 3, status: 'Open', reference: 'REQ-SAMPLE-102', sourceFiles: ['requisitions.csv', 'approvals.csv'], evidence: { requisition: 'REQ-SAMPLE-102', sourceRows: ['requisitions.csv:103', 'approvals.csv:221'], approvalTrail: 'Illustrative approval timestamps indicate a review delay; confirm applicable service target and complete workflow history.' } }
+    { id: 'FND-102', title: 'Approval took longer than target', category: 'Process delay', severity: 'Medium', supplier: 'Westline Partners', affectedRecords: 3, status: 'Open', reference: 'REQ-SAMPLE-102', sourceFiles: ['requisitions.csv', 'approvals.csv'], evidence: { requisition: 'REQ-SAMPLE-102', sourceRows: ['requisitions.csv:103', 'approvals.csv:221'], approvalTrail: 'Illustrative approval timestamps indicate a review delay; confirm applicable service target and complete workflow history.' } },
+    { id: 'FND-111', title: 'Invoice reference appears more than once', category: 'Duplicate invoice indicator', severity: 'High', supplier: 'Eastpoint Distribution', affectedRecords: 2, status: 'Needs validation', reference: 'INV-SAMPLE-111', sourceFiles: ['invoices.csv', 'payments.csv'], evidence: { invoice: 'INV-SAMPLE-111', invoiceAmount: 485000, currency: 'NGN', sourceRows: ['invoices.csv:112', 'invoices.csv:198', 'payments.csv:144'], approvalTrail: 'The same illustrative invoice reference appears in two invoice rows and a payment extract. Check invoice identity, credit notes and payment status before concluding that a duplicate payment occurred.' } },
+    { id: 'FND-114', title: 'Multiple purchase orders linked to one requisition', category: 'Purchase-order fragmentation', severity: 'Medium', supplier: 'Meridian Industrial', affectedRecords: 2, status: 'Evidence review', reference: 'REQ-SAMPLE-114', sourceFiles: ['requisitions.csv', 'orders.csv', 'approvals.csv'], evidence: { requisition: 'REQ-SAMPLE-114', purchaseOrders: ['PO-SAMPLE-114A', 'PO-SAMPLE-114B'], orderValues: [2450000, 2350000], currency: 'NGN', sourceRows: ['requisitions.csv:115', 'orders.csv:115', 'orders.csv:116', 'approvals.csv:309'], approvalTrail: 'Two illustrative purchase orders reference one requisition. Verify whether separate orders were permitted and whether approvals covered the combined value; this is not proof of intentional order splitting.' } },
+    { id: 'FND-117', title: 'No matching approval row in the supplied extract', category: 'Approval evidence gap', severity: 'High', supplier: 'Crestline Office Solutions', affectedRecords: 1, status: 'Evidence review', reference: 'PO-SAMPLE-117', sourceFiles: ['orders.csv', 'approvals.csv'], evidence: { purchaseOrder: 'PO-SAMPLE-117', orderValue: 1320000, currency: 'NGN', sourceRows: ['orders.csv:118'], missingEvidence: ['No matching approval row was located in this illustrative approvals extract.'], approvalTrail: 'This identifies a gap in the supplied sample extract only. Check the complete approval workflow and delegated-authority records before concluding that approval was absent.' } }
   ],
   disclaimer: 'This is synthetic demonstration data only. It is not a live company analysis, confirmed loss, or proof of misconduct. Verify every illustrative record against source documents.'
 });
 
-function getRovoProjectContext(payload, context) {
-  const appContext = payload?.context || context || {};
+async function getRovoProjectContext(payload, context) {
+  // Only Forge-supplied context is trusted. A project key supplied by the UI/Rovo
+  // request is accepted only after getAnalysisKeyForRequest verifies user access.
+  const appContext = context || {};
+  const projectKey = appContext?.extension?.project?.key
+    ?? payload?.projectKey
+    ?? appContext?.jira?.projectKey
+    ?? appContext?.projectKey
+    ?? null;
+  const key = await getAnalysisKeyForRequest(appContext, { ...payload, projectKey });
   return {
-    key: getAnalysisKey(appContext),
+    key,
     cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    projectKey: key ? projectKey : null
   };
 }
 
 export async function getProcurementSummary(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { ...DEMO_PROCUREMENT, priorityFindings: DEMO_PROCUREMENT.findings, totalFindings: 3, datasetCount: DEMO_PROCUREMENT.datasets.length, warnings: ['Synthetic fixture only; do not use as evidence about a real supplier or company.'] };
-  const project = getRovoProjectContext(payload, context);
+  if (payload?.workspaceMode === 'demo') return { ...DEMO_PROCUREMENT, priorityFindings: DEMO_PROCUREMENT.findings, totalFindings: 6, datasetCount: DEMO_PROCUREMENT.datasets.length, warnings: ['Synthetic fixture only; do not use as evidence about a real supplier or company.'] };
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
   try {
     const saved = await kvs.get(project.key);
@@ -560,7 +598,7 @@ export async function searchProcurementFindings(payload, context) {
     const nextOffset = offset + findings.length;
     return { mode: DEMO_PROCUREMENT.mode, findings, offset, nextOffset, total: filtered.length, hasMore: nextOffset < filtered.length, disclaimer: DEMO_PROCUREMENT.disclaimer };
   }
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
   try {
     const saved = await kvs.get(project.key);
@@ -595,9 +633,120 @@ async function loadJiraInvestigation(project, saved) {
   return { issueKey: existing.issueKey, analysisId: existing.analysisId, summary: issue.fields?.summary || 'Seepsight procurement investigation', status: issue.fields?.status?.name || 'Unknown', assignee: issue.fields?.assignee?.displayName || 'Unassigned', assigneeAccountId: issue.fields?.assignee?.accountId || null, updated: issue.fields?.updated || null, dueDate: issue.fields?.duedate || null };
 }
 
+async function getDemoInvestigationStorageKey(project) {
+  if (!project?.cloudId || !project?.projectKey) return null;
+  return 'procurement-investigation:demo:v2:' + project.cloudId + ':' + project.projectKey;
+}
+
+async function loadDemoJiraInvestigation(project) {
+  const storageKey = await getDemoInvestigationStorageKey(project);
+  if (!storageKey) return null;
+  const existing = await kvs.get(storageKey);
+  if (!existing?.issueKey || !isValidJiraIssueKey(existing.issueKey)) return null;
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${existing.issueKey}?fields=summary,status,assignee,updated,duedate`);
+  if (!response.ok) return { issueKey: existing.issueKey, analysisId: 'synthetic-demo-v2', findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length, summary: 'Seepsight synthetic demo investigation', status: 'Jira status temporarily unavailable', assignee: 'Open the Jira issue to check the assignee', unavailable: true, demo: true };
+  const issue = await response.json();
+  return {
+    issueKey: existing.issueKey,
+    analysisId: 'synthetic-demo-v2',
+    findingCount: existing.findingCount || DEMO_PROCUREMENT.findings.length,
+    summary: issue.fields?.summary || 'Seepsight synthetic demo investigation',
+    status: issue.fields?.status?.name || 'Unknown',
+    assignee: issue.fields?.assignee?.displayName || 'Unassigned',
+    assigneeAccountId: issue.fields?.assignee?.accountId || null,
+    updated: issue.fields?.updated || null,
+    dueDate: issue.fields?.duedate || null,
+    demo: true
+  };
+}
+
+async function createDemoProcurementInvestigation(payload, context) {
+  const project = await getRovoProjectContext(payload, context);
+  if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'Open the demo workspace from a Jira project where you have access.' };
+  try {
+    const storageKey = await getDemoInvestigationStorageKey(project);
+    if (!storageKey) return { success: false, error: 'The Jira workspace identity is unavailable; the demo investigation cannot be safely tracked.' };
+    const existing = await loadDemoJiraInvestigation(project);
+    if (existing) return { success: true, ...existing, existing: true, message: 'Demo investigation ' + existing.issueKey + ' already exists in this Jira project.' };
+
+    const findings = DEMO_PROCUREMENT.findings;
+    if (!findings.length) return { success: false, error: 'The synthetic demo fixture contains no detailed findings to investigate.' };
+    const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${project.projectKey}`);
+    if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project or your permissions.' };
+    const jiraProject = await projectResponse.json();
+    const typesResponse = await api.asUser().requestJira(route`/rest/api/3/issuetype/project?projectId=${jiraProject.id}`);
+    if (!typesResponse.ok) return { success: false, error: 'Could not load Jira issue types for this project.' };
+    const types = await typesResponse.json();
+    const taskType = Array.isArray(types) ? types.find((item) => item?.name?.toLowerCase() === 'task' && item?.id) : null;
+    if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
+
+    const lines = findings.map((finding, index) => [
+      (index + 1) + '. ' + finding.id + ' — ' + finding.title,
+      'Category: ' + finding.category,
+      'Severity: ' + finding.severity,
+      'Supplier: ' + finding.supplier,
+      'Reference: ' + finding.reference,
+      'Source files: ' + finding.sourceFiles.join(', '),
+      'Evidence: ' + JSON.stringify(finding.evidence)
+    ].join('\n'));
+    const descriptionText = [
+      'SEEPSIGHT SYNTHETIC DEMO — CONSOLIDATED PROCUREMENT INVESTIGATION',
+      'This Jira issue demonstrates the same investigation workflow used by the company workspace. All records below are synthetic and are not evidence about a real company or supplier.',
+      'One Jira investigation covers every detailed finding currently available in the synthetic fixture.',
+      'The synthetic demo fixture documents ' + findings.length + ' individually documented findings across ' + DEMO_PROCUREMENT.summary.totalIssues + ' issue groups.',
+      'Purchase orders reviewed: ' + DEMO_PROCUREMENT.summary.totalOrders.toLocaleString(),
+      'Orders with findings: ' + DEMO_PROCUREMENT.summary.ordersWithIssues.toLocaleString(),
+      'Potential exposure: ' + DEMO_PROCUREMENT.summary.currency + ' ' + DEMO_PROCUREMENT.summary.potentialExposure.toLocaleString(),
+      'Potential exposure is not confirmed financial loss.',
+      '',
+      ...lines,
+      '',
+      'INVESTIGATION GUIDANCE',
+      'Review the illustrative evidence, record investigation notes and follow-up actions, assign an accountable Jira user, and track this issue through the Jira project workflow. Clearly retain the synthetic-data disclaimer.'
+    ].join('\n');
+    if (descriptionText.length > 28000) return { success: false, error: 'The synthetic demo investigation exceeds Jira description limits. No issue was created.' };
+    const description = { type: 'doc', version: 1, content: descriptionText.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line.slice(0, 3000) }] : [] })) };
+    const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: {
+        project: { id: String(jiraProject.id) },
+        issuetype: { id: String(taskType.id) },
+        summary: 'Seepsight DEMO procurement investigation — ' + findings.length + ' findings',
+        description,
+        labels: ['seepsight-demo', 'synthetic-data']
+      } })
+    });
+    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira tasks in this project.' : 'Jira could not create the synthetic demo investigation. Check the project issue type and required fields.' };
+    const created = await createdResponse.json();
+    if (!isValidJiraIssueKey(created?.key)) return { success: false, error: 'Jira did not return a valid demo investigation reference.' };
+    let trackingSaved = true;
+    try {
+      await kvs.set(storageKey, { issueKey: created.key, analysisId: 'synthetic-demo-v2', findingCount: findings.length, createdAt: new Date().toISOString() });
+    } catch { trackingSaved = false; }
+    return {
+      success: true,
+      issueKey: created.key,
+      findingCount: findings.length,
+      analysisId: 'synthetic-demo-v2',
+      demo: true,
+      trackingSaved,
+      message: trackingSaved
+        ? 'One synthetic demo Jira investigation ' + created.key + ' was created with all ' + findings.length + ' detailed demo findings.'
+        : 'Jira created synthetic demo investigation ' + created.key + ', but Seepsight could not save its tracking reference. Open the Jira issue directly and avoid retrying creation.'
+    };
+  } catch {
+    return { success: false, error: 'The synthetic demo Jira investigation could not be created. Please retry.' };
+  }
+}
+
 export async function getProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { investigation: null, message: 'Demo data cannot be used as company evidence.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
+  if (payload?.workspaceMode === 'demo') {
+    if (!project.key) return { investigation: null, error: 'Open the Seepsight demo from a Jira project.' };
+    try { return { investigation: await loadDemoJiraInvestigation(project), demo: true, disclaimer: DEMO_PROCUREMENT.disclaimer }; }
+    catch { return { investigation: null, error: 'The synthetic demo investigation could not be loaded.' }; }
+  }
   if (!project.key) return { investigation: null, error: 'Open this action from the Seepsight Jira project.' };
   try {
     const saved = await kvs.get(project.key);
@@ -609,8 +758,8 @@ export async function getProcurementInvestigation(payload, context) {
 }
 
 export async function createProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo data is read-only. Create investigations only from a verified company analysis.' };
-  const project = getRovoProjectContext(payload, context);
+  if (payload?.workspaceMode === 'demo') return createDemoProcurementInvestigation(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '')) return { success: false, error: 'A valid Jira project is required.' };
   try {
     const saved = await kvs.get(project.key);
@@ -667,7 +816,7 @@ export async function createProcurementInvestigation(payload, context) {
 
 
 export async function searchInvestigationAssignees(payload, context) {
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const query = String(payload?.query || '').trim().slice(0, 100);
   if (!project.projectKey || query.length < 2) return { users: [] };
   try {
@@ -679,9 +828,20 @@ export async function searchInvestigationAssignees(payload, context) {
 }
 
 export async function assignProcurementInvestigation(payload, context) {
-  if (payload?.workspaceMode === 'demo') return { success: false, error: 'Demo investigations cannot be assigned.' };
-  const project = getRovoProjectContext(payload, context);
+  const project = await getRovoProjectContext(payload, context);
   const accountId = String(payload?.assigneeAccountId || '').trim();
+  if (payload?.workspaceMode === 'demo') {
+    if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee for the demo investigation.' };
+    try {
+      const investigation = await loadDemoJiraInvestigation(project);
+      if (!investigation?.issueKey) return { success: false, error: 'Create the consolidated demo investigation before assigning it.' };
+      const response = await api.asUser().requestJira(route`/rest/api/3/issue/${investigation.issueKey}/assignee`, {
+        method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId })
+      });
+      if (!response.ok) return { success: false, error: response.status === 403 ? 'You do not have permission to assign this Jira issue.' : 'Jira could not assign the demo investigation. Confirm that the selected user is assignable.' };
+      return { success: true, issueKey: investigation.issueKey, assigneeAccountId: accountId, demo: true, message: 'Synthetic demo investigation ' + investigation.issueKey + ' assigned successfully.' };
+    } catch { return { success: false, error: 'The synthetic demo investigation could not be assigned.' }; }
+  }
   if (!project.projectKey || !accountId || accountId.length > 128) return { success: false, error: 'Choose a valid Jira assignee.' };
   try {
     const saved = await kvs.get(project.key);

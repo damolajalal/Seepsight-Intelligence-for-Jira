@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - scripts/deploy-dev.mjs
+      - .github/workflows/deploy-development.yml
   workflow_dispatch:
     inputs:
       confirm_forge_development:
@@ -56,7 +57,7 @@ jobs:
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} )); then
-            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\n' "${missing[*]}"
+            printf 'Deployment blocked. Configure these GitHub Actions secrets: %s\\n' "${missing[*]}"
             exit 1
           fi
 
@@ -74,5 +75,5 @@ jobs:
       - name: Validate and deploy Forge development app
         run: npm run deploy:dev
 
-      - name: Upgrade the existing Jira installation
-        run: npx forge install --upgrade --site seepsight.atlassian.net --product Jira --environment development --non-interactive --confirm-scopes
+      - name: Upgrade the existing Codegeist Jira installation
+        run: npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product jira --environment development --non-interactive --confirm-scopes

@@ -1,78 +1,70 @@
 # Seepsight Intelligence for Jira
 
-Evidence-first procurement risk and action intelligence embedded in Jira.
+Evidence-first procurement risk and investigation management inside Jira.
 
-## Current repository status
+## Current implementation
 
-The Forge application scaffold and first responsive preview are committed to `main`.
+Seepsight is a Jira-native Atlassian Forge app with a global Jira entry, project workspace and issue panel. It is designed for procurement and finance teams that need to reconcile purchasing records, understand supplier risk, and turn evidence-backed indicators into accountable Jira investigations.
 
-Implemented in source:
-- Jira project page and issue panel module declarations
-- Forge resolver for app health, project context, and current Jira issue details
-- Responsive dashboard with Overview, Investigations, Findings, Suppliers, and Actions views
-- Clearly labelled illustrative records and metrics (not live procurement data)
-- A connected sample reviewer journey from investigation to finding to corrective action, with shared source-document references, accountable ownership, reconciliation steps, and closure conditions
-- Issue panel displaying Jira issue summary, type, status, and assignee
-- Per-issue evidence-review checklist progress persisted through Forge KVS
-- Explicit user-triggered Jira follow-up Task creation, with an attempt to relate it to the originating issue and an idempotency record
-- Separate Custom UI build directories for Forge-hosted static resources
-- Frontend bundling command using esbuild and the official Forge bridge
+Implemented features:
+- Jira global page and project page with project selection and project-scoped data.
+- Procurement upload for multiple CSV, Excel (.xlsx) and JSON files.
+- Dataset classification and multi-file correlation across purchase orders, receipts, invoices, approvals, supplier master data, payments, requisitions, contracts, quotations, inventory and related procurement records.
+- Evidence-linked findings, supplier risk summaries, potential exposure calculations and missing-data warnings.
+- Project-scoped persistence of analysis, findings and supporting evidence in Forge KVS.
+- One consolidated Jira investigation per selected analysis, with status retrieval, assignable-user search and assignment.
+- A separate synthetic demo workspace that does not read company uploads.
+- Native Forge Rovo agent, **Seepsight Procurement**, with actions for analysis summary, finding search, investigation creation, investigation status and assignment.
+- Jira issue panel with a saved evidence-review checklist and explicit user-triggered follow-up task creation.
+- Automated unit, manifest, security-contract and UI tests.
 
-**Not yet connected:** the existing Seepsight platform, Gemini, BigQuery, Firebase, NVIDIA NIM, or Rovo. Do not treat preview metrics or records as verified findings.
+## Data integrity and limitations
 
-## Architecture
+The built-in demo contains synthetic records only. It must not be presented as live company data or as proof of supplier misconduct. The six documented demo findings are illustrative examples that require human verification.
 
-- **Atlassian Forge:** Jira modules, hosting, permissions, and server-side resolver.
-- **Custom UI:** dashboard and issue-panel interfaces, bundled with esbuild.
-- **Existing Seepsight:** planned secure intelligence source; its existing repository and deployment remain separate.
-- **AI:** Gemini explanations must be grounded in verified findings and evidence. Rovo is a planned Atlassian-native interaction layer, subject to implementation and platform access.
+Company mode analyses procurement files uploaded by an authorised user into the selected Jira project. This Forge app is not currently connected to the separate Seepsight Streamlit production workspace or a public external procurement API. Potential exposure is an estimate, not a confirmed loss, saving or recovery. Findings must be checked against original source documents and relevant approvals.
 
-## Local setup
+## Atlassian technology
 
-Requirements: an Atlassian account, Node.js 22.23.4+ or 24.22.1+, npm, and a Jira Cloud development site.
+- **Forge:** app hosting, Jira modules, server-side resolver functions and app storage.
+- **Jira:** project context, authenticated issue creation, investigation status and assignment.
+- **Rovo:** native `rovo:agent` module and reusable procurement actions.
+- **Custom UI:** responsive dashboard and issue panel, bundled with esbuild.
 
-1. Install the Forge CLI: `npm install -g @forge/cli`.
-2. Create an Atlassian API token with Forge scopes, then authenticate: `forge login`.
-3. From the repository root, register this existing app: `forge register`. This replaces the placeholder app ARI in `manifest.yml` with a real app ID. Do not run register repeatedly; it creates a new app identity.
-4. Install dependencies: `npm install`.
-5. Build the Custom UI bundles: `npm run build:ui`.
-6. Validate and deploy to development: `forge lint`, then `forge deploy`.
-7. Provision a demo Jira site with `forge site provision`, or install on a prepared development site with `forge install`.
+See [the Codegeist 2026 submission pack](docs/CODEGEIST_2026_SUBMISSION_PACK.md) for the project description, judging category, Rovo bonus-prize positioning, judge test prompts, installation steps and video plan.
 
-The Forge-hosted resources are the `static/dashboard/build` and `static/issue-panel/build` directories. The build command creates their JavaScript bundles.
+## Local development
 
-For a demo development site, Forge provides a CLI provisioning flow. Traditional cloud developer sites are also available through [Atlassian Cloud Developer](https://go.atlassian.com/cloud-dev).
+Requirements: Node.js 24, npm, Forge CLI and an Atlassian developer account with access to the app.
 
-## Seepsight backend integration
+1. Open the repository root.
+2. Install dependencies: `npm install`.
+3. Build the Custom UI: `npm run build:ui`.
+4. Run tests: `npm test`.
+5. Run authenticated manifest validation: `npx forge lint`.
+6. Deploy to the development environment: `npx forge deploy --environment development`.
+7. Upgrade the existing app on the Codegeist Rovo-enabled site: `npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product jira --environment development`.
 
-The existing Seepsight repository is currently a Streamlit application; no documented public HTTP API has been confirmed for this Jira app. The proposed secure API and evidence contract are documented in the [integration contract](docs/SEEPSIGHT_INTEGRATION_CONTRACT.md), alongside the [verified existing Firestore data model](docs/EXISTING_SEEPSIGHT_DATA_MODEL.md) and [Forge Remote authentication decision](docs/FORGE_REMOTE_AUTH_DECISION.md). The Jira app remains in sample-data preview mode until that backend interface is implemented and approved.
-
-The identity-linking flow between Atlassian accounts and Seepsight's existing Firebase/Firestore company memberships is specified in [the identity-linking design](docs/IDENTITY_LINKING_DESIGN.md). The Rovo Agent and action approach is documented in [the Rovo integration plan](docs/ROVO_INTEGRATION_PLAN.md); Rovo modules remain disabled until the backend and permission model are ready.
+Do not run `forge register` again: this repository already uses the existing Seepsight Forge app ID. Do not deploy production or enable public sharing until the final acceptance checks pass.
 
 ## Security principles
 
-- Never expose API keys, service-account credentials, or database credentials in browser assets or Git.
-- Validate authorization using Forge resolver context, not frontend-supplied context.
-- Apply least-privilege Jira scopes and add permissions only when a feature requires them.
-- External Seepsight requests must be server-side, authenticated, and allowlisted in Forge egress configuration.
-- Do not connect to a production data source until the API contract, tenant authorization, and data-minimization rules are agreed.
-- Keep sample data visibly labelled until connected to verified source data.
+- Jira API operations use the signed-in user's permissions.
+- Keep Forge scopes limited to the implemented Jira, storage and Rovo features.
+- Never place API tokens, service credentials or private keys in browser assets or Git.
+- Keep company and demo workspace data isolated.
+- Clearly label synthetic data and potential exposure estimates.
+- Require explicit user action before creating Jira investigations or follow-up tasks.
 
-## Demo and release preparation
+## Codegeist 2026 release gates
 
-The [Codegeist demo runbook](docs/CODEGEIST_DEMO_RUNBOOK.md) contains a five-minute presentation outline, sample investigation walkthrough, release checklist, and claims that must remain clearly labelled as future work until implemented and verified.
+Before submission:
+- Run unit tests, UI build and authenticated Forge lint.
+- Verify CSV, XLSX and JSON uploads in Jira.
+- Verify evidence review and the complete consolidated investigation workflow.
+- Verify Rovo summary, finding search, issue creation, status and assignment in the Codegeist Rovo-enabled site.
+- Test judge access and permissions.
+- Deploy the final validated build to Forge production, enable app sharing and generate the judge installation link.
+- Publish a YouTube demo under five minutes and complete all required Devpost fields.
 
-## Roadmap
-
-1. Complete Forge registration, authenticated validation, and first Jira installation.
-2. Verify project-page and issue-panel rendering in a real Jira development site.
-3. Agree the Seepsight API contract and connect through a secure server-side integration.
-4. Replace sample content with evidence-linked investigations, findings, suppliers, and Jira actions.
-5. Add grounded Gemini explanations and assess Rovo integration.
-6. Evaluate Teamwork Graph feasibility and access.
-7. Complete mobile, permission, security, and end-to-end demo testing for Codegeist 2026.
-
-
-## Separate Jira API service
-
-The [backend API scaffold](backend/README.md) documents the FastAPI service, Forge FIT validation, Firebase tenant revalidation, tests, and deployment gates. It is not deployed or connected to Jira yet.
+See the [Codegeist demo runbook](docs/CODEGEIST_DEMO_RUNBOOK.md) and [submission pack](docs/CODEGEIST_2026_SUBMISSION_PACK.md).
