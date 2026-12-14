@@ -208,7 +208,7 @@ test('company uploads activate a separate workspace without demo-record fallback
   assert.match(app, /Demo records are kept separate and are not used as fallback data/);
   assert.match(app, /function renderCompanyOverview\(\)/);
   assert.match(app, /Orders reviewed/);
-  assert.match(app, /Orders with finding/);
+  assert.match(app, /Purchase orders with findings/);
   assert.match(app, /Orders without finding/);
   assert.match(app, /Order totals count distinct purchase-order IDs/);
 });
