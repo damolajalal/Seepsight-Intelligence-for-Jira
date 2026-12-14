@@ -485,16 +485,18 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 
 function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
+  const projectKey = payload?.projectKey ?? appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
+  const cloudId = appContext?.cloudId ?? context?.cloudId ?? payload?.context?.cloudId ?? null;
   return {
-    key: getAnalysisKey(appContext),
-    cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    key: getAnalysisKey({ ...appContext, cloudId, projectKey }),
+    cloudId,
+    projectKey
   };
 }
 
 export async function getProcurementSummary(payload, context) {
   const project = getRovoProjectContext(payload, context);
-  if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
+  if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
@@ -518,7 +520,7 @@ export async function getProcurementSummary(payload, context) {
 
 export async function searchProcurementFindings(payload, context) {
   const project = getRovoProjectContext(payload, context);
-  if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
+  if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
     const saved = await kvs.get(project.key);
     if (!saved?.analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
