@@ -1,7 +1,7 @@
 // Synthetic demo fixture shared by the preview workspace and regression tests.
 export const demoProcurementFiles = [
   { name: 'orders.csv', dataset: 'orders', records: [
-    { 'PO Number': 'PO-SAMPLE-108', Supplier: 'Northstar Supplies', Product: 'Rice', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-10', 'Ordered Qty': 100, 'PO Unit Price': 2400000, 'PO Total Amount': 240000000, Currency: 'NGN' },
+    { 'PO Number': 'PO-SAMPLE-108', Supplier: 'Northstar Supplies', Product: 'Rice', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-12', 'Ordered Qty': 100, 'PO Unit Price': 2400000, 'PO Total Amount': 240000000, Currency: 'NGN' },
     { 'PO Number': 'PO-SAMPLE-106-A', Supplier: 'Greenfield Trading', Product: 'Beans', 'PO Date': '2026-01-01', 'Ordered Qty': 10, 'PO Unit Price': 1250, 'PO Total Amount': 12500, Currency: 'NGN' },
     { 'PO Number': 'PO-SAMPLE-106', Supplier: 'Greenfield Trading', Product: 'Beans', 'PO Date': '2026-02-01', 'Ordered Qty': 10, 'PO Unit Price': 1400, 'PO Total Amount': 14000, Currency: 'NGN' },
     { 'PO Number': 'PO-SAMPLE-104', Supplier: 'Northstar Supplies', Product: 'Oil', 'PO Date': '2026-02-01', 'Ordered Qty': 100, 'PO Unit Price': 2500, 'PO Total Amount': 250000, Currency: 'NGN' },
