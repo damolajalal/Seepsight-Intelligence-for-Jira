@@ -49,6 +49,11 @@ modules:
           type: string
           required: true
           description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Use demo only when the user explicitly asks for synthetic demo data; otherwise use company.
     - key: search-procurement-findings
       name: Search procurement findings
       function: searchProcFindings
@@ -60,6 +65,11 @@ modules:
           type: string
           required: true
           description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Use demo only when the user explicitly asks for synthetic demo data; otherwise use company.
         query:
           title: Search text
           type: string
