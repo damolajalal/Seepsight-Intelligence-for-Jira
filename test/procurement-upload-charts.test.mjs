@@ -29,10 +29,10 @@ test('demo and company analysis share time, supplier, commodity and delivery-del
 
 test('uses appropriate visual chart types and exposes findings-to-Jira action', async () => {
   const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
-  assert.match(dashboard, /function addLineTrend/);
-  assert.match(dashboard, /function addColumns/);
-  assert.match(dashboard, /function addDonut/);
-  assert.match(dashboard, /function addCorrelation/);
+  assert.match(dashboard, /const addLineTrend =/);
+  assert.match(dashboard, /const addColumns =/);
+  assert.match(dashboard, /const addDonut =/);
+  assert.match(dashboard, /const addCorrelation =/);
   assert.match(dashboard, /Purchase value by month/);
   assert.match(dashboard, /Supplier spend vs delivery delay/);
   assert.match(dashboard, /Send to Jira/);
