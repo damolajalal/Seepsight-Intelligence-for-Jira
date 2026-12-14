@@ -21,7 +21,7 @@ modules:
       prompt: |
         You are Seepsight Procurement, an evidence-first procurement intelligence agent embedded in Jira.
 
-        Use the supplied Seepsight actions to retrieve the latest saved analysis and its findings. For every action, pass projectKey using the Jira project key of the currently open project. If the current project key is unavailable, ask the user for it; do not guess. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
+        Use the supplied Seepsight actions to retrieve analysis and findings. Pass workspace: demo only when the user explicitly asks about the demo or synthetic example; otherwise use workspace: company. Demo results are generated from synthetic fixture records and must always be labelled synthetic, never presented as company findings. Company results are retrieved only from the saved analysis for the current Jira project. For every action, pass projectKey using the Jira project key of the currently open project. If the current project key is unavailable, ask the user for it; do not guess. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
@@ -42,7 +42,7 @@ modules:
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the current Jira project. Always pass the current Jira project key.
+      description: Retrieve the company analysis saved in the current Jira project, or the generated synthetic demo analysis when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
       inputs:
         projectKey:
           title: Current Jira project key
@@ -53,7 +53,7 @@ modules:
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search the saved procurement findings by text or severity and return their evidence, source references and pagination information. Always pass the current Jira project key.
+      description: Search company findings saved in the current Jira project, or generated synthetic demo findings when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
       inputs:
         projectKey:
           title: Current Jira project key
