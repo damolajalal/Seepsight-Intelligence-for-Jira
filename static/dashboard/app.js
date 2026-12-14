@@ -16,8 +16,6 @@ rovoButton?.addEventListener('click', async () => {
   if (!activeProjectKey) { notify('Select a Jira project before opening the Company Rovo assistant.'); return; }
   rovoButton.disabled = true;
   try {
-    const enabled = await rovo.isEnabled();
-    if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
     const projectKey = String(activeProjectKey || '').trim();
     const projectInstruction = projectKey ? ` The current Jira project key is ${projectKey}; pass projectKey: ${projectKey} to every Seepsight action.` : ' Retrieve the current Jira project key from the Jira context before calling any Seepsight action; never guess it.';
     const prompt = (currentAnalysis
