@@ -520,7 +520,7 @@ export async function getProcurementSummary(payload, context) {
       datasets: (analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
       totalFindings: isDemo ? analysis.findings.length : (saved.findingCount ?? analysis.findings?.length ?? 0),
       priorityFindings: findings.slice(0, 10),
-      warnings: (saved.analysis.warnings || []).slice(0, 20),
+      warnings: (analysis.warnings || []).slice(0, 20),
       disclaimer: isDemo ? 'Synthetic demonstration records only. Indicators require human verification and are not confirmed losses or proof of misconduct.' : (analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.')
     };
   } catch {
