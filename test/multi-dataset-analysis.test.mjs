@@ -366,3 +366,25 @@ test('reports distinct affected purchase orders and their full PO value separate
   assert.equal(result.summary.affectedOrderValue, 1000);
   assert.notEqual(result.summary.affectedOrderValue, result.summary.potentialExposure);
 });
+
+test('maps NGN-suffixed PO amount fields, supplier IDs and short-delivery exposure', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [{
+      po_id: 'PO-NG-1', supplier_id: 'SUP-001', ordered_quantity: 10,
+      unit_price_ngn: 250, subtotal_ngn: 2500, total_amount_ngn: 2687.5,
+      currency: 'NGN', expected_delivery_date: '2026-01-10'
+    }] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [{
+      po_id: 'PO-NG-1', supplier_id: 'SUP-001', accepted_qty: 8,
+      received_date: '2026-01-11'
+    }] }
+  ]);
+  assert.equal(result.suppliers[0].supplier, 'SUP-001');
+  assert.equal(result.summary.totalOrderValue, 2500);
+  assert.equal(result.summary.purchaseOrdersWithValue, 1);
+  assert.equal(result.summary.potentialExposure, 500);
+  const shortDelivery = result.findings.find((item) => item.category === 'Short delivery');
+  assert.ok(shortDelivery);
+  assert.equal(shortDelivery.evidenceRecords[0].evidence.potentialExposure, 500);
+  assert.equal(shortDelivery.evidenceRecords[0].evidence.currency, 'NGN');
+});
