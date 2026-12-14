@@ -1036,7 +1036,7 @@ function renderUploadView() {
           rowStart += chunk.length;
         }
       }
-      analysis.procurementCharts = buildProcurementCharts(canonicalTables);
+      analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables);
       const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
       const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
