@@ -23,6 +23,19 @@ test('Forge manifest declares the native Seepsight Rovo agent and its Jira actio
   assert.equal(functions.get('createProcInvestigation'), 'index.createProcurementInvestigation');
 });
 
+
+test('Rovo can explicitly select synthetic demo data without mixing it with company data', () => {
+  const [agent] = manifest.modules['rovo:agent'];
+  assert.match(agent.prompt, /workspace: demo/);
+  assert.match(agent.prompt, /never presented as company findings/i);
+  const actions = new Map(manifest.modules.action.map((action) => [action.key, action]));
+  for (const key of ['get-procurement-summary', 'search-procurement-findings']) {
+    const workspace = actions.get(key).inputs.workspace;
+    assert.equal(workspace.required, false);
+    assert.match(workspace.description, /demo.*synthetic.*otherwise use company/i);
+  }
+});
+
 test('Forge manifest declares a single project page and its resolver function', () => {
   const pages = manifest.modules['jira:projectPage'];
   assert.equal(pages.length, 1);
