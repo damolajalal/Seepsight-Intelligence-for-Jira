@@ -327,7 +327,6 @@ test('detects all six demo control issues and counts distinct purchase orders wi
   assert.equal(result.summary.ordersWithoutFinding, 0);
 });
 
-import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
 
 test('the actual dashboard demo fixture generates all six expected procurement controls', () => {
   const result = analyseProcurementDatasets(demoProcurementFiles);
