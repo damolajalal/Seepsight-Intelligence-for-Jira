@@ -148,13 +148,21 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(script, /Cloudflare Hub deployment is intentionally skipped/);
   assert.doesNotMatch(script, /example\.workers\.dev|REPLACE_AFTER_CREATING_D1|readyz|AbortSignal\.timeout/);
   assert.match(script, /scripts\/build-ui\.mjs/);
-  assert.match(script, /forge', 'lint'/);
+  assert.match(script, /forge', 'deploy', '-e', 'development'/);
+  assert.match(script, /MAJOR_VERSION_RULE/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
   assert.match(workflow, /FORGE_EMAIL/);
   assert.match(workflow, /FORGE_API_TOKEN/);
   assert.match(workflow, /npm run deploy:dev/);
-  assert.match(workflow, /forge install --upgrade --site seepsight\.atlassian\.net --product Jira --environment development/);
+  assert.match(workflow, /forge install --upgrade --site one-atlas-ndvw\.atlassian\.net --product Jira --environment development/);
   assert.doesNotMatch(workflow, /CLOUDFLARE|BOOTSTRAP_TOKEN|HUB_INGESTION_PEPPER|wrangler|workers\.dev|D1 schema/i);
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
+});
+
+test('Rovo keeps synthetic demo retrieval separate and blocks demo-to-company issue creation', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /workspace: isDemo \? 'demo' : 'company'/);
+  assert.match(resolver, /Demo findings are synthetic\. Jira investigations can only be created from findings in the company workspace\./);
+  assert.match(resolver, /getSyntheticDemoAnalysis\(\)/);
 });

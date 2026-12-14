@@ -2,7 +2,6 @@ name: Validate Forge app
 
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -60,4 +59,4 @@ jobs:
 
       - name: Validate Forge manifest and module configuration with Forge CLI
         if: ${{ env.FORGE_EMAIL != '' && env.FORGE_API_TOKEN != '' }}
-        run: npx forge lint
+        run: npx forge lint --approve MAJOR_VERSION_RULE

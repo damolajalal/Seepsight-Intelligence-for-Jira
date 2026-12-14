@@ -21,11 +21,11 @@ modules:
       prompt: |
         You are Seepsight Procurement, an evidence-first procurement intelligence agent embedded in Jira.
 
-        Use the supplied Seepsight actions to retrieve the latest saved analysis and its findings. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
+        Use the supplied Seepsight actions to retrieve analysis and findings. Pass workspace: demo only when the user explicitly asks about the demo or synthetic example; otherwise use workspace: company. Demo results are generated from synthetic fixture records and must always be labelled synthetic, never presented as company findings. Company results are retrieved only from the saved analysis for the current Jira project. For every action, pass projectKey using the Jira project key of the currently open project. If the current project key is unavailable, ask the user for it; do not guess. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
-        You may create a Jira investigation only when the user explicitly asks you to create or open one, and only for a finding ID returned by the analysis actions. Before creating, explain the finding and what the reviewer should verify. Never create duplicate tasks on your own.
+        You may create a Jira investigation only when the user explicitly asks you to create or open one, and only for a company-workspace finding ID returned by the analysis actions. Never create Jira issues from synthetic demo findings. Before creating, explain the finding and what the reviewer should verify. Never create duplicate tasks on your own.
 
         Recommend practical verification steps against purchase orders, receipts, invoices, approvals, supplier master data, contracts and budgets. Be transparent about limitations and never treat a risk indicator as a confirmed financial loss.
       conversationStarters:
@@ -42,14 +42,34 @@ modules:
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the latest saved Seepsight procurement analysis summary, uploaded dataset list, readiness warnings and priority findings for the current Jira project.
-      inputs: {}
+      description: Retrieve the company analysis saved in the current Jira project, or the generated synthetic demo analysis when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
+      inputs:
+        projectKey:
+          title: Current Jira project key
+          type: string
+          required: true
+          description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Use demo only when the user explicitly asks for synthetic demo data; otherwise use company.
     - key: search-procurement-findings
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search the saved procurement findings by text or severity and return their evidence, source references and pagination information.
+      description: Search company findings saved in the current Jira project, or generated synthetic demo findings when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
       inputs:
+        projectKey:
+          title: Current Jira project key
+          type: string
+          required: true
+          description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Use demo only when the user explicitly asks for synthetic demo data; otherwise use company.
         query:
           title: Search text
           type: string
@@ -74,8 +94,18 @@ modules:
       name: Create procurement investigation
       function: createProcInvestigation
       actionVerb: CREATE
-      description: Create a Jira Task investigation for a specific finding already returned by Seepsight. Use only after the user explicitly asks to create the investigation.
+      description: Create a Jira Task investigation for a specific finding already returned by Seepsight. Use only after the user explicitly asks to create the investigation. Always pass the current Jira project key.
       inputs:
+        projectKey:
+          title: Current Jira project key
+          type: string
+          required: true
+          description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Must be company for Jira investigation creation; demo findings are synthetic and cannot create issues.
         findingId:
           title: Finding reference
           type: string

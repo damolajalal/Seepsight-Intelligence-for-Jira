@@ -159,6 +159,11 @@ test('analyses multiple related CSV datasets in one Jira upload', async ({ page 
   await expect(page.locator('#analysis-status')).toContainText('2 datasets · 2 rows reviewed');
   await expect(page.locator('#analysis-results')).toContainText('Late delivery');
   await expect(page.locator('#analysis-results')).toContainText('Uploaded datasets');
+  await page.locator('.nav-item[data-view="overview"]').click();
+  await expect(page.locator('#secondary-view')).toContainText('Persisted source datasets');
+  await expect(page.locator('#secondary-view')).toContainText('orders');
+  await expect(page.locator('#secondary-view')).toContainText('receipts');
+  await expect(page.locator('#secondary-view')).toContainText('PO-1');
   await page.locator('.nav-item[data-view="findings"]').click();
   await expect(page.locator('#page-title')).toHaveText('Findings');
   const localFindingRows = page.locator('tbody').filter({ hasText: 'MULTI-1' });

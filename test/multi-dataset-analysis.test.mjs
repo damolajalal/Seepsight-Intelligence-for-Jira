@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseProcurementDatasets, classifyProcurementDataset } from '../static/dashboard/multi-dataset-analysis.mjs';
+import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
 
 test('consolidates repeated late-delivery exceptions into one category with every affected source row', () => {
   const result = analyseProcurementDatasets([
@@ -219,4 +220,126 @@ test('normalises Nigerian day-first dates and currency-formatted amounts', () =>
   assert.equal(overrun.evidence.committedAmount, 1200);
   assert.equal(overrun.evidence.overrunAmount, 200);
   assert.ok(result.warnings.some((warning) => warning.includes('day-first')));
+});
+
+
+test('a dated receipt with no mapped quantity does not create a short-delivery finding', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-100', Supplier: 'Vendor A', 'Ordered Qty': 10, 'Promised Date': '2020-01-10' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-100', 'Received Date': '2020-01-12' }
+    ] }
+  ]);
+  assert.equal(result.findings.some((finding) => finding.category === 'Short delivery'), false);
+  assert.ok(result.warnings.some((warning) => warning.includes('accepted/received quantity is missing')));
+});
+
+test('a verified receipt quantity below the ordered quantity can create a short-delivery finding', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-100', Supplier: 'Vendor A', 'Ordered Qty': 10, 'Promised Date': '2020-01-10' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-100', 'Received Qty': 5, 'Received Date': '2020-01-12' }
+    ] }
+  ]);
+  const finding = result.findings.find((item) => item.category === 'Short delivery');
+  assert.ok(finding);
+  assert.equal(finding.evidenceRecords[0].evidence.shortfall, 5);
+});
+
+test('reports unique purchase orders and explicit linked versus unmatched cross-dataset rows', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-1', 'Requisition ID': 'REQ-1', Supplier: 'Acme' },
+      { 'PO Number': 'PO-2', 'Requisition ID': 'REQ-2', Supplier: 'Beta' },
+      { 'PO Number': 'PO-1', 'Requisition ID': 'REQ-1', Supplier: 'Acme' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-1', 'Received Qty': 2 },
+      { 'PO Number': 'PO-X', 'Received Qty': 1 },
+      { 'PO Number': '', 'Received Qty': 3 }
+    ] },
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-1', 'PO Number': 'PO-1', 'Invoice Amount': 10 },
+      { 'Invoice Number': 'INV-2', 'PO Number': 'PO-2', 'Invoice Amount': 20 }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-1', 'Invoice Number': 'INV-1', Amount: 10 },
+      { 'Payment Reference': 'PAY-X', 'Invoice Number': 'INV-X', Amount: 5 }
+    ] },
+    { name: 'requisitions.csv', dataset: 'requisitions', records: [
+      { 'Requisition ID': 'REQ-1', 'Requisition Status': 'Approved' }
+    ] }
+  ]);
+  const metrics = result.summary.reconciliation;
+  assert.equal(result.rowCount, 11);
+  assert.equal(metrics.uniquePurchaseOrders, 2);
+  assert.deepEqual(metrics.relationships.receiptsToOrders, {
+    sourceRows: 3, identifiedRows: 2, linkedRows: 1, unmatchedIdentifiedRows: 1, distinctLinkedKeys: 1
+  });
+  assert.equal(metrics.relationships.invoicesToOrders.linkedRows, 2);
+  assert.equal(metrics.relationships.paymentsToInvoices.linkedRows, 1);
+  assert.equal(metrics.relationships.paymentsToInvoices.unmatchedIdentifiedRows, 1);
+  assert.equal(metrics.relationships.requisitionsToOrders.linkedRows, 2);
+});
+
+
+test('detects all six demo control issues and counts distinct purchase orders with findings', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'PO-SAMPLE-108', Supplier: 'Northstar Supplies', Product: 'Rice', 'PO Date': '2026-01-01', 'Promised Date': '2026-01-10', 'Ordered Qty': 100, 'PO Unit Price': 1000, 'PO Total Amount': 100000, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-106-A', Supplier: 'Greenfield Trading', Product: 'Beans', 'PO Date': '2026-01-01', 'Ordered Qty': 10, 'PO Unit Price': 1250, 'PO Total Amount': 12500, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-106', Supplier: 'Greenfield Trading', Product: 'Beans', 'PO Date': '2026-02-01', 'Ordered Qty': 10, 'PO Unit Price': 1400, 'PO Total Amount': 14000, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-104', Supplier: 'Northstar Supplies', Product: 'Oil', 'PO Date': '2026-02-01', 'Ordered Qty': 100, 'PO Unit Price': 2500, 'PO Total Amount': 250000, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-103', Supplier: 'Greenfield Trading', Product: 'Sugar', 'PO Date': '2026-02-01', 'Ordered Qty': 10, 'PO Unit Price': 1000, 'PO Total Amount': 10000, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-102', Supplier: 'Westline Partners', Product: 'Flour', 'PO Date': '2026-02-01', 'Ordered Qty': 10, 'PO Unit Price': 1000, 'PO Total Amount': 10000, Currency: 'NGN' },
+      { 'PO Number': 'PO-SAMPLE-101', Supplier: 'Westline Partners', Product: 'Salt', 'PO Date': '2026-02-01', 'Ordered Qty': 10, 'PO Unit Price': 1000, 'PO Total Amount': 10000, Currency: 'NGN' }
+    ] },
+    { name: 'receipts.csv', dataset: 'receipts', records: [
+      { 'PO Number': 'PO-SAMPLE-108', 'Received Qty': 80, 'Received Date': '2026-01-12' },
+      { 'PO Number': 'PO-SAMPLE-103', 'Received Qty': 10, 'Received Date': '2026-02-10' }
+    ] },
+    { name: 'invoices.csv', dataset: 'invoices', records: [
+      { 'Invoice Number': 'INV-SAMPLE-104', 'PO Number': 'PO-SAMPLE-104', Supplier: 'Northstar Supplies', 'Invoice Qty': 100, 'Invoice Unit Price': 2750, 'Invoice Amount': 275000, Currency: 'NGN' },
+      { 'Invoice Number': 'INV-SAMPLE-103', 'PO Number': 'PO-SAMPLE-103', Supplier: 'Greenfield Trading', 'Invoice Qty': 10, 'Invoice Amount': 10000, Currency: 'NGN' }
+    ] },
+    { name: 'payments.csv', dataset: 'payments', records: [
+      { 'Payment Reference': 'PAY-SAMPLE-103', 'Invoice Number': 'INV-SAMPLE-103', 'PO Number': 'PO-SAMPLE-103', Supplier: 'Greenfield Trading', Amount: 10000, 'Payment Date': '2026-02-08', Currency: 'NGN' }
+    ] },
+    { name: 'approvals.csv', dataset: 'approvals', records: [
+      { 'PO Number': 'PO-SAMPLE-102', 'Requested At': '2026-02-01', 'Completed At': '2026-02-12', Approval: 'Approved' }
+    ] }
+  ]);
+  const categories = new Set(result.findings.map((finding) => finding.category));
+  for (const category of [
+    'Short delivery',
+    'Unit price increased across repeat orders',
+    'Invoice amount exceeds purchase-order amount',
+    'Payment made before goods receipt',
+    'Slow approvals',
+    'Missing purchase-order approval evidence'
+  ]) assert.ok(categories.has(category), 'missing demo detector: ' + category);
+  assert.equal(result.summary.totalOrders, 7);
+  assert.equal(result.summary.ordersWithFinding, 7);
+  assert.equal(result.summary.ordersWithoutFinding, 0);
+});
+
+
+test('the actual dashboard demo fixture generates all six expected procurement controls', () => {
+  const result = analyseProcurementDatasets(demoProcurementFiles);
+  const categories = new Set(result.findings.map((finding) => finding.category));
+  for (const category of [
+    'Short delivery',
+    'Unit price increased across repeat orders',
+    'Invoice amount exceeds purchase-order amount',
+    'Payment made before goods receipt',
+    'Slow approvals',
+    'Missing purchase-order approval evidence'
+  ]) assert.ok(categories.has(category), 'dashboard demo is missing: ' + category);
+  assert.equal(result.summary.totalOrders, 7);
+  assert.equal(result.summary.ordersWithFinding, 7);
+  assert.equal(result.summary.ordersWithoutFinding, 0);
 });

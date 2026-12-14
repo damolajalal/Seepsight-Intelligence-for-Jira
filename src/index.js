@@ -2,6 +2,8 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { createHealthPayload } from './health-status.mjs';
+import { analyseProcurementDatasets } from '../static/dashboard/multi-dataset-analysis.mjs';
+import { demoProcurementFiles } from '../static/dashboard/demo-procurement-fixture.mjs';
 import {
   getIssueLoadError,
   isValidJiraIssueKey,
@@ -205,6 +207,10 @@ function getAnalysisKey(context) {
 }
 
 const FINDING_CHUNK_LIMIT = 18000;
+
+function getSyntheticDemoAnalysis() {
+  return analyseProcurementDatasets(demoProcurementFiles);
+}
 const FINDING_PAGE_SIZE = 100;
 
 function compactAnalysisFinding(finding) {
@@ -284,7 +290,7 @@ resolver.define('getProcurementAnalysis', async ({ context }) => {
     const saved = await kvs.get(key);
     if (!saved?.analysis) return { analysis: null };
     const findings = await readFindingPage(key, saved, 0, FINDING_PAGE_SIZE);
-    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0 } };
+    return { analysis: { ...saved.analysis, findings, findingCount: saved.findingCount ?? saved.analysis.findings?.length ?? 0, sourceTables: saved.sourceTables || {} } };
   } catch {
     return { analysis: null, error: 'Saved procurement analysis is temporarily unavailable.' };
   }
@@ -303,6 +309,34 @@ resolver.define('getProcurementAnalysisPage', async ({ payload, context }) => {
     return { findings, offset, total: saved.findingCount ?? saved.analysis.findings?.length ?? 0 };
   } catch {
     return { findings: [], error: 'Additional procurement findings could not be loaded. Please try again.' };
+  }
+});
+
+resolver.define('getProcurementDatasetPage', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const tableName = String(payload?.dataset || '');
+  if (!key || !/^[a-z_]{1,40}$/.test(tableName)) return { rows: [], total: 0, error: 'A valid saved dataset is required.' };
+  try {
+    const saved = await kvs.get(key);
+    const descriptors = saved?.sourceTables?.[tableName];
+    if (!saved?.sourceVersion || !Array.isArray(descriptors)) return { rows: [], total: 0, message: 'No persisted company source table is available.' };
+    const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(payload?.limit) || 100)));
+    const total = descriptors.reduce((sum, item) => sum + item.count, 0);
+    const end = Math.min(total, offset + limit);
+    if (end <= offset) return { rows: [], total, offset };
+    const relevant = descriptors.filter((item) => item.start < end && item.start + item.count > offset);
+    const loaded = await Promise.all(relevant.map((item) => kvs.get(`${key}:source:${saved.sourceVersion}:${tableName}:${item.index}`)));
+    const positioned = [];
+    relevant.forEach((descriptor, index) => {
+      const chunk = Array.isArray(loaded[index]) ? loaded[index] : [];
+      chunk.forEach((row, rowIndex) => positioned.push({ row, position: descriptor.start + rowIndex }));
+    });
+    const rows = positioned.filter((item) => item.position >= offset && item.position < end)
+      .sort((a, b) => a.position - b.position).map((item) => item.row);
+    return { rows, total, offset, dataset: tableName };
+  } catch {
+    return { rows: [], total: 0, error: 'The persisted company dataset could not be loaded.' };
   }
 });
 
@@ -330,6 +364,25 @@ resolver.define('getProcurementFindingEvidence', async ({ payload, context }) =>
   }
 });
 
+resolver.define('saveProcurementSourceChunk', async ({ payload, context }) => {
+  const key = getAnalysisKey(context);
+  const uploadId = String(payload?.uploadId || '');
+  const dataset = String(payload?.dataset || '');
+  const chunkIndex = Number(payload?.chunkIndex);
+  const rows = payload?.rows;
+  if (!key || !/^[a-zA-Z0-9_-]{8,80}$/.test(uploadId) || !/^[a-z_]{1,40}$/.test(dataset)
+      || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !Array.isArray(rows) || rows.length > 500) {
+    return { success: false, error: 'The source data chunk is invalid.' };
+  }
+  if (JSON.stringify(rows).length > SOURCE_TABLE_CHUNK_LIMIT) return { success: false, error: 'A source data chunk is too large. Retry with smaller chunks.' };
+  try {
+    await kvs.set(`${key}:source:${uploadId}:${dataset}:${chunkIndex}`, rows);
+    return { success: true, dataset, chunkIndex, rowCount: rows.length };
+  } catch {
+    return { success: false, error: 'Jira storage could not save this source data chunk. The upload was not activated.' };
+  }
+});
+
 resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   const key = getAnalysisKey(context);
   const analysis = payload?.analysis;
@@ -348,8 +401,23 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
     descriptors.push({ index, start, count: chunk.length });
     start += chunk.length;
   });
+  const sourceUploadId = String(payload?.sourceUploadId || '');
+  const sourceTableDescriptors = payload?.sourceTableDescriptors && typeof payload.sourceTableDescriptors === 'object'
+    ? payload.sourceTableDescriptors
+    : {};
+  const sourceVersion = /^[a-zA-Z0-9_-]{8,80}$/.test(sourceUploadId) ? sourceUploadId : null;
+  for (const [tableName, tableChunks] of Object.entries(sourceTableDescriptors)) {
+    if (!/^[a-z_]{1,40}$/.test(tableName) || !Array.isArray(tableChunks)
+        || tableChunks.some((item) => !Number.isInteger(item?.index) || item.index < 0
+          || !Number.isInteger(item?.start) || item.start < 0
+          || !Number.isInteger(item?.count) || item.count < 0)) {
+      return { success: false, error: 'The source table manifest is invalid.' };
+    }
+  }
+  const compactAnalysis = { ...analysis };
+  delete compactAnalysis.canonicalTables;
   const compact = {
-    ...analysis,
+    ...compactAnalysis,
     findings: [],
     findingCount: orderedFindings.length,
     suppliers: analysis.suppliers.slice(0, 100),
@@ -369,10 +437,17 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
         kvs.set(`${key}:evidence:${findingId}:${chunkIndex}`, chunk)
       ));
     }
-    const metadata = { analysis: compact, findingCount: orderedFindings.length, findingChunks: descriptors, updatedAt: new Date().toISOString() };
+    const metadata = {
+      analysis: compact,
+      findingCount: orderedFindings.length,
+      findingChunks: descriptors,
+      sourceVersion,
+      sourceTables: sourceTableDescriptors,
+      updatedAt: new Date().toISOString()
+    };
     await kvs.set(key, metadata);
     const firstPage = await readFindingPage(key, metadata, 0, FINDING_PAGE_SIZE);
-    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length } };
+    return { success: true, analysis: { ...compact, findings: firstPage, findingCount: orderedFindings.length, sourceTables: sourceTableDescriptors } };
   } catch {
     return { success: false, error: 'Could not save all procurement findings to Jira storage. Try a smaller dataset.' };
   }
@@ -416,31 +491,37 @@ resolver.define('createFindingIssue', async ({ payload, context }) => {
 
 function getRovoProjectContext(payload, context) {
   const appContext = payload?.context || context || {};
+  const projectKey = payload?.projectKey ?? appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.project?.key ?? appContext?.projectKey ?? null;
+  const cloudId = appContext?.cloudId ?? context?.cloudId ?? payload?.context?.cloudId ?? null;
   return {
-    key: getAnalysisKey(appContext),
-    cloudId: appContext?.cloudId ?? null,
-    projectKey: appContext?.extension?.project?.key ?? appContext?.jira?.projectKey ?? appContext?.projectKey ?? null
+    key: getAnalysisKey({ ...appContext, cloudId, projectKey }),
+    cloudId,
+    projectKey
   };
 }
 
 export async function getProcurementSummary(payload, context) {
   const project = getRovoProjectContext(payload, context);
-  if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project with an uploaded procurement analysis.' };
+  if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
-    const saved = await kvs.get(project.key);
-    if (!saved?.analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
-    const findings = await readFindingPage(project.key, saved, 0, 100);
+    const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
+    const saved = isDemo ? null : await kvs.get(project.key);
+    const analysis = isDemo ? getSyntheticDemoAnalysis() : saved?.analysis;
+    if (!analysis) return { message: 'No procurement analysis has been uploaded to this Jira project yet.' };
+    const findings = isDemo ? analysis.findings : await readFindingPage(project.key, saved, 0, 100);
     const priorityRank = { High: 3, Medium: 2, Low: 1 };
     findings.sort((a, b) => (priorityRank[b.severity] || 0) - (priorityRank[a.severity] || 0));
     return {
       project: project.projectKey,
-      summary: saved.analysis.summary,
-      datasetCount: saved.analysis.datasetCount ?? saved.analysis.datasets?.length ?? 0,
-      datasets: (saved.analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
-      totalFindings: saved.findingCount ?? saved.analysis.findings?.length ?? 0,
+      workspace: isDemo ? 'demo' : 'company',
+      dataLabel: isDemo ? 'SYNTHETIC DEMO DATA — NOT COMPANY DATA' : 'COMPANY UPLOADED DATA',
+      summary: analysis.summary,
+      datasetCount: analysis.datasetCount ?? analysis.datasets?.length ?? 0,
+      datasets: (analysis.datasets || []).map((item) => ({ name: item.name, type: item.type, rows: item.rows })),
+      totalFindings: isDemo ? analysis.findings.length : (saved.findingCount ?? analysis.findings?.length ?? 0),
       priorityFindings: findings.slice(0, 10),
-      warnings: (saved.analysis.warnings || []).slice(0, 20),
-      disclaimer: saved.analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.'
+      warnings: (analysis.warnings || []).slice(0, 20),
+      disclaimer: isDemo ? 'Synthetic demonstration records only. Indicators require human verification and are not confirmed losses or proof of misconduct.' : (analysis.disclaimer || 'Indicators require human verification; they are not confirmed losses or proof of misconduct.')
     };
   } catch {
     return { error: 'The saved procurement analysis could not be read from Jira storage.' };
@@ -449,28 +530,31 @@ export async function getProcurementSummary(payload, context) {
 
 export async function searchProcurementFindings(payload, context) {
   const project = getRovoProjectContext(payload, context);
-  if (!project.key) return { error: 'Open the Seepsight Rovo agent from a Jira project.' };
+  if (!project.key) return { error: 'The Jira workspace or project key was not supplied. Retry with the current Jira project key.' };
   try {
-    const saved = await kvs.get(project.key);
-    if (!saved?.analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
+    const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
+    const saved = isDemo ? null : await kvs.get(project.key);
+    const analysis = isDemo ? getSyntheticDemoAnalysis() : saved?.analysis;
+    if (!analysis) return { findings: [], total: 0, message: 'No procurement analysis is saved in this Jira project.' };
     const offset = Math.max(0, Math.floor(Number(payload?.offset) || 0));
     const limit = Math.min(100, Math.max(1, Math.floor(Number(payload?.limit) || 25)));
     const query = String(payload?.query || '').trim().toLowerCase();
     const severity = String(payload?.severity || '').trim().toLowerCase();
-    const findings = await readFindingPage(project.key, saved, offset, limit);
+    const findings = isDemo ? analysis.findings.slice(offset, offset + limit) : await readFindingPage(project.key, saved, offset, limit);
     const filtered = findings.filter((finding) => {
       const matchesSeverity = !severity || String(finding.severity || '').toLowerCase() === severity;
       const searchable = [finding.id, finding.title, finding.category, finding.supplier, finding.reference, JSON.stringify(finding.evidence || {})].join(' ').toLowerCase();
       return matchesSeverity && (!query || searchable.includes(query));
     });
-    const total = saved.findingCount ?? saved.analysis.findings?.length ?? 0;
-    return { findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
+    const total = isDemo ? analysis.findings.length : (saved.findingCount ?? analysis.findings?.length ?? 0);
+    return { workspace: isDemo ? 'demo' : 'company', dataLabel: isDemo ? 'SYNTHETIC DEMO DATA — NOT COMPANY DATA' : 'COMPANY UPLOADED DATA', findings: filtered, offset, nextOffset: offset + findings.length, total, hasMore: offset + findings.length < total };
   } catch {
     return { findings: [], error: 'Procurement findings could not be retrieved.' };
   }
 }
 
 export async function createProcurementInvestigation(payload, context) {
+  if (String(payload?.workspace || '').toLowerCase() === 'demo') return { success: false, error: 'Demo findings are synthetic. Jira investigations can only be created from findings in the company workspace.' };
   const project = getRovoProjectContext(payload, context);
   const findingId = String(payload?.findingId || '').trim();
   if (!project.key || !/^[A-Z][A-Z0-9_]{0,9}$/.test(project.projectKey || '') || !findingId) {
