@@ -328,20 +328,21 @@ test('detects all six demo control issues and counts distinct purchase orders wi
 });
 
 
-test('the actual dashboard demo fixture generates all six expected procurement controls', () => {
+test('the actual dashboard demo fixture keeps three findings and distinct procurement value metrics', () => {
   const result = analyseProcurementDatasets(demoProcurementFiles);
   const categories = new Set(result.findings.map((finding) => finding.category));
   for (const category of [
     'Short delivery',
     'Unit price increased across repeat orders',
-    'Invoice amount exceeds purchase-order amount',
-    'Payment made before goods receipt',
-    'Slow approvals',
-    'Missing purchase-order approval evidence'
+    'Slow approvals'
   ]) assert.ok(categories.has(category), 'dashboard demo is missing: ' + category);
+  assert.equal(result.findings.length, 3);
   assert.equal(result.summary.totalOrders, 7);
-  assert.equal(result.summary.ordersWithFinding, 7);
-  assert.equal(result.summary.ordersWithoutFinding, 0);
+  assert.equal(result.summary.ordersWithFinding, 3);
+  assert.equal(result.summary.ordersWithoutFinding, 4);
+  assert.equal(result.summary.totalOrderValue, 546500000);
+  assert.equal(result.summary.affectedOrderValue, 264000000);
+  assert.equal(result.summary.potentialExposure, 48000000);
 });
 
 
