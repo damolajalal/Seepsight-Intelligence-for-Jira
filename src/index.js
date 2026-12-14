@@ -12,6 +12,7 @@ import {
 
 const resolver = new Resolver();
 const EVIDENCE_IDS = new Set(['purchase-order', 'delivery-confirmation', 'goods-received-note']);
+const SOURCE_TABLE_CHUNK_LIMIT = 120000;
 
 function getReviewKey(context) {
   const cloudId = context?.cloudId;

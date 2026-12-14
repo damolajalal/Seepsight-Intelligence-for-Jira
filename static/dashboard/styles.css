@@ -209,3 +209,15 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .analysis-caveat,.analysis-warnings{color:#80613B!important}
 .finding-card pre{background:#F3F6F3!important;color:var(--sp-text)!important}
 @media(max-width:620px){.project-select-label{width:100%;justify-content:flex-start}.project-select-label select{flex:1;min-width:0;max-width:none}}
+
+
+.procurement-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:20px 0}
+.procurement-charts>h3,.procurement-charts>.view-note{grid-column:1/-1}
+.procurement-chart-panel{background:#f7f8f6;border:1px solid #e1e5df;border-radius:12px;padding:16px;min-width:0}
+.procurement-chart-panel h4{margin:0 0 14px;color:#26352d;font-size:14px}
+.procurement-chart-list{display:grid;gap:12px}
+.procurement-chart-row{display:grid;grid-template-columns:minmax(80px,1fr) minmax(70px,1.5fr) auto;align-items:center;gap:9px}
+.procurement-chart-label{font-size:12px;color:#48564e;overflow-wrap:anywhere}
+.procurement-chart-track{height:10px;background:#e5eae5;border-radius:20px;overflow:hidden}
+.procurement-chart-bar{display:block;height:100%;background:#789b83;border-radius:20px}
+.procurement-chart-value{font-size:11px;color:#34443a;white-space:nowrap}

@@ -153,6 +153,104 @@ async function loadCompanySourceTables(analysis) {
   return analysis;
 }
 
+
+function buildProcurementCharts(tables = {}) {
+  const orders = Array.isArray(tables.orders) ? tables.orders : [];
+  const receipts = Array.isArray(tables.receipts) ? tables.receipts : [];
+  const monthly = new Map(), supplierSpend = new Map(), commoditySpend = new Map(), delayMonths = new Map();
+  const poById = new Map();
+  const asDate = (value) => {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+  const amountFor = (row) => {
+    const total = Number(row.total);
+    if (Number.isFinite(total) && total >= 0) return total;
+    const quantity = Number(row.quantity), price = Number(row.unitPrice);
+    return Number.isFinite(quantity) && Number.isFinite(price) && quantity >= 0 && price >= 0 ? quantity * price : null;
+  };
+  const monthFor = (value) => {
+    const date = asDate(value);
+    return date ? date.toISOString().slice(0, 7) : null;
+  };
+  const add = (map, label, amount) => {
+    if (!label || amount == null || !Number.isFinite(amount)) return;
+    const item = map.get(label) || { label, value: 0, orders: 0 };
+    item.value += amount; item.orders += 1; map.set(label, item);
+  };
+  for (const order of orders) {
+    const po = String(order.poId || '').trim();
+    if (po) poById.set(po.toLowerCase(), order);
+    const amount = amountFor(order);
+    const month = monthFor(order.date);
+    if (month && amount != null) add(monthly, month, amount);
+    if (amount != null) {
+      add(supplierSpend, String(order.supplier || 'Unspecified supplier'), amount);
+      add(commoditySpend, String(order.category || order.product || 'Unclassified commodity'), amount);
+    }
+  }
+  const receiptsByPo = new Map();
+  for (const receipt of receipts) {
+    const po = String(receipt.poId || '').trim().toLowerCase();
+    if (!po) continue;
+    const group = receiptsByPo.get(po) || []; group.push(receipt); receiptsByPo.set(po, group);
+  }
+  for (const [po, order] of poById) {
+    const promised = asDate(order.promised);
+    if (!promised) continue;
+    const actual = (receiptsByPo.get(po) || []).map((row) => asDate(row.date)).filter(Boolean);
+    if (!actual.length) continue;
+    const latest = new Date(Math.max(...actual.map((date) => date.getTime())));
+    if (latest > promised) {
+      const month = monthFor(order.date || order.promised);
+      if (month) delayMonths.set(month, (delayMonths.get(month) || 0) + 1);
+    }
+  }
+  return {
+    currency: [...new Set(orders.map((row) => String(row.currency || '').trim()).filter(Boolean))],
+    monthly: [...monthly.values()].sort((a,b)=>a.label.localeCompare(b.label)),
+    suppliers: [...supplierSpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
+    commodities: [...commoditySpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
+    delays: [...delayMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,value])=>({label,value}))
+  };
+}
+
+function renderProcurementCharts(host, charts) {
+  if (!charts || !Array.isArray(charts.monthly) || !charts.monthly.length) {
+    const note = document.createElement('p'); note.className = 'view-note';
+    note.textContent = 'Procurement trend charts will appear when purchase orders include usable dates and values.';
+    host.append(note); return;
+  }
+  const section = document.createElement('section'); section.className = 'procurement-charts';
+  const heading = document.createElement('h3'); heading.textContent = 'Procurement performance over time';
+  const note = document.createElement('p'); note.className = 'view-note';
+  note.textContent = 'Purchase-order value is grouped by order month. Supplier and commodity comparisons use the same order records; delayed deliveries are counted against the order period.';
+  section.append(heading, note);
+  const money = (value) => (charts.currency?.length === 1 ? charts.currency[0] + ' ' : '') + Number(value).toLocaleString(undefined,{maximumFractionDigits:0});
+  const addPanel = (titleText, rows, kind) => {
+    if (!rows?.length) return;
+    const panel = document.createElement('article'); panel.className = 'procurement-chart-panel';
+    const title = document.createElement('h4'); title.textContent = titleText; panel.append(title);
+    const max = Math.max(1, ...rows.map(row => Number(row.value)||0));
+    const list = document.createElement('div'); list.className = 'procurement-chart-list';
+    rows.forEach(row => {
+      const line = document.createElement('div'); line.className = 'procurement-chart-row';
+      const label = document.createElement('span'); label.className = 'procurement-chart-label'; label.textContent = row.label;
+      const track = document.createElement('div'); track.className = 'procurement-chart-track';
+      const bar = document.createElement('span'); bar.className = 'procurement-chart-bar'; bar.style.width = Math.max(2, Number(row.value)/max*100) + '%'; track.append(bar);
+      const value = document.createElement('b'); value.className = 'procurement-chart-value'; value.textContent = kind === 'count' ? Number(row.value).toLocaleString() : money(row.value);
+      line.append(label,track,value); list.append(line);
+    });
+    panel.append(list); section.append(panel);
+  };
+  addPanel('Purchase value by month', charts.monthly, 'money');
+  addPanel('Top suppliers by purchase value', charts.suppliers, 'money');
+  addPanel('Top commodities by purchase value', charts.commodities, 'money');
+  if (charts.delays?.length) addPanel('Late deliveries by purchase month', charts.delays, 'count');
+  host.append(section);
+}
+
 function renderDemoOverview() {
   secondaryView.replaceChildren();
   const analysis = demoAnalysis;
@@ -231,6 +329,7 @@ function renderCompanyOverview() {
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
+  renderProcurementCharts(secondaryView, analysis.procurementCharts);
   const datasets = document.createElement('p'); datasets.className = 'view-note';
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
@@ -937,6 +1036,7 @@ function renderUploadView() {
           rowStart += chunk.length;
         }
       }
+      analysis.procurementCharts = buildProcurementCharts(canonicalTables);
       const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
       const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
