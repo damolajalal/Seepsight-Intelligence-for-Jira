@@ -749,6 +749,11 @@ async function loadContext() {
         currentAnalysis = selected?.analysis || null;
         if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
         activeWorkspace = currentAnalysis ? 'company' : 'demo';
+        const workspaceSwitch = document.getElementById('workspace-switch');
+        if (workspaceSwitch) {
+          workspaceSwitch.value = activeWorkspace;
+          workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis);
+        }
         setView(document.querySelector('.nav-item.active')?.dataset.view || 'overview');
         notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project is ready for a company upload.');
       };
