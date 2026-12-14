@@ -148,7 +148,8 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.match(script, /Cloudflare Hub deployment is intentionally skipped/);
   assert.doesNotMatch(script, /example\.workers\.dev|REPLACE_AFTER_CREATING_D1|readyz|AbortSignal\.timeout/);
   assert.match(script, /scripts\/build-ui\.mjs/);
-  assert.match(script, /forge', 'lint'/);
+  assert.match(script, /forge', 'deploy', '-e', 'development'/);
+  assert.match(script, /MAJOR_VERSION_RULE/);
   assert.match(script, /forge', 'deploy', '-e', 'development'/);
   assert.doesNotMatch(script, /forge', 'deploy', '-e', 'production'/);
   assert.match(workflow, /FORGE_EMAIL/);
