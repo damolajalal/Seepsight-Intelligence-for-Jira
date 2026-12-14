@@ -1,4 +1,11 @@
 modules:
+  jira:globalPage:
+    - key: seepsight-global-page
+      resource: dashboard
+      resolver:
+        function: resolver
+      title: Seepsight Intelligence
+      layout: blank
   jira:projectPage:
     - key: seepsight-project-page
       resource: dashboard
