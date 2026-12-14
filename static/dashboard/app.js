@@ -13,12 +13,12 @@ const connectionLabel = document.getElementById('connection-label');
 const refreshButton = document.getElementById('refresh');
 const rovoButton = document.getElementById('ask-rovo');
 rovoButton?.addEventListener('click', async () => {
+  if (!activeProjectKey) { notify('Select a Jira project before opening the Company Rovo assistant.'); return; }
   rovoButton.disabled = true;
   try {
     const enabled = await rovo.isEnabled();
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
-    const projectContext = await invoke('getProjectContext');
-    const projectKey = String(projectContext?.projectKey || '').trim();
+    const projectKey = String(activeProjectKey || '').trim();
     const projectInstruction = projectKey ? ` The current Jira project key is ${projectKey}; pass projectKey: ${projectKey} to every Seepsight action.` : ' Retrieve the current Jira project key from the Jira context before calling any Seepsight action; never guess it.';
     const prompt = (currentAnalysis
       ? 'Review the latest saved Seepsight procurement analysis in this Jira project. Summarise the highest-priority evidence-based findings, missing data and recommended verification steps.'
