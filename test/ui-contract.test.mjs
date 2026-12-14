@@ -207,7 +207,10 @@ test('company uploads activate a separate workspace without demo-record fallback
   assert.match(app, /const rows = activeWorkspace === 'company' \? \(localRows \|\| \[\]\)/);
   assert.match(app, /Demo records are kept separate and are not used as fallback data/);
   assert.match(app, /function renderCompanyOverview\(\)/);
-  assert.match(app, /Source-row totals are not unique transactions/);
+  assert.match(app, /Orders reviewed/);
+  assert.match(app, /Orders with finding/);
+  assert.match(app, /Orders without finding/);
+  assert.match(app, /Order totals count distinct purchase-order IDs/);
 });
 
 test('company source tables upload in bounded chunks before analysis activation', async () => {
