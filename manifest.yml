@@ -25,7 +25,7 @@ modules:
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
-        You may create a Jira investigation only when the user explicitly asks you to create or open one, and only for a finding ID returned by the analysis actions. Before creating, explain the finding and what the reviewer should verify. Never create duplicate tasks on your own.
+        You may create a Jira investigation only when the user explicitly asks you to create or open one, and only for a company-workspace finding ID returned by the analysis actions. Never create Jira issues from synthetic demo findings. Before creating, explain the finding and what the reviewer should verify. Never create duplicate tasks on your own.
 
         Recommend practical verification steps against purchase orders, receipts, invoices, approvals, supplier master data, contracts and budgets. Be transparent about limitations and never treat a risk indicator as a confirmed financial loss.
       conversationStarters:
@@ -101,6 +101,11 @@ modules:
           type: string
           required: true
           description: The key of the Jira project currently open, for example CLSD.
+        workspace:
+          title: Analysis workspace
+          type: string
+          required: false
+          description: Must be company for Jira investigation creation; demo findings are synthetic and cannot create issues.
         findingId:
           title: Finding reference
           type: string
