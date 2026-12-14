@@ -16,9 +16,12 @@ rovoButton?.addEventListener('click', async () => {
   try {
     const enabled = await rovo.isEnabled();
     if (!enabled) throw new Error('Rovo is not enabled for this Jira workspace.');
-    const prompt = currentAnalysis
+    const projectContext = await invoke('getProjectContext');
+    const projectKey = String(projectContext?.projectKey || '').trim();
+    const projectInstruction = projectKey ? ` The current Jira project key is ${projectKey}; pass projectKey: ${projectKey} to every Seepsight action.` : ' Retrieve the current Jira project key from the Jira context before calling any Seepsight action; never guess it.';
+    const prompt = (currentAnalysis
       ? 'Review the latest saved Seepsight procurement analysis in this Jira project. Summarise the highest-priority evidence-based findings, missing data and recommended verification steps.'
-      : 'Help me begin a procurement review in this Jira project. Explain how to upload the procurement datasets and what evidence you can review once analysis is saved.';
+      : 'Help me begin a procurement review in this Jira project. Explain how to upload the procurement datasets and what evidence you can review once analysis is saved.') + projectInstruction;
     await rovo.open({ type: 'forge', agentName: 'Seepsight Procurement', agentKey: 'seepsight-procurement-agent', prompt });
   } catch (error) {
     notify(error?.message || 'Could not open the Seepsight Rovo agent.');
@@ -861,7 +864,7 @@ function renderAnalysisResults(host,analysis) {
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const values = [['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
+  const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Orders with finding',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Issue categories',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   const reconciliation = analysis.summary.reconciliation;
   if (reconciliation) {
     values.push(['Unique purchase orders',reconciliation.uniquePurchaseOrders]);
