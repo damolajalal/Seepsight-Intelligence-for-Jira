@@ -634,7 +634,8 @@ function setView(nextView) {
   });
   const isOverview = nextView === 'overview';
   const liveOverview = isOverview && workspaceData.mode === 'live';
-  const companyOverview = isOverview && activeWorkspace === 'company';\n  const demoOverview = isOverview && activeWorkspace === 'demo' && workspaceData.mode !== 'live';
+  const companyOverview = isOverview && activeWorkspace === 'company';
+  const demoOverview = isOverview && activeWorkspace === 'demo' && workspaceData.mode !== 'live';
   overviewNodes.forEach((node) => { node.hidden = !isOverview || ((liveOverview || companyOverview || demoOverview) && node !== secondaryView); });
   secondaryView.hidden = !(!isOverview || liveOverview || companyOverview || demoOverview);
   if (companyOverview) renderCompanyOverview();
