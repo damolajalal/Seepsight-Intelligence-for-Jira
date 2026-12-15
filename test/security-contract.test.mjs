@@ -191,11 +191,11 @@ test('Company findings create one idempotent Jira investigation containing the f
 
 test('Teamwork Graph resolver executes the persisted query as the current user only', async () => {
   const [resolver, manifest] = await Promise.all([read('../src/index.js'), read('../manifest.yml')]);
-  assert.match(resolver, /api\\.asUser\\(\\)\\.requestTeamworkGraph/);
-  assert.match(resolver, /customQuery\\(queryKey: \\$queryKey, first: 25\\)/);
+  assert.match(resolver, /api\.asUser\(\)\.requestTeamworkGraph/);
+  assert.match(resolver, /customQuery\(queryKey: \$queryKey, first: 25\)/);
   assert.match(resolver, /TEAMWORK_GRAPH_QUERY_KEY/);
-  assert.match(resolver, /resolver\\.define\\('getTeamworkGraphTeams'/);
+  assert.match(resolver, /resolver\.define\('getTeamworkGraphTeams'/);
   assert.match(manifest, /key: getTeamworkGraphTeams/);
-  assert.doesNotMatch(resolver, /api\\.asApp\\(\\)\\.requestTeamworkGraph/);
-  assert.doesNotMatch(resolver, /cypherQuery\\s*\\(/);
+  assert.doesNotMatch(resolver, /api\.asApp\(\)\.requestTeamworkGraph/);
+  assert.doesNotMatch(resolver, /cypherQuery\s*\(/);
 });
