@@ -166,3 +166,17 @@ test('Rovo keeps synthetic demo retrieval separate and blocks demo-to-company is
   assert.match(resolver, /Demo findings are synthetic\. Jira investigations can only be created from findings in the company workspace\./);
   assert.match(resolver, /getSyntheticDemoAnalysis\(\)/);
 });
+
+test('Company findings create one idempotent Jira investigation containing the full saved analysis', async () => {
+  const resolver = await read('../src/index.js');
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(resolver, /resolver\.define\('createConsolidatedInvestigation'/);
+  assert.match(resolver, /payload\?\.analysisId/);
+  assert.match(resolver, /for \(let offset = 0; offset < totalFindings; offset \+= FINDING_PAGE_SIZE\)/);
+  assert.match(resolver, /procurement-investigation:/);
+  assert.match(resolver, /All \$\{totalFindings\} findings were consolidated/);
+  assert.match(resolver, /Individual finding issues are disabled/);
+  assert.match(dashboard, /Send all findings as one Jira investigation/);
+  assert.match(dashboard, /Send consolidated investigation to Jira/);
+  assert.doesNotMatch(dashboard, /invoke\('createFindingIssue'/);
+});
