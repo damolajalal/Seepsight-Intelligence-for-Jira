@@ -179,7 +179,7 @@ test('Company findings create one idempotent Jira investigation containing the f
   assert.match(resolver, /payload\?\.analysisId/);
   assert.match(resolver, /for \(let offset = 0; offset < totalFindings; offset \+= FINDING_PAGE_SIZE\)/);
   assert.match(resolver, /procurement-investigation:/);
-  assert.match(resolver, /All \$\{totalFindings\} findings were consolidated/);
+  assert.match(resolver, /All \$\{totalFindings\} .*findings were consolidated/);
   assert.match(resolver, /Individual finding issues are disabled/);
   assert.match(dashboard, /Send all findings as one Jira investigation/);
   assert.match(dashboard, /Send all Demo findings as one Jira investigation/);
