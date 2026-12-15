@@ -195,7 +195,7 @@ test('Teamwork Graph resolver executes the persisted query as the current user o
   assert.match(resolver, /customQuery\(queryKey: \$queryKey, first: 25\)/);
   assert.match(resolver, /TEAMWORK_GRAPH_QUERY_KEY/);
   assert.match(resolver, /resolver\.define\('getTeamworkGraphTeams'/);
-  assert.match(manifest, /key: getTeamworkGraphTeams/);
+  assert.match(manifest, /key: resolver/);
   assert.doesNotMatch(resolver, /api\.asApp\(\)\.requestTeamworkGraph/);
   assert.doesNotMatch(resolver, /cypherQuery\s*\(/);
 });
