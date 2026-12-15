@@ -21,6 +21,12 @@ modules:
       title: Seepsight Intelligence
       viewportSize: medium
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:mcp:
+    - key: seepsight-procurement-mcp
+      name: Seepsight Procurement MCP
+      tools:
+        - get-procurement-summary
+        - search-procurement-findings
   rovo:agent:
     - key: seepsight-procurement-agent
       name: Seepsight Procurement
@@ -133,6 +139,14 @@ resources:
   - key: issue-panel
     path: static/issue-panel/build
 app:
+  rovo:
+    tag: seep
+    description: Evidence-led procurement findings, supplier risk and Jira investigations.
+    keywords:
+      - procurement
+      - supplier-risk
+      - findings
+      - Jira
   id: "ari:cloud:ecosystem::app/ab006578-58fa-4518-a6b9-67986c22a98a"
   runtime:
     name: nodejs24.x
