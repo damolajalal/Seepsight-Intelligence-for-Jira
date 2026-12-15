@@ -30,7 +30,7 @@ test('global project selection is passed to upload, evidence, dataset and invest
   assert.match(dashboard, /rows: chunk, projectKey: activeProjectKey/);
   assert.match(dashboard, /sourceTableDescriptors, projectKey: activeProjectKey/);
   assert.match(dashboard, /getProcurementFindingEvidence'.*projectKey: activeProjectKey/);
-  assert.match(dashboard, /createFindingIssue'.*projectKey: activeProjectKey/);
+  assert.match(dashboard, /createConsolidatedInvestigation'.*projectKey: activeProjectKey/);
   assert.match(dashboard, /if \(!activeProjectKey\).*Select an accessible Jira project/s);
 });
 
