@@ -1211,6 +1211,21 @@ function renderAnalysisResults(host,analysis) {
   if(analysis.warnings?.length){const warnings=document.createElement('ul');warnings.className='analysis-warnings';analysis.warnings.forEach((message)=>{const li=document.createElement('li');li.textContent=message;warnings.append(li);});summary.append(warnings);}
   host.append(summary);
   const findingsTitle=document.createElement('h3');findingsTitle.textContent='Evidence-based indicators';host.append(findingsTitle);
+  if (analysis.findings.length && activeProjectKey) {
+    const sendAll = document.createElement('button');
+    sendAll.type = 'button'; sendAll.className = 'row-action consolidated-investigation-action';
+    sendAll.textContent = 'Send all findings as one Jira investigation';
+    sendAll.addEventListener('click', async () => {
+      sendAll.disabled = true; sendAll.textContent = 'Creating investigation…';
+      try {
+        const result = await invoke('createConsolidatedInvestigation', { projectKey: activeProjectKey, workspace: 'company', analysisId: analysis.analysedAt });
+        if (!result?.success) throw new Error(result?.error || 'Jira did not confirm investigation creation.');
+        sendAll.textContent = 'Investigation ' + result.issueKey;
+        notify(result.existing ? 'This analysis is already linked to Jira issue ' + result.issueKey + '.' : 'All findings consolidated into Jira issue ' + result.issueKey + '.');
+      } catch (error) { sendAll.disabled = false; sendAll.textContent = 'Retry consolidated investigation'; notify(error?.message || 'Could not create the consolidated Jira investigation.'); }
+    });
+    host.append(sendAll);
+  }
   if(!analysis.findings.length){const empty=document.createElement('p');empty.className='view-note';empty.textContent='No indicators were detected by the available checks. This is not a guarantee that the dataset is free of procurement risk.';host.append(empty);}
   analysis.findings.forEach((finding)=>{
      const card=document.createElement('article');card.className='finding-card';
@@ -1223,9 +1238,7 @@ function renderAnalysisResults(host,analysis) {
      const detail=document.createElement('p');detail.textContent=`${affected.toLocaleString()} affected record(s) · ${suppliers.length > 1 ? suppliers.length + ' suppliers' : suppliers[0] || 'Supplier not supplied'} · ${(finding.sourceFiles || []).length} source file(s)`;
      const evidenceButton=document.createElement('button');evidenceButton.type='button';evidenceButton.className='detail-action';evidenceButton.textContent='Review supporting evidence';
      evidenceButton.addEventListener('click',()=>openRecordDetails('findings',[finding.id]));
-     const action=document.createElement('button');action.type='button';action.className='row-action';action.textContent='Create Jira investigation';
-     action.addEventListener('click',async()=>{action.disabled=true;action.textContent='Creating…';try{const result=await invoke('createFindingIssue',{projectKey: activeProjectKey, finding:{id:finding.id,title:finding.title,category:finding.category,severity:finding.severity,supplier:finding.supplier,supplierNames:finding.supplierNames,reference:finding.reference,sourceFiles:finding.sourceFiles,sourceRow:finding.sourceRow,affectedRecords:finding.affectedRecords,evidence:finding.evidence,evidenceReferences:(finding.evidenceRecords||[]).slice(0,10).map(record=>({reference:record.reference,sourceFile:record.sourceFile,sourceRow:record.sourceRow,supplier:record.supplier}))}});if(!result?.success)throw new Error(result?.error||'Jira issue creation failed.');action.textContent=result.issueKey+' created';notify(result.message||'Jira investigation created.');}catch(error){action.disabled=false;action.textContent='Create Jira investigation';notify(error.message||'Could not create Jira issue.');}});
-     card.append(top,detail,evidenceButton,action);host.append(card);
+     card.append(top,detail,evidenceButton);host.append(card);
    });
    const suppliersTitle=document.createElement('h3');suppliersTitle.textContent='Supplier risk overview';host.append(suppliersTitle);
   const supplierTable=document.createElement('div');supplierTable.className='table-wrap';
