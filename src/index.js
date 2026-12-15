@@ -483,9 +483,7 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
 });
 
 export async function createConsolidatedProcurementInvestigation(payload, context) {
-  if (String(payload?.workspace || '').toLowerCase() === 'demo') {
-    return { success: false, error: 'Demo findings are synthetic. Only a saved Company analysis can be sent to Jira.' };
-  }
+  const isDemo = String(payload?.workspace || '').toLowerCase() === 'demo';
   const projectKey = context?.extension?.project?.key || payload?.projectKey;
   const analysisKey = await getAnalysisKeyForRequest(context, { ...payload, projectKey });
   if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) {
@@ -496,20 +494,21 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
   let findingCount = 0;
   let createdIssueKey = null;
   try {
-    const saved = await kvs.get(analysisKey);
-    if (!saved?.analysis) return { success: false, error: 'No saved Company procurement analysis exists in this Jira project.' };
-    analysisId = String(saved.analysis.analysedAt || saved.updatedAt || '');
+    const saved = isDemo ? null : await kvs.get(analysisKey);
+    const analysis = isDemo ? getSyntheticDemoAnalysis() : saved?.analysis;
+    if (!analysis) return { success: false, error: 'No saved Company procurement analysis exists in this Jira project.' };
+    analysisId = isDemo ? 'synthetic-demo-v1' : String(analysis.analysedAt || saved.updatedAt || '');
     if (!analysisId || String(payload?.analysisId || '') !== analysisId) {
-      return { success: false, error: 'The displayed analysis is out of date. Refresh the Company workspace and try again.' };
+      return { success: false, error: 'The displayed analysis is out of date. Refresh the workspace and try again.' };
     }
-    const totalFindings = Number(saved.findingCount ?? saved.analysis.findings?.length ?? 0);
+    const totalFindings = Number(isDemo ? analysis.findings?.length : (saved.findingCount ?? analysis.findings?.length ?? 0));
     findingCount = totalFindings;
     if (!Number.isInteger(totalFindings) || totalFindings < 1) {
       return { success: false, error: 'There are no saved Company findings to investigate.' };
     }
     const cloudId = context?.cloudId || context?.context?.cloudId;
     idempotencyKey = cloudId
-      ? `procurement-investigation:${cloudId}:${projectKey}:${analysisId}`
+      ? `procurement-investigation:${cloudId}:${projectKey}:${isDemo ? 'demo:' : 'company:'}${analysisId}`
       : null;
     if (idempotencyKey) {
       const existing = await kvs.get(idempotencyKey);
@@ -523,9 +522,13 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
     }
 
     const findings = [];
-    for (let offset = 0; offset < totalFindings; offset += FINDING_PAGE_SIZE) {
-      const page = await readFindingPage(analysisKey, saved, offset, FINDING_PAGE_SIZE);
-      findings.push(...page);
+    if (isDemo) {
+      findings.push(...(analysis.findings || []));
+    } else {
+      for (let offset = 0; offset < totalFindings; offset += FINDING_PAGE_SIZE) {
+        const page = await readFindingPage(analysisKey, saved, offset, FINDING_PAGE_SIZE);
+        findings.push(...page);
+      }
     }
     if (findings.length !== totalFindings) {
       if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
@@ -555,10 +558,11 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
       counts[severity] = (counts[severity] || 0) + 1;
       return counts;
     }, {});
+    const workspaceLabel = isDemo ? 'DEMO — SYNTHETIC SAMPLE DATA — NOT COMPANY EVIDENCE' : 'COMPANY — SAVED UPLOADED DATA';
     const content = [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Consolidated Seepsight procurement investigation. This issue contains every finding from one saved Company analysis. Indicators require human verification and are not confirmed losses or proof of misconduct.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Analysis reference: ${analysisId} | Total findings: ${totalFindings} | Severity distribution: ${Object.entries(severityCounts).map(([level, count]) => `${level}: ${count}`).join(', ')}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Datasets reviewed: ${(saved.analysis.datasets || []).map((item) => item.label || item.type || item.name).filter(Boolean).join(', ') || 'See Seepsight analysis'}` }] }
+      { type: 'paragraph', content: [{ type: 'text', text: `Consolidated Seepsight procurement investigation · ${workspaceLabel}. This issue contains every finding from one ${isDemo ? 'synthetic Demo' : 'saved Company'} analysis. ${isDemo ? 'All suppliers, records and values are illustrative only and must not be treated as real company evidence.' : 'Indicators require human verification and are not confirmed losses or proof of misconduct.'}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Workspace: ${isDemo ? 'DEMO (synthetic)' : 'COMPANY'} | Analysis reference: ${analysisId} | Total findings: ${totalFindings} | Severity distribution: ${Object.entries(severityCounts).map(([level, count]) => `${level}: ${count}`).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Datasets reviewed: ${(analysis.datasets || []).map((item) => item.label || item.type || item.name).filter(Boolean).join(', ') || (isDemo ? 'Synthetic Seepsight demo datasets' : 'See Seepsight analysis')}` }] }
     ];
     findings.forEach((finding, index) => {
       const suppliers = Array.isArray(finding.supplierNames) ? finding.supplierNames.join(', ') : String(finding.supplier || 'Unspecified');
@@ -585,7 +589,7 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
         fields: {
           project: { id: String(jiraProject.id) },
           issuetype: { id: String(taskType.id) },
-          summary: `Seepsight consolidated procurement investigation · ${totalFindings} finding(s)`.slice(0, 250),
+          summary: `${isDemo ? '[DEMO] ' : ''}Seepsight consolidated procurement investigation · ${totalFindings} finding(s)`.slice(0, 250),
           description: { type: 'doc', version: 1, content }
         }
       })
@@ -601,7 +605,7 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
     }
     createdIssueKey = created.key;
     if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'created', issueKey: created.key, analysisId, findingCount: totalFindings, createdAt: new Date().toISOString() });
-    return { success: true, issueKey: created.key, findingCount: totalFindings, message: `All ${totalFindings} findings were consolidated into ${created.key}.` };
+    return { success: true, issueKey: created.key, findingCount: totalFindings, message: `All ${totalFindings} ${isDemo ? 'Demo ' : ''}findings were consolidated into ${created.key}.` };
   } catch {
     if (idempotencyKey) {
       try {
@@ -610,7 +614,7 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
           : { status: 'failed', analysisId });
       } catch { /* Preserve the primary Jira result if the idempotency marker cannot be updated. */ }
     }
-    if (createdIssueKey) return { success: true, issueKey: createdIssueKey, findingCount, message: `All ${findingCount} findings were consolidated into ${createdIssueKey}.` };
+    if (createdIssueKey) return { success: true, issueKey: createdIssueKey, findingCount, message: `All ${findingCount} ${isDemo ? 'Demo ' : ''}findings were consolidated into ${createdIssueKey}.` };
     return { success: false, error: 'The consolidated Jira investigation could not be created. Refresh the workspace and try again.' };
   }
 }
