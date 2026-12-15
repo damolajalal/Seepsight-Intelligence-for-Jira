@@ -482,41 +482,133 @@ resolver.define('saveProcurementAnalysis', async ({ payload, context }) => {
   }
 });
 
-resolver.define('createFindingIssue', async ({ payload, context }) => {
+export async function createConsolidatedProcurementInvestigation(payload, context) {
+  if (String(payload?.workspace || '').toLowerCase() === 'demo') {
+    return { success: false, error: 'Demo findings are synthetic. Only a saved Company analysis can be sent to Jira.' };
+  }
   const projectKey = context?.extension?.project?.key || payload?.projectKey;
-  const projectAnalysisKey = await getAnalysisKeyForRequest(context, { ...payload, projectKey });
-  const finding = payload?.finding;
-  if (!projectAnalysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '') || !finding || typeof finding.title !== 'string' || typeof finding.category !== 'string') {
-    return { success: false, error: 'A valid project and procurement finding are required.' };
+  const analysisKey = await getAnalysisKeyForRequest(context, { ...payload, projectKey });
+  if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) {
+    return { success: false, error: 'Open Seepsight from a valid Jira project before creating an investigation.' };
   }
   try {
+    const saved = await kvs.get(analysisKey);
+    if (!saved?.analysis) return { success: false, error: 'No saved Company procurement analysis exists in this Jira project.' };
+    const analysisId = String(saved.analysis.analysedAt || saved.updatedAt || '');
+    if (!analysisId || String(payload?.analysisId || '') !== analysisId) {
+      return { success: false, error: 'The displayed analysis is out of date. Refresh the Company workspace and try again.' };
+    }
+    const totalFindings = Number(saved.findingCount ?? saved.analysis.findings?.length ?? 0);
+    if (!Number.isInteger(totalFindings) || totalFindings < 1) {
+      return { success: false, error: 'There are no saved Company findings to investigate.' };
+    }
+    const cloudId = context?.cloudId || context?.context?.cloudId;
+    const idempotencyKey = cloudId
+      ? `procurement-investigation:${cloudId}:${projectKey}:${analysisId}`
+      : null;
+    if (idempotencyKey) {
+      const existing = await kvs.get(idempotencyKey);
+      if (existing?.issueKey && /^[A-Z][A-Z0-9_]{0,9}-\\d+$/.test(existing.issueKey)) {
+        return { success: true, issueKey: existing.issueKey, existing: true, findingCount: totalFindings, message: `This analysis is already consolidated in ${existing.issueKey}.` };
+      }
+      if (existing?.status === 'creating') {
+        return { success: false, error: 'The consolidated investigation is already being created. Refresh Jira in a moment before retrying.' };
+      }
+      await kvs.set(idempotencyKey, { status: 'creating', analysisId, startedAt: new Date().toISOString() });
+    }
+
+    const findings = [];
+    for (let offset = 0; offset < totalFindings; offset += FINDING_PAGE_SIZE) {
+      const page = await readFindingPage(analysisKey, saved, offset, FINDING_PAGE_SIZE);
+      findings.push(...page);
+    }
+    if (findings.length !== totalFindings) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: 'Not all saved findings could be loaded. No Jira issue was created; refresh and retry.' };
+    }
+
     const projectResponse = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`);
-    if (!projectResponse.ok) return { success: false, error: 'Could not verify the Jira project.' };
-    const project = await projectResponse.json();
-    const typesResponse = await api.asUser().requestJira(route`/rest/api/3/issuetype/project?projectId=${project.id}`);
-    if (!typesResponse.ok) return { success: false, error: 'Could not load Jira issue types for this project.' };
+    if (!projectResponse.ok) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: 'Could not verify the Jira project or your permissions.' };
+    }
+    const jiraProject = await projectResponse.json();
+    const typesResponse = await api.asUser().requestJira(route`/rest/api/3/issuetype/project?projectId=${jiraProject.id}`);
+    if (!typesResponse.ok) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: 'Could not load Jira issue types for this project.' };
+    }
     const types = await typesResponse.json();
     const taskType = Array.isArray(types) ? types.find((item) => item?.name?.toLowerCase() === 'task' && item?.id) : null;
-    if (!taskType) return { success: false, error: 'The Jira project does not have the Task issue type.' };
-    const evidenceText = JSON.stringify(finding.evidence || {});
-    const description = { type: 'doc', version: 1, content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Seepsight procurement indicator generated from an uploaded project dataset. This is an indicator for human verification, not a confirmed loss or misconduct finding.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Category: ${finding.category} | Severity: ${finding.severity || 'Unrated'} | Affected records: ${finding.affectedRecords || 1} | Suppliers: ${(finding.supplierNames || [finding.supplier || 'Unspecified']).join(', ')} | Source files: ${(finding.sourceFiles || []).join(', ')}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: `Representative evidence: ${evidenceText}` }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'The full affected-record register is retained in the Seepsight finding evidence view, including source file and row references.' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'Reviewer action: verify the signed purchase order, invoice, delivery confirmation, goods-received note and approved price schedule. Record missing evidence and distinguish potential exposure from confirmed loss.' }] }
-    ] };
-    const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
-      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { project: { id: String(project.id) }, issuetype: { id: String(taskType.id) }, summary: `Seepsight: ${finding.title}`.slice(0, 250), description } })
+    if (!taskType) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: 'The Jira project does not have the Task issue type.' };
+    }
+
+    const severityCounts = findings.reduce((counts, finding) => {
+      const severity = String(finding.severity || 'Unrated');
+      counts[severity] = (counts[severity] || 0) + 1;
+      return counts;
+    }, {});
+    const content = [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Consolidated Seepsight procurement investigation. This issue contains every finding from one saved Company analysis. Indicators require human verification and are not confirmed losses or proof of misconduct.' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Analysis reference: ${analysisId} | Total findings: ${totalFindings} | Severity distribution: ${Object.entries(severityCounts).map(([level, count]) => `${level}: ${count}`).join(', ')}` }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Datasets reviewed: ${(saved.analysis.datasets || []).map((item) => item.label || item.type || item.name).filter(Boolean).join(', ') || 'See Seepsight analysis'}` }] }
+    ];
+    findings.forEach((finding, index) => {
+      const suppliers = Array.isArray(finding.supplierNames) ? finding.supplierNames.join(', ') : String(finding.supplier || 'Unspecified');
+      const sourceFiles = Array.isArray(finding.sourceFiles) ? finding.sourceFiles.join(', ') : String(finding.sourceFile || 'Not specified');
+      const evidence = JSON.stringify(finding.evidence || {});
+      const details = [
+        `${index + 1}. ${finding.id || 'Finding'} — ${finding.category || 'Procurement indicator'}`,
+        String(finding.title || ''),
+        `Severity: ${finding.severity || 'Unrated'}`,
+        `Affected records: ${Number(finding.affectedRecords || finding.evidenceRecordCount || 1)}`,
+        `Suppliers: ${suppliers || 'Unspecified'}`,
+        `Reference: ${finding.reference || 'Not supplied'}`,
+        `Source files: ${sourceFiles}`,
+        `Evidence summary: ${evidence.slice(0, 1400)}`
+      ].filter(Boolean).join(' | ');
+      content.push({ type: 'paragraph', content: [{ type: 'text', text: details }] });
     });
-    if (!createdResponse.ok) return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create this investigation issue.' };
+    content.push({ type: 'paragraph', content: [{ type: 'text', text: 'Investigation guidance: assign this issue to the responsible reviewer, validate each finding against source purchase orders, invoices, receipts, approvals and supplier records, document the outcome, and distinguish potential exposure from confirmed loss.' }] });
+
+    const createdResponse = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          project: { id: String(jiraProject.id) },
+          issuetype: { id: String(taskType.id) },
+          summary: `Seepsight consolidated procurement investigation · ${totalFindings} finding(s)`.slice(0, 250),
+          description: { type: 'doc', version: 1, content }
+        }
+      })
+    });
+    if (!createdResponse.ok) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create the consolidated investigation.' };
+    }
     const created = await createdResponse.json();
-    return { success: true, issueKey: created.key, message: `Investigation ${created.key} created in ${projectKey}.` };
+    if (!created?.key || !/^[A-Z][A-Z0-9_]{0,9}-\\d+$/.test(created.key)) {
+      if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
+      return { success: false, error: 'Jira did not return a valid investigation issue reference.' };
+    }
+    if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'created', issueKey: created.key, analysisId, findingCount: totalFindings, createdAt: new Date().toISOString() });
+    return { success: true, issueKey: created.key, findingCount: totalFindings, message: `All ${totalFindings} findings were consolidated into ${created.key}.` };
   } catch {
-    return { success: false, error: 'Jira investigation creation failed. Please try again.' };
+    return { success: false, error: 'The consolidated Jira investigation could not be created. Refresh the workspace and try again.' };
   }
-});
+}
+
+resolver.define('createConsolidatedInvestigation', async ({ payload, context }) =>
+  createConsolidatedProcurementInvestigation(payload, context)
+);
+
+resolver.define('createFindingIssue', async () => ({
+  success: false,
+  error: 'Individual finding issues are disabled. Use the consolidated Company investigation action instead.'
+}));
 
 
 async function getRovoProjectContext(payload, context) {
