@@ -227,3 +227,9 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .procurement-chart-panel .view-note{font-size:11px;color:#65736a;line-height:1.5}
 .procurement-chart-panel svg text{font-family:inherit}
 @media(max-width:620px){.procurement-charts{grid-template-columns:minmax(0,1fr)}.procurement-chart-wide{grid-column:auto}.procurement-chart-panel{padding:12px}}
+
+.currency-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0;padding:12px 14px;background:#f7f8f6;border:1px solid #e1e5df;border-radius:10px}
+.currency-filter label{font-size:12px;font-weight:600;color:#34443a}
+.currency-filter select{min-width:150px;padding:8px 10px;border:1px solid #cfd8cf;border-radius:7px;background:#fff;color:#26352d;font:inherit;font-size:12px}
+.currency-filter .view-note{flex-basis:100%;margin:0}
+.consolidated-investigation-action{white-space:normal;max-width:260px}

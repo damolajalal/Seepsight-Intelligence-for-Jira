@@ -388,3 +388,29 @@ test('maps NGN-suffixed PO amount fields, supplier IDs and short-delivery exposu
   assert.equal(shortDelivery.evidenceRecords[0].evidence.potentialExposure, 500);
   assert.equal(shortDelivery.evidenceRecords[0].evidence.currency, 'NGN');
 });
+
+test('calculates financial summaries separately for each source currency without mixing totals', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders.csv', dataset: 'orders', records: [
+      { 'PO Number': 'NG-1', Supplier: 'Acme', 'PO Total Amount': 100, Currency: 'NGN' },
+      { 'PO Number': 'US-1', Supplier: 'Beta', 'PO Total Amount': 200, Currency: 'USD' }
+    ] }
+  ]);
+  assert.equal(result.summary.totalOrderValue, null);
+  assert.deepEqual(result.summary.currencies, ['NGN', 'USD']);
+  assert.equal(result.summary.currencySummaries.NGN.totalOrderValue, 100);
+  assert.equal(result.summary.currencySummaries.USD.totalOrderValue, 200);
+  assert.equal(result.summary.currencySummaries.NGN.currency, 'NGN');
+  assert.equal(result.summary.currencySummaries.USD.currency, 'USD');
+});
+
+test('recalculates currency totals from previously saved canonical source-table rows', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders', dataset: 'orders', records: [
+      { poId: 'NG-1', supplier: 'Acme', total: 125, currency: 'NGN' },
+      { poId: 'US-1', supplier: 'Beta', total: 250, currency: 'USD' }
+    ] }
+  ]);
+  assert.equal(result.summary.currencySummaries.NGN.totalOrderValue, 125);
+  assert.equal(result.summary.currencySummaries.USD.totalOrderValue, 250);
+});

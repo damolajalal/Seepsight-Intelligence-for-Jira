@@ -224,3 +224,13 @@ test('company source tables upload in bounded chunks before analysis activation'
   assert.match(resolver, /sourceVersion,\s*sourceTables: sourceTableDescriptors/);
   assert.match(resolver, /resolver\.define\('getProcurementDatasetPage'/);
 });
+
+test('Rovo assistant is explicitly scoped to the selected workspace and separates Demo chat from Company evidence', async () => {
+  const [app, manifest] = await Promise.all([read('../static/dashboard/app.js'), read('../manifest.yml')]);
+  assert.match(app, /const selectedWorkspace = activeWorkspace === 'company' \? 'company' : 'demo'/);
+  assert.match(app, /pass workspace: company/);
+  assert.match(app, /pass workspace: demo/);
+  assert.match(app, /Do not reuse Demo findings, suppliers, amounts, dates, records or claims as Company evidence/);
+  assert.match(manifest, /workspace explicitly supplied in the Rovo launch prompt/);
+  assert.match(manifest, /Demo findings, suppliers, amounts, dates, records and chat claims are not Company facts/);
+});
