@@ -1,4 +1,4 @@
-import { view, invoke, rovo } from '@forge/bridge';
+import { view, invoke, rovo, requestTeamworkGraph } from '@forge/bridge';
 import { unzipSync } from 'fflate';
 import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
@@ -39,7 +39,7 @@ const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.tab
 let dialogOpener = null;
 let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
-const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
+const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions', teamgraph: 'Teamwork Graph' };
 let currentAnalysis = null;
 let activeProjectKey = null;
 let selectedCompanyCurrency = 'AUTO';
@@ -902,6 +902,86 @@ function openRecordDetails(viewName, record) {
   else titleNode.focus();
 }
 
+
+const SEEPSIGHT_TEAMGRAPH_QUERY_KEY = '8a9a7c4e-6946-4228-9fbc-9672afdbc881';
+const SEEPSIGHT_TEAMGRAPH_QUERY = `
+query Seepsight_UserTeams($queryKey: String!) {
+  customQuery(queryKey: $queryKey, first: 25) {
+    edges {
+      node {
+        columns {
+          key
+          value {
+            __typename
+            ... on CypherQueryResultListNode {
+              nodes {
+                id
+                data {
+                  __typename
+                  ... on AtlassianTeam {
+                    id
+                    displayName
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+async function renderTeamGraphView() {
+  secondaryView.replaceChildren();
+  const heading = document.createElement('div'); heading.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'ATLASSIAN TEAMWORK GRAPH';
+  const titleNode = document.createElement('h2'); titleNode.textContent = 'Your Atlassian teams';
+  group.append(eyebrow, titleNode); heading.append(group); secondaryView.append(heading);
+  const intro = document.createElement('p'); intro.className = 'view-note';
+  intro.textContent = 'Read-only team context retrieved from Atlassian Teamwork Graph for the signed-in user. Results follow the current user’s Atlassian permissions.';
+  secondaryView.append(intro);
+  const status = document.createElement('p'); status.className = 'view-note'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  status.textContent = 'Loading your team memberships…'; secondaryView.append(status);
+  const list = document.createElement('div'); list.className = 'teamgraph-list'; secondaryView.append(list);
+  const refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'upload-submit'; refresh.textContent = 'Refresh team data'; secondaryView.append(refresh);
+  const load = async () => {
+    refresh.disabled = true; status.textContent = 'Loading your team memberships…'; list.replaceChildren();
+    try {
+      const result = await requestTeamworkGraph(SEEPSIGHT_TEAMGRAPH_QUERY, { queryKey: SEEPSIGHT_TEAMGRAPH_QUERY_KEY });
+      if (Array.isArray(result?.errors) && result.errors.length) {
+        status.textContent = 'Teamwork Graph could not return the requested data. Check that an administrator has granted the two Teamwork Graph scopes to this installation.';
+        return;
+      }
+      const edges = result?.data?.customQuery?.edges;
+      const teams = (Array.isArray(edges) ? edges : []).flatMap((edge) => edge?.node?.columns || [])
+        .filter((column) => column?.key === 'teams')
+        .flatMap((column) => column?.value?.nodes || [])
+        .map((node) => node?.data)
+        .filter((team) => team?.__typename === 'AtlassianTeam' && (team.displayName || team.id));
+      const unique = [...new Map(teams.map((team) => [team.id || team.displayName, team])).values()];
+      if (!unique.length) {
+        status.textContent = 'The query ran, but no team records were returned for this user. Team visibility and administrator-granted scopes can affect these results.';
+        return;
+      }
+      unique.forEach((team) => {
+        const card = document.createElement('article'); card.className = 'teamgraph-card';
+        const name = document.createElement('strong'); name.textContent = team.displayName || 'Atlassian team';
+        const id = document.createElement('small'); id.textContent = team.id || 'Team identifier unavailable';
+        card.append(name, id); list.append(card);
+      });
+      status.textContent = unique.length + ' accessible team record(s) returned by Atlassian Teamwork Graph.';
+    } catch {
+      status.textContent = 'Teamwork Graph is not available for this installation yet. Confirm administrator consent, then refresh.';
+    } finally {
+      refresh.disabled = false;
+    }
+  };
+  refresh.addEventListener('click', load);
+  await load();
+}
+
 function setView(nextView) {
   if (!labels[nextView]) return;
   title.textContent = labels[nextView];
@@ -921,6 +1001,7 @@ function setView(nextView) {
   else if (demoOverview) renderDemoOverview();
   else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
+  else if (nextView === 'teamgraph') renderTeamGraphView();
   else if (!isOverview) renderTable(nextView);
 }
 
