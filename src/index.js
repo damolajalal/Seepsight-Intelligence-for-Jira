@@ -11,6 +11,34 @@ import {
 } from './jira-issue.mjs';
 
 const resolver = new Resolver();
+const TEAMWORK_GRAPH_QUERY_KEY = '8a9a7c4e-6946-4228-9fbc-9672afdbc881';
+const TEAMWORK_GRAPH_QUERY = `
+query Seepsight_UserTeams($queryKey: String!) {
+  customQuery(queryKey: $queryKey, first: 25) {
+    edges {
+      node {
+        columns {
+          key
+          value {
+            __typename
+            ... on CypherQueryResultListNode {
+              nodes {
+                id
+                data {
+                  __typename
+                  ... on AtlassianTeam {
+                    id
+                    displayName
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
 const EVIDENCE_IDS = new Set(['purchase-order', 'delivery-confirmation', 'goods-received-note']);
 const SOURCE_TABLE_CHUNK_LIMIT = 120000;
 
@@ -22,6 +50,8 @@ function getReviewKey(context) {
 }
 
 resolver.define('getHealth', async () => createHealthPayload());
+
+resolver.define('getTeamworkGraphTeams', async () => getTeamworkGraphTeams());
 
 resolver.define('getProjectContext', async ({ context }) => ({
   cloudId: context?.cloudId ?? null,
@@ -638,6 +668,28 @@ async function getRovoProjectContext(payload, context) {
     cloudId,
     projectKey
   };
+}
+
+
+export async function getTeamworkGraphTeams() {
+  try {
+    const response = await api.asUser().requestTeamworkGraph(TEAMWORK_GRAPH_QUERY, { queryKey: TEAMWORK_GRAPH_QUERY_KEY });
+    if (!response?.ok) return { teams: [], error: 'Teamwork Graph request was not successful. Check administrator consent for this installation.' };
+    const payload = await response.json();
+    if (Array.isArray(payload?.errors) && payload.errors.length) {
+      return { teams: [], error: 'Teamwork Graph could not return team data. Check administrator consent and current-user access.' };
+    }
+    const edges = payload?.data?.customQuery?.edges;
+    const teams = (Array.isArray(edges) ? edges : []).flatMap((edge) => edge?.node?.columns || [])
+      .filter((column) => column?.key === 'teams')
+      .flatMap((column) => column?.value?.nodes || [])
+      .map((node) => node?.data)
+      .filter((team) => team?.__typename === 'AtlassianTeam' && (team.displayName || team.id));
+    const unique = [...new Map(teams.map((team) => [team.id || team.displayName, team])).values()];
+    return { teams: unique.map((team) => ({ id: team.id || null, displayName: team.displayName || 'Atlassian team' })) };
+  } catch {
+    return { teams: [], error: 'Teamwork Graph is not available for this installation yet. Confirm administrator consent, then retry.' };
+  }
 }
 
 export async function getProcurementSummary(payload, context) {
