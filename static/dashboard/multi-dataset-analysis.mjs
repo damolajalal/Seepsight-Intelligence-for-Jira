@@ -279,7 +279,7 @@ function finding(category, title, supplier, reference, evidence, source) {
   return { id: 'MULTI-' + (source.findings.length + 1), category, title, supplier: supplier || 'Unspecified supplier', reference: reference || 'Not supplied', severity: 'Medium', evidence, sourceDataset: source.dataset, sourceRow: source.row || null, status: 'Needs verification' };
 }
 
-export function analyseProcurementDatasets(files) {
+export function analyseProcurementDatasets(files, options = {}) {
   if (!Array.isArray(files) || !files.length) throw new Error('Select at least one procurement dataset.');
   const tables = {}, mappings = {}, warnings = [], datasetSummary = [];
   let totalRows = 0;
@@ -764,15 +764,33 @@ export function analyseProcurementDatasets(files) {
   const orderValues = [...orderValuesByPo.values()];
   const knownOrderValues = orderValues.filter((value) => value.explicitTotal !== null || value.lineAmount > 0);
   const totalOrderValue = knownOrderValues.reduce((sum, value) => sum + (value.explicitTotal ?? value.lineAmount), 0);
-  const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => r.currency).filter(Boolean))];
+  const currencies = [...new Set([...orders, ...invoices, ...payments].map((r) => String(r.currency || '').trim()).filter(Boolean))].sort();
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
+  const currencySummaries = {};
+  if (options.includeCurrencySummaries !== false && currencies.length > 1) {
+    for (const currency of currencies) {
+      const currencyFiles = Object.entries(tables).map(([dataset, rows]) => ({
+        name: dataset + '-' + currency,
+        dataset,
+        records: rows.filter((row) => {
+          const rowCurrency = String(row.currency || '').trim();
+          if (rowCurrency) return rowCurrency === currency;
+          return !['orders', 'invoices', 'payments', 'budgets'].includes(dataset);
+        })
+      })).filter((file) => file.records.length);
+      if (currencyFiles.length) {
+        const scoped = analyseProcurementDatasets(currencyFiles, { includeCurrencySummaries: false });
+        currencySummaries[currency] = scoped.summary;
+      }
+    }
+  }
   return {
     sourceName: files.map((f) => f.name).join(', '), analysedAt: new Date().toISOString(),
     rowCount: totalRows, datasetCount: datasetSummary.length, datasets: datasetSummary,
     canonicalTables: Object.fromEntries(Object.entries(tables).map(([type, rows]) => [type, rows])),
     mappings, findings, suppliers: [...supplierTotals.values()], warnings,
-    summary: { reconciliation, totalOrders: uniquePurchaseOrders.size, ordersWithFinding: affectedPurchaseOrders.size, totalOrderValue: currencies.length > 1 || !knownOrderValues.length ? null : totalOrderValue, purchaseOrdersWithValue: knownOrderValues.length, affectedOrderValue: currencies.length > 1 ? null : affectedOrderValue, ordersWithoutFinding: Math.max(0, uniquePurchaseOrders.size - affectedPurchaseOrders.size), findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, datasets: datasetSummary.length, rows: totalRows },
+    summary: { reconciliation, totalOrders: uniquePurchaseOrders.size, ordersWithFinding: affectedPurchaseOrders.size, totalOrderValue: currencies.length > 1 || !knownOrderValues.length ? null : totalOrderValue, purchaseOrdersWithValue: knownOrderValues.length, affectedOrderValue: currencies.length > 1 ? null : affectedOrderValue, ordersWithoutFinding: Math.max(0, uniquePurchaseOrders.size - affectedPurchaseOrders.size), findings: findings.length, affectedRecords: findings.reduce((sum, item) => sum + item.affectedRecords, 0), highRisk: findings.filter((f) => f.severity === 'High').length, suppliers: new Set([...supplierTotals.values()].map((item) => item.supplier)).size, potentialExposure: currencies.length > 1 ? null : totalExposure, currency: currencies.length === 1 ? currencies[0] : currencies.length > 1 ? 'Multiple currencies' : null, currencies, currencySummaries, datasets: datasetSummary.length, rows: totalRows },
     disclaimer: 'These are evidence-based indicators for human review, not confirmed losses or proof of misconduct. Missing or ambiguous source relationships are not treated as clean evidence.'
   };
 }
