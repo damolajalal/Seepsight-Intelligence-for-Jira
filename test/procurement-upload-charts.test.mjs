@@ -20,11 +20,11 @@ test('demo and company analysis share time, supplier, commodity and delivery-del
   assert.match(dashboard, /Supplier spend by month/);
   assert.match(dashboard, /supplierMonthly/);
   assert.match(dashboard, /demoAnalysis\.procurementCharts = buildProcurementCharts/);
-  assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts\)/);
+  assert.match(dashboard, /renderProcurementCharts\(secondaryView, analysis\.procurementCharts\)/);
   assert.match(dashboard, /commodityMonthly/);
   assert.match(dashboard, /Late deliveries by purchase month/);
   assert.ok(dashboard.includes('analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables)'));
-  assert.match(dashboard, /renderProcurementCharts\(secondaryView, analysis\.procurementCharts\)/);
+  assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts\)/);
 });
 
 test('uses appropriate chart types, source-currency filtering and one consolidated Jira investigation action', async () => {
