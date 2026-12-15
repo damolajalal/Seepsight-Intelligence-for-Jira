@@ -127,6 +127,8 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: getTeamworkGraphTeams
+      handler: index.getTeamworkGraphTeams
     - key: getProcurementSummary
       handler: index.getProcurementSummary
     - key: searchProcFindings
