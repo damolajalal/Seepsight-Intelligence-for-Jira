@@ -469,16 +469,16 @@ function renderCompanyOverview() {
   const ordersWithFinding = selectedSummary.ordersWithFinding;
   const ordersWithoutFinding = selectedSummary.ordersWithoutFinding;
   const cards = [
-    ['Orders reviewed', totalOrders == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(totalOrders).toLocaleString()],
-    ['Purchase orders with findings', ordersWithFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithFinding).toLocaleString()],
+    ['Orders reviewed', noCurrencySelected ? 'No currency data' : (totalOrders == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(totalOrders).toLocaleString())],
+    ['Purchase orders with findings', noCurrencySelected ? 'No currency data' : (ordersWithFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithFinding).toLocaleString())],
     ['Purchase value reviewed', moneyValue(selectedSummary.totalOrderValue)],
     ['Full value of affected orders', moneyValue(selectedSummary.affectedOrderValue)],
-    ['Orders without finding', ordersWithoutFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithoutFinding).toLocaleString()],
-    ['Findings', Number(selectedSummary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
-    ['Affected records', Number(selectedSummary.affectedRecords ?? 0).toLocaleString()],
-    ['High-risk categories', Number(selectedSummary.highRisk ?? 0).toLocaleString()],
+    ['Orders without finding', noCurrencySelected ? 'No currency data' : (ordersWithoutFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithoutFinding).toLocaleString())],
+    ['Findings', noCurrencySelected ? 'No currency data' : Number(selectedSummary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Affected records', noCurrencySelected ? 'No currency data' : Number(selectedSummary.affectedRecords ?? 0).toLocaleString()],
+    ['High-risk categories', noCurrencySelected ? 'No currency data' : Number(selectedSummary.highRisk ?? 0).toLocaleString()],
     ['Potential exposure', moneyValue(selectedSummary.potentialExposure)],
-    ['Suppliers identified', Number(selectedSummary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
+    ['Suppliers identified', noCurrencySelected ? 'No currency data' : Number(selectedSummary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
