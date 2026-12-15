@@ -1,0 +1,82 @@
+name: Deploy Seepsight Forge production app
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_forge_production:
+        description: "This updates the existing Seepsight app installation on one-atlas-ndvw.atlassian.net. Confirm only after release validation."
+        required: true
+        type: choice
+        options:
+          - "I CONFIRM PRODUCTION UPDATE"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seepsight-forge-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - name: Enforce explicit production confirmation
+        shell: bash
+        env:
+          CONFIRM_PRODUCTION: ${{ inputs.confirm_forge_production }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Production deployment is allowed from main only."
+            exit 1
+          fi
+          if [[ "$CONFIRM_PRODUCTION" != "I CONFIRM PRODUCTION UPDATE" ]]; then
+            echo "Explicit production confirmation is required."
+            exit 1
+          fi
+
+      - name: Check out validated main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Verify Forge credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in FORGE_EMAIL FORGE_API_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} )); then
+            printf 'Production deployment blocked. Configure GitHub Actions secrets: %s\\n' "${missing[*]}"
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Forge app dependencies
+        run: npm install
+
+      - name: Run release tests
+        run: npm test
+
+      - name: Build production Custom UI resources
+        run: npm run build:ui
+
+      - name: Disable Forge CLI analytics prompt
+        run: npx forge settings set usage-analytics false
+
+      - name: Deploy Forge app to production environment
+        run: npx forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE
+
+      - name: Upgrade the existing One Atlas Jira installation
+        run: npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product Jira --environment production --non-interactive --confirm-scopes
