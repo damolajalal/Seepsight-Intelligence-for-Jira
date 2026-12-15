@@ -491,19 +491,24 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
   if (!analysisKey || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) {
     return { success: false, error: 'Open Seepsight from a valid Jira project before creating an investigation.' };
   }
+  let idempotencyKey = null;
+  let analysisId = '';
+  let findingCount = 0;
+  let createdIssueKey = null;
   try {
     const saved = await kvs.get(analysisKey);
     if (!saved?.analysis) return { success: false, error: 'No saved Company procurement analysis exists in this Jira project.' };
-    const analysisId = String(saved.analysis.analysedAt || saved.updatedAt || '');
+    analysisId = String(saved.analysis.analysedAt || saved.updatedAt || '');
     if (!analysisId || String(payload?.analysisId || '') !== analysisId) {
       return { success: false, error: 'The displayed analysis is out of date. Refresh the Company workspace and try again.' };
     }
     const totalFindings = Number(saved.findingCount ?? saved.analysis.findings?.length ?? 0);
+    findingCount = totalFindings;
     if (!Number.isInteger(totalFindings) || totalFindings < 1) {
       return { success: false, error: 'There are no saved Company findings to investigate.' };
     }
     const cloudId = context?.cloudId || context?.context?.cloudId;
-    const idempotencyKey = cloudId
+    idempotencyKey = cloudId
       ? `procurement-investigation:${cloudId}:${projectKey}:${analysisId}`
       : null;
     if (idempotencyKey) {
@@ -594,9 +599,18 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
       if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
       return { success: false, error: 'Jira did not return a valid investigation issue reference.' };
     }
+    createdIssueKey = created.key;
     if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'created', issueKey: created.key, analysisId, findingCount: totalFindings, createdAt: new Date().toISOString() });
     return { success: true, issueKey: created.key, findingCount: totalFindings, message: `All ${totalFindings} findings were consolidated into ${created.key}.` };
   } catch {
+    if (idempotencyKey) {
+      try {
+        await kvs.set(idempotencyKey, createdIssueKey
+          ? { status: 'created', issueKey: createdIssueKey, analysisId, findingCount, createdAt: new Date().toISOString() }
+          : { status: 'failed', analysisId });
+      } catch { /* Preserve the primary Jira result if the idempotency marker cannot be updated. */ }
+    }
+    if (createdIssueKey) return { success: true, issueKey: createdIssueKey, findingCount, message: `All ${findingCount} findings were consolidated into ${createdIssueKey}.` };
     return { success: false, error: 'The consolidated Jira investigation could not be created. Refresh the workspace and try again.' };
   }
 }
