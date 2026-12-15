@@ -18,9 +18,15 @@ rovoButton?.addEventListener('click', async () => {
   try {
     const projectKey = String(activeProjectKey || '').trim();
     const projectInstruction = projectKey ? ` The current Jira project key is ${projectKey}; pass projectKey: ${projectKey} to every Seepsight action.` : ' Retrieve the current Jira project key from the Jira context before calling any Seepsight action; never guess it.';
-    const prompt = (currentAnalysis
+    const selectedWorkspace = activeWorkspace === 'company' ? 'company' : 'demo';
+    const workspaceInstruction = selectedWorkspace === 'company'
+      ? ' The selected workspace is COMPANY. For every Seepsight analysis or findings action, pass workspace: company. Use only uploaded and saved Company data from this Jira project. Do not reuse Demo findings, suppliers, amounts, dates, records or claims as Company evidence.'
+      : ' The selected workspace is DEMO. For every Seepsight analysis or findings action, pass workspace: demo. Use synthetic examples only and label every result as synthetic. Do not describe Demo findings, suppliers, amounts, dates or records as Company facts.';
+    const prompt = (selectedWorkspace === 'company' && currentAnalysis
       ? 'Review the latest saved Seepsight procurement analysis in this Jira project. Summarise the highest-priority evidence-based findings, missing data and recommended verification steps.'
-      : 'Help me begin a procurement review in this Jira project. Explain how to upload the procurement datasets and what evidence you can review once analysis is saved.') + projectInstruction;
+      : selectedWorkspace === 'demo'
+        ? 'We are exploring the synthetic Seepsight Demo. Explain the sample procurement findings and demonstrate how the workflow works without treating examples as real company data.'
+        : 'The Company workspace is selected but no saved Company analysis is available. Explain how to upload and analyse the company procurement datasets; do not fall back to Demo records.') + workspaceInstruction + projectInstruction;
     await rovo.open({ type: 'forge', agentName: 'Seepsight Procurement', agentKey: 'seepsight-procurement-agent', prompt });
   } catch (error) {
     notify(error?.message || 'Could not open the Seepsight Rovo agent.');
