@@ -265,7 +265,7 @@ function mapRows(type, records) {
   const headers = [...new Set(records.flatMap((row) => Object.keys(row || {})))];
   const mapped = {};
   for (const [field, candidates] of Object.entries(aliases)) {
-    const match = headers.find((header) => candidates.includes(norm(header)));
+    const match = headers.find((header) => candidates.includes(norm(header)) || norm(header) === norm(field));
     if (match) mapped[field] = match;
   }
   return {
@@ -768,7 +768,7 @@ export function analyseProcurementDatasets(files, options = {}) {
   const totalExposure = [...exposureByInvoice.values()].reduce((sum, item) => sum + item.amount, 0);
   if (currencies.length > 1 && totalExposure > 0) warnings.push('Potential exposure is not consolidated because the uploaded records contain multiple currencies.');
   const currencySummaries = {};
-  if (options.includeCurrencySummaries !== false && currencies.length > 1) {
+  if (options.includeCurrencySummaries !== false && currencies.length > 0) {
     for (const currency of currencies) {
       const currencyFiles = Object.entries(tables).map(([dataset, rows]) => ({
         name: dataset + '-' + currency,
