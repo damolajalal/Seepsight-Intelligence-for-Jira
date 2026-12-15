@@ -237,8 +237,8 @@ test('Rovo assistant is explicitly scoped to the selected workspace and separate
 
 
 test('Teamwork Graph page executes only the registered read-only query for the current user', async () => {
-  const [manifest, app, html, fixture] = await Promise.all([
-    read('../manifest.yml'), read('../static/dashboard/app.js'),
+  const [manifest, app, source, html, fixture] = await Promise.all([
+    read('../manifest.yml'), read('../static/dashboard/app.js'), read('../src/index.js'),
     read('../static/dashboard/index.html'), read('./fixtures/forge-bridge.mjs')
   ]);
   assert.match(manifest, /read:graph:user:atlassian/);
