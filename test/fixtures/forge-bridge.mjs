@@ -16,6 +16,7 @@ export const view = {
 
 export async function invoke(resolverName, payload = {}) {
   if (resolverName === 'listAccessibleProjects') return { projects: [{ key: 'DEMO', name: 'Demo Project' }, { key: 'PROC', name: 'Procurement' }] };
+  if (resolverName === 'getTeamworkGraphTeams') return dashboardState === 'teamgraph-failure' ? { teams: [], error: 'Teamwork Graph permission required.' } : { teams: [{ id: 'ari:cloud:identity::team/demo-team', displayName: 'Procurement Operations' }] };
   if (resolverName === 'getHealth') {
     if (dashboardState === 'health-failure') throw new Error('SIMULATED_HEALTH_FAILURE_SECRET');
     if (dashboardState === 'health-warning') return { status: 'unavailable' };
@@ -119,31 +120,3 @@ export const rovo = {
   async open(payload) { globalThis.__lastRovoPayload = payload; }
 };
 
-export async function requestTeamworkGraph(query, variables = {}) {
-  globalThis.__lastTeamworkGraphRequest = { query, variables };
-  if (dashboardState === 'teamgraph-failure') return { errors: [{ message: 'Simulated Teamwork Graph failure' }] };
-  return {
-    data: {
-      customQuery: {
-        edges: [{
-          node: {
-            columns: [{
-              key: 'teams',
-              value: {
-                __typename: 'CypherQueryResultListNode',
-                nodes: [{
-                  id: 'ari:cloud:identity::team/demo-team',
-                  data: {
-                    __typename: 'AtlassianTeam',
-                    id: 'ari:cloud:identity::team/demo-team',
-                    displayName: 'Procurement Operations'
-                  }
-                }]
-              }
-            }]
-          }
-        }]
-      }
-    }
-  };
-}
