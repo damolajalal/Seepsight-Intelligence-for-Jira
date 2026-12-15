@@ -161,3 +161,5 @@ permissions:
     - read:jira-user
     - write:jira-work
     - storage:app
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
