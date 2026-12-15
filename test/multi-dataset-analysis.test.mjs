@@ -403,3 +403,14 @@ test('calculates financial summaries separately for each source currency without
   assert.equal(result.summary.currencySummaries.NGN.currency, 'NGN');
   assert.equal(result.summary.currencySummaries.USD.currency, 'USD');
 });
+
+test('recalculates currency totals from previously saved canonical source-table rows', () => {
+  const result = analyseProcurementDatasets([
+    { name: 'orders', dataset: 'orders', records: [
+      { poId: 'NG-1', supplier: 'Acme', total: 125, currency: 'NGN' },
+      { poId: 'US-1', supplier: 'Beta', total: 250, currency: 'USD' }
+    ] }
+  ]);
+  assert.equal(result.summary.currencySummaries.NGN.totalOrderValue, 125);
+  assert.equal(result.summary.currencySummaries.USD.totalOrderValue, 250);
+});
