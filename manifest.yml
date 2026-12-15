@@ -49,7 +49,7 @@ modules:
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the analysis for the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.
+      description: 'Retrieve the analysis for the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.'
       inputs:
         projectKey:
           title: Current Jira project key
@@ -65,7 +65,7 @@ modules:
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search findings only in the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.
+      description: 'Search findings only in the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.'
       inputs:
         projectKey:
           title: Current Jira project key
