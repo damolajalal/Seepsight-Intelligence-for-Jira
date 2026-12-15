@@ -36,6 +36,7 @@ let workspaceData = { mode: 'preview', linked: false, stale: false, findings: []
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
 let activeProjectKey = null;
+let selectedCompanyCurrency = 'ALL';
 const demoAnalysis = analyseProcurementDatasets(demoProcurementFiles);
 demoAnalysis.sourceName = 'Synthetic Seepsight demo fixture';
 demoAnalysis.analysedAt = '2026-12-14T00:00:00.000Z';
@@ -155,8 +156,9 @@ async function loadCompanySourceTables(analysis) {
 }
 
 
-function buildProcurementCharts(tables = {}) {
-  const orders = Array.isArray(tables.orders) ? tables.orders : [];
+function buildProcurementCharts(tables = {}, currencyFilter = null) {
+  const sourceOrders = Array.isArray(tables.orders) ? tables.orders : [];
+  const orders = currencyFilter ? sourceOrders.filter((row) => String(row.currency || '').trim() === currencyFilter) : sourceOrders;
   const receipts = Array.isArray(tables.receipts) ? tables.receipts : [];
   const monthly = new Map(), supplierSpend = new Map(), supplierMonthly = new Map(), commoditySpend = new Map(), commodityMonthly = new Map(), delayMonths = new Map();
   const poById = new Map();
@@ -242,6 +244,11 @@ function buildProcurementCharts(tables = {}) {
 }
 
 function renderProcurementCharts(host, charts) {
+  if (charts?.currency?.length > 1) {
+    const note = document.createElement('p'); note.className = 'view-note';
+    note.textContent = 'This dataset contains multiple currencies. Select one source currency above to view comparable financial charts; Seepsight does not combine different currencies.';
+    host.append(note); return;
+  }
   if (!charts || !Array.isArray(charts.monthly) || !charts.monthly.length) {
     const note = document.createElement('p'); note.className = 'view-note';
     note.textContent = 'Trend charts need purchase orders with mapped dates and amounts. Other charts appear only when their required fields are available.';
@@ -364,27 +371,47 @@ function renderCompanyOverview() {
   meta.textContent = `${analysis.datasetCount || analysis.datasets?.length || 0} uploaded datasets · ${Number(analysis.rowCount || 0).toLocaleString()} source rows · Analysed ${analysis.analysedAt ? new Date(analysis.analysedAt).toLocaleString() : 'date unavailable'}.`;
   secondaryView.append(meta);
   const summary = analysis.summary || {};
-  const exposure = summary.potentialExposure == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.potentialExposure).toLocaleString()}`.trim();
-  const purchaseValue = summary.totalOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.totalOrderValue).toLocaleString()}`.trim();
+  const currencies = Array.isArray(summary.currencies) ? summary.currencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []);
+  if (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== 'ALL') selectedCompanyCurrency = 'ALL';
+  const currencyControl = document.createElement('div'); currencyControl.className = 'currency-filter';
+  const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
+  currencyLabel.htmlFor = 'company-currency-select';
+  const currencySelect = document.createElement('select'); currencySelect.id = 'company-currency-select'; currencySelect.setAttribute('aria-label', 'Filter company financial figures by source currency');
+  const allOption = document.createElement('option'); allOption.value = 'ALL'; allOption.textContent = currencies.length > 1 ? 'All currencies (no combined totals)' : 'All currencies'; currencySelect.append(allOption);
+  currencies.forEach((currency) => { const option = document.createElement('option'); option.value = currency; option.textContent = currency; currencySelect.append(option); });
+  currencySelect.value = selectedCompanyCurrency;
+  currencySelect.addEventListener('change', () => { selectedCompanyCurrency = currencySelect.value; renderCompanyOverview(); });
+  currencyControl.append(currencyLabel, currencySelect);
+  const currencyHint = document.createElement('span'); currencyHint.className = 'view-note'; currencyHint.textContent = 'Selecting a currency filters financial figures and charts to records carrying that source currency. No exchange-rate conversion is applied.';
+  currencyControl.append(currencyHint); secondaryView.append(currencyControl);
+  const selectedSummary = selectedCompanyCurrency === 'ALL'
+    ? summary
+    : (summary.currencySummaries?.[selectedCompanyCurrency] || (summary.currency === selectedCompanyCurrency ? summary : {}));
+  const displayCurrency = selectedCompanyCurrency === 'ALL' ? (summary.currency === 'Multiple currencies' ? '' : summary.currency || '') : selectedCompanyCurrency;
+  const mixedUnselected = selectedCompanyCurrency === 'ALL' && currencies.length > 1;
+  const moneyValue = (value) => value == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : `${displayCurrency ? displayCurrency + ' ' : ''}${Number(value).toLocaleString()}`;
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
-  const totalOrders = summary.totalOrders ?? summary.reconciliation?.uniquePurchaseOrders;
-  const ordersWithFinding = summary.ordersWithFinding;
-  const ordersWithoutFinding = summary.ordersWithoutFinding;
+  const totalOrders = selectedSummary.totalOrders ?? selectedSummary.reconciliation?.uniquePurchaseOrders;
+  const ordersWithFinding = selectedSummary.ordersWithFinding;
+  const ordersWithoutFinding = selectedSummary.ordersWithoutFinding;
   const cards = [
-    ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
-    ['Purchase orders with findings', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
-    ['Purchase value reviewed', purchaseValue],
-    ['Full value of affected orders', summary.affectedOrderValue == null ? 'Not available' : `${summary.currency || ''} ${Number(summary.affectedOrderValue).toLocaleString()}`.trim()],
-    ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
-    ['Findings', Number(summary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
-    ['Affected records', Number(summary.affectedRecords ?? 0).toLocaleString()],
-    ['High-risk categories', Number(summary.highRisk ?? 0).toLocaleString()],
-    ['Potential exposure', exposure],
-    ['Suppliers identified', Number(summary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
+    ['Orders reviewed', totalOrders == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(totalOrders).toLocaleString()],
+    ['Purchase orders with findings', ordersWithFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithFinding).toLocaleString()],
+    ['Purchase value reviewed', moneyValue(selectedSummary.totalOrderValue)],
+    ['Full value of affected orders', moneyValue(selectedSummary.affectedOrderValue)],
+    ['Orders without finding', ordersWithoutFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithoutFinding).toLocaleString()],
+    ['Findings', Number(selectedSummary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
+    ['Affected records', Number(selectedSummary.affectedRecords ?? 0).toLocaleString()],
+    ['High-risk categories', Number(selectedSummary.highRisk ?? 0).toLocaleString()],
+    ['Potential exposure', moneyValue(selectedSummary.potentialExposure)],
+    ['Suppliers identified', Number(selectedSummary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
-  renderProcurementCharts(secondaryView, analysis.procurementCharts);
+  const selectedCharts = selectedCompanyCurrency === 'ALL'
+    ? analysis.procurementCharts
+    : (analysis.procurementChartsByCurrency?.[selectedCompanyCurrency] || null);
+  renderProcurementCharts(secondaryView, selectedCharts);
   const datasets = document.createElement('p'); datasets.className = 'view-note';
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
@@ -454,6 +481,23 @@ function renderTable(viewName) {
   resultCountNode.className = 'result-count';
   resultCountNode.setAttribute('aria-live', 'polite');
   resultCountNode.textContent = `${rows.length} records`;
+  if (viewName === 'findings' && activeWorkspace === 'company' && currentAnalysis && Number(currentAnalysis.findingCount ?? currentAnalysis.findings?.length ?? 0) > 0) {
+    const sendButton = document.createElement('button');
+    sendButton.className = 'row-action consolidated-investigation-action';
+    sendButton.type = 'button';
+    sendButton.textContent = 'Send consolidated investigation to Jira';
+    sendButton.addEventListener('click', async () => {
+      if (!activeProjectKey) { notify('Select a Jira project before creating an investigation.'); return; }
+      sendButton.disabled = true; sendButton.textContent = 'Creating investigation…';
+      try {
+        const result = await invoke('createConsolidatedInvestigation', { projectKey: activeProjectKey, workspace: 'company', analysisId: currentAnalysis.analysedAt });
+        if (!result?.success) throw new Error(result?.error || 'Jira did not confirm investigation creation.');
+        sendButton.textContent = result.issueKey ? 'Investigation ' + result.issueKey : 'Investigation created';
+        notify(result.existing ? 'This analysis is already linked to Jira issue ' + result.issueKey + '.' : 'All findings consolidated into Jira issue ' + result.issueKey + '.');
+      } catch (error) { sendButton.disabled = false; sendButton.textContent = 'Retry consolidated investigation'; notify(error?.message || 'Could not create the consolidated Jira investigation.'); }
+    });
+    tools.append(sendButton);
+  }
   tools.append(searchInput, resultCountNode);
   panelHead.append(headingGroup, tools);
 
@@ -462,7 +506,7 @@ function renderTable(viewName) {
   const table = document.createElement('table');
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), ...(viewName === 'findings' && !isLive ? ['JIRA ACTION'] : []), 'DETAILS'].forEach((label) => {
+  [...headings, ...(viewName === 'actions' ? ['UPDATE'] : []), 'DETAILS'].forEach((label) => {
     const th = document.createElement('th');
     th.scope = 'col';
     th.textContent = label;
@@ -484,24 +528,6 @@ function renderTable(viewName) {
       }
       tr.append(td);
     });
-    if (viewName === 'findings' && !isLive) {
-      const issueCell = document.createElement('td');
-      const issueButton = document.createElement('button'); issueButton.className = 'row-action'; issueButton.type = 'button';
-      issueButton.textContent = 'Send to Jira'; issueButton.dataset.createIssue = String(index);
-      issueButton.addEventListener('click', async () => {
-        const sourceFindings = activeWorkspace === 'company' ? (currentAnalysis?.findings || []) : demoAnalysis.findings;
-        const finding = sourceFindings[index];
-        if (!activeProjectKey || !finding) { notify('Select the Jira project and choose a valid finding.'); return; }
-        issueButton.disabled = true; issueButton.textContent = 'Creating…';
-        try {
-          const result = await invoke('createFindingIssue', { finding, projectKey: activeProjectKey });
-          if (!result?.success) throw new Error(result?.error || 'Jira did not confirm issue creation.');
-          issueButton.textContent = result.issueKey || 'Created';
-          notify('Finding sent to Jira: ' + (result.issueKey || 'issue created'));
-        } catch (error) { issueButton.disabled = false; issueButton.textContent = 'Retry send'; notify(error?.message || 'Could not send this finding to Jira.'); }
-      });
-      issueCell.append(issueButton); tr.append(issueCell);
-    }
     if (viewName === 'actions') {
       const updateCell = document.createElement('td');
       const completeButton = document.createElement('button');
@@ -1126,6 +1152,8 @@ function renderUploadView() {
         }
       }
       analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables);
+      analysis.procurementChartsByCurrency = Object.fromEntries((analysis.summary?.currencies || []).map((currency) => [currency, buildProcurementCharts(analysis.canonicalTables, currency)]));
+      selectedCompanyCurrency = 'ALL';
       const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
       const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
