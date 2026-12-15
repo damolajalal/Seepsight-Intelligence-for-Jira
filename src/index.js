@@ -508,7 +508,7 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
       : null;
     if (idempotencyKey) {
       const existing = await kvs.get(idempotencyKey);
-      if (existing?.issueKey && /^[A-Z][A-Z0-9_]{0,9}-\\d+$/.test(existing.issueKey)) {
+      if (existing?.issueKey && /^[A-Z][A-Z0-9_]{0,9}-\d+$/.test(existing.issueKey)) {
         return { success: true, issueKey: existing.issueKey, existing: true, findingCount: totalFindings, message: `This analysis is already consolidated in ${existing.issueKey}.` };
       }
       if (existing?.status === 'creating') {
@@ -590,7 +590,7 @@ export async function createConsolidatedProcurementInvestigation(payload, contex
       return { success: false, error: createdResponse.status === 403 ? 'You do not have permission to create Jira issues in this project.' : 'Jira could not create the consolidated investigation.' };
     }
     const created = await createdResponse.json();
-    if (!created?.key || !/^[A-Z][A-Z0-9_]{0,9}-\\d+$/.test(created.key)) {
+    if (!created?.key || !/^[A-Z][A-Z0-9_]{0,9}-\d+$/.test(created.key)) {
       if (idempotencyKey) await kvs.set(idempotencyKey, { status: 'failed', analysisId });
       return { success: false, error: 'Jira did not return a valid investigation issue reference.' };
     }
