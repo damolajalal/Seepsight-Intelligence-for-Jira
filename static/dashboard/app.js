@@ -1,4 +1,4 @@
-import { view, invoke, rovo, requestTeamworkGraph } from '@forge/bridge';
+import { view, invoke, rovo } from '@forge/bridge';
 import { unzipSync } from 'fflate';
 import { parseCsv, parseJsonRecords } from './procurement-analysis.mjs';
 import { analyseProcurementDatasets, classifyProcurementDataset } from './multi-dataset-analysis.mjs';
@@ -903,35 +903,6 @@ function openRecordDetails(viewName, record) {
 }
 
 
-const SEEPSIGHT_TEAMGRAPH_QUERY_KEY = '8a9a7c4e-6946-4228-9fbc-9672afdbc881';
-const SEEPSIGHT_TEAMGRAPH_QUERY = `
-query Seepsight_UserTeams($queryKey: String!) {
-  customQuery(queryKey: $queryKey, first: 25) {
-    edges {
-      node {
-        columns {
-          key
-          value {
-            __typename
-            ... on CypherQueryResultListNode {
-              nodes {
-                id
-                data {
-                  __typename
-                  ... on AtlassianTeam {
-                    id
-                    displayName
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}`;
-
 async function renderTeamGraphView() {
   secondaryView.replaceChildren();
   const heading = document.createElement('div'); heading.className = 'panel-head';
@@ -949,18 +920,12 @@ async function renderTeamGraphView() {
   const load = async () => {
     refresh.disabled = true; status.textContent = 'Loading your team memberships…'; list.replaceChildren();
     try {
-      const result = await requestTeamworkGraph(SEEPSIGHT_TEAMGRAPH_QUERY, { queryKey: SEEPSIGHT_TEAMGRAPH_QUERY_KEY });
-      if (Array.isArray(result?.errors) && result.errors.length) {
-        status.textContent = 'Teamwork Graph could not return the requested data. Check that an administrator has granted the two Teamwork Graph scopes to this installation.';
+      const result = await invoke('getTeamworkGraphTeams');
+      if (result?.error) {
+        status.textContent = result.error;
         return;
       }
-      const edges = result?.data?.customQuery?.edges;
-      const teams = (Array.isArray(edges) ? edges : []).flatMap((edge) => edge?.node?.columns || [])
-        .filter((column) => column?.key === 'teams')
-        .flatMap((column) => column?.value?.nodes || [])
-        .map((node) => node?.data)
-        .filter((team) => team?.__typename === 'AtlassianTeam' && (team.displayName || team.id));
-      const unique = [...new Map(teams.map((team) => [team.id || team.displayName, team])).values()];
+      const unique = Array.isArray(result?.teams) ? result.teams : [];
       if (!unique.length) {
         status.textContent = 'The query ran, but no team records were returned for this user. Team visibility and administrator-granted scopes can affect these results.';
         return;
