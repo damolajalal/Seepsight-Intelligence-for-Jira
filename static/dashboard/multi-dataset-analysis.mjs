@@ -777,7 +777,11 @@ export function analyseProcurementDatasets(files, options = {}) {
           const rowCurrency = String(row.currency || '').trim();
           if (rowCurrency) return rowCurrency === currency;
           return !['orders', 'invoices', 'payments', 'budgets'].includes(dataset);
-        })
+        }).map((row) => Object.fromEntries(
+          Object.entries(DATASETS[dataset].aliases)
+            .filter(([field]) => row[field] !== undefined)
+            .map(([field, aliases]) => [aliases[0], row[field]])
+        ))
       })).filter((file) => file.records.length);
       if (currencyFiles.length) {
         const scoped = analyseProcurementDatasets(currencyFiles, { includeCurrencySummaries: false });
