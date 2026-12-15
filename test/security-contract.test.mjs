@@ -160,11 +160,16 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
 
-test('Rovo keeps synthetic demo retrieval separate from Company evidence and allows labelled Demo investigations', async () => {
+test('Rovo keeps synthetic Demo retrieval separate from Company evidence and supports labelled Demo investigations', async () => {
   const resolver = await read('../src/index.js');
+  const dashboard = await read('../static/dashboard/app.js');
   assert.match(resolver, /workspace: isDemo \? 'demo' : 'company'/);
-  assert.match(resolver, /Demo findings are synthetic\. Jira investigations can only be created from findings in the company workspace\./);
+  assert.match(resolver, /const isDemo = String\(payload\?\.workspace \|\| ''\)\.toLowerCase\(\) === 'demo'/);
   assert.match(resolver, /getSyntheticDemoAnalysis\(\)/);
+  assert.match(resolver, /DEMO — SYNTHETIC SAMPLE DATA — NOT COMPANY EVIDENCE/);
+  assert.match(resolver, /isDemo \? 'demo:' : 'company:'/);
+  assert.match(dashboard, /Send all Demo findings as one Jira investigation/);
+  assert.match(dashboard, /synthetic-demo-v1/);
 });
 
 test('Company findings create one idempotent Jira investigation containing the full saved analysis', async () => {
