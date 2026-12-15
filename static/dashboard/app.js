@@ -152,6 +152,7 @@ async function loadCompanySourceTables(analysis) {
   analysis.analysisTables = tables;
   analysis.analysisTableTotals = totals;
   analysis.sourceTableLoadWarnings = warnings;
+  await ensureCompanyCurrencySummaries(analysis);
   return analysis;
 }
 
@@ -241,6 +242,49 @@ function buildProcurementCharts(tables = {}, currencyFilter = null) {
     commodityMonthly: [...commodityMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
     delays: [...delayMonths.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,value])=>({label,value}))
   };
+}
+
+async function ensureCompanyCurrencySummaries(analysis) {
+  if (!analysis?.summary || Object.prototype.hasOwnProperty.call(analysis.summary, 'currencySummaries')) return;
+  const descriptors = analysis.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
+  try {
+    const tables = {};
+    for (const dataset of Object.keys(descriptors)) {
+      const rows = [];
+      let offset = 0;
+      let total = 0;
+      let pages = 0;
+      do {
+        const page = await invoke('getProcurementDatasetPage', { dataset, offset, limit: 200, projectKey: activeProjectKey });
+        if (page?.error) throw new Error(page.error);
+        const batch = Array.isArray(page?.rows) ? page.rows : [];
+        total = Number(page?.total || 0);
+        if (!batch.length && offset < total) throw new Error('A source dataset page was empty before all rows were loaded.');
+        rows.push(...batch);
+        offset = rows.length;
+        pages += 1;
+      } while (offset < total && pages < 500);
+      if (offset < total) throw new Error('The source dataset is too large to refresh currency summaries safely.');
+      tables[dataset] = rows;
+    }
+    const files = Object.entries(tables)
+      .filter(([, rows]) => rows.length)
+      .map(([dataset, records]) => ({ name: dataset, dataset, records }));
+    if (!files.length) throw new Error('The saved source tables are unavailable for currency recalculation.');
+    const recalculated = analyseProcurementDatasets(files);
+    analysis.summary = {
+      ...analysis.summary,
+      currencies: recalculated.summary.currencies || [],
+      currencySummaries: recalculated.summary.currencySummaries || {}
+    };
+    analysis.procurementCharts = buildProcurementCharts(tables);
+    analysis.procurementChartsByCurrency = Object.fromEntries(
+      (analysis.summary.currencies || []).map((currency) => [currency, buildProcurementCharts(tables, currency)])
+    );
+    analysis.currencySummaryLoadWarning = null;
+  } catch (error) {
+    analysis.currencySummaryLoadWarning = error?.message || 'Currency-specific figures could not be recalculated from the saved source tables.';
+  }
 }
 
 function renderProcurementCharts(host, charts) {
@@ -371,7 +415,10 @@ function renderCompanyOverview() {
   meta.textContent = `${analysis.datasetCount || analysis.datasets?.length || 0} uploaded datasets · ${Number(analysis.rowCount || 0).toLocaleString()} source rows · Analysed ${analysis.analysedAt ? new Date(analysis.analysedAt).toLocaleString() : 'date unavailable'}.`;
   secondaryView.append(meta);
   const summary = analysis.summary || {};
-  const currencies = Array.isArray(summary.currencies) ? summary.currencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []);
+  const tableCurrencies = [...new Set(Object.values(analysis.analysisTables || {}).flatMap((rows) => Array.isArray(rows) ? rows.map((row) => String(row.currency || '').trim()).filter(Boolean) : []))].sort();
+  const currencies = Array.isArray(summary.currencies) && summary.currencies.length
+    ? summary.currencies
+    : (tableCurrencies.length ? tableCurrencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []));
   if (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== 'ALL') selectedCompanyCurrency = 'ALL';
   const currencyControl = document.createElement('div'); currencyControl.className = 'currency-filter';
   const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
@@ -418,6 +465,7 @@ function renderCompanyOverview() {
   const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
   relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Purchase orders with findings”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
   secondaryView.append(relationshipNote);
+  if (analysis.currencySummaryLoadWarning) { const warning = document.createElement('p'); warning.className = 'view-note'; warning.setAttribute('role', 'status'); warning.textContent = 'Currency-specific calculations are not available for this saved analysis yet. ' + analysis.currencySummaryLoadWarning; secondaryView.append(warning); }
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
   (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
