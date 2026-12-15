@@ -42,7 +42,7 @@ let workspaceData = { mode: 'preview', linked: false, stale: false, findings: []
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
 let currentAnalysis = null;
 let activeProjectKey = null;
-let selectedCompanyCurrency = '__NO_CURRENCY__';
+let selectedCompanyCurrency = 'AUTO';
 const demoAnalysis = analyseProcurementDatasets(demoProcurementFiles);
 demoAnalysis.sourceName = 'Synthetic Seepsight demo fixture';
 demoAnalysis.analysedAt = '2026-12-14T00:00:00.000Z';
@@ -445,7 +445,7 @@ function renderCompanyOverview() {
   const currencies = Array.isArray(summary.currencies) && summary.currencies.length
     ? summary.currencies
     : (tableCurrencies.length ? tableCurrencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []));
-  if (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== '__NO_CURRENCY__') selectedCompanyCurrency = currencies[0] || '__NO_CURRENCY__';
+  if (selectedCompanyCurrency === 'AUTO' || (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== '__NO_CURRENCY__')) selectedCompanyCurrency = currencies[0] || '__NO_CURRENCY__';
   const currencyControl = document.createElement('div'); currencyControl.className = 'currency-filter';
   const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
   currencyLabel.htmlFor = 'company-currency-select';
