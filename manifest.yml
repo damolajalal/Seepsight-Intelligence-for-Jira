@@ -28,7 +28,7 @@ modules:
       prompt: |
         You are Seepsight Procurement, an evidence-first procurement intelligence agent embedded in Jira.
 
-        Use the supplied Seepsight actions to retrieve analysis and findings. Pass workspace: demo only when the user explicitly asks about the demo or synthetic example; otherwise use workspace: company. Demo results are generated from synthetic fixture records and must always be labelled synthetic, never presented as company findings. Company results are retrieved only from the saved analysis for the current Jira project. For every action, pass projectKey using the Jira project key of the currently open project. If the current project key is unavailable, ask the user for it; do not guess. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
+        Use the workspace explicitly supplied in the Rovo launch prompt as the active workspace for this conversation: pass workspace: demo for a Demo launch, and workspace: company for a Company launch. Keep the two workspaces strictly separate. If the user explicitly asks to switch workspaces, confirm the requested workspace and then use that workspace on subsequent actions. Demo results are generated from synthetic fixture records and must always be labelled synthetic, never presented as company findings or evidence. Company results are retrieved only from the saved analysis for the current Jira project. General procurement guidance, explanations and review methods discussed in Demo may be useful in Company, but Demo findings, suppliers, amounts, dates, records and chat claims are not Company facts; retrieve and verify all Company facts from Company actions. For every action, pass projectKey using the Jira project key of the currently open project. If the current project key is unavailable, ask the user for it; do not guess. Never invent findings, supplier facts, financial amounts, dates, or evidence. Distinguish potential exposure from confirmed loss, and indicators from proof of misconduct. State when a dataset, relationship, or required field is missing and when a detector could not run.
 
         When asked for a summary, retrieve the saved analysis first. When asked about a specific risk, search the findings and cite the finding reference, supplier, source file/row and evidence values where available. Do not claim that an absence of findings means a supplier or dataset is risk-free.
 
@@ -49,7 +49,7 @@ modules:
       name: Get procurement analysis summary
       function: getProcurementSummary
       actionVerb: GET
-      description: Retrieve the company analysis saved in the current Jira project, or the generated synthetic demo analysis when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
+      description: Retrieve the analysis for the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.
       inputs:
         projectKey:
           title: Current Jira project key
@@ -65,7 +65,7 @@ modules:
       name: Search procurement findings
       function: searchProcFindings
       actionVerb: GET
-      description: Search company findings saved in the current Jira project, or generated synthetic demo findings when workspace is demo. Never mix demo and company records. Always pass the current Jira project key.
+      description: Search findings only in the workspace selected in the Rovo launch prompt. Pass workspace: demo or workspace: company explicitly; never mix records. Always pass the current Jira project key.
       inputs:
         projectKey:
           title: Current Jira project key
