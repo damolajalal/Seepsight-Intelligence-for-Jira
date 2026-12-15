@@ -160,7 +160,7 @@ test('Forge development deployment is independent of the postponed Hub and Cloud
   assert.equal(JSON.parse(packageJson).scripts['deploy:dev'], 'node scripts/deploy-dev.mjs');
 });
 
-test('Rovo keeps synthetic demo retrieval separate and blocks demo-to-company issue creation', async () => {
+test('Rovo keeps synthetic demo retrieval separate from Company evidence and allows labelled Demo investigations', async () => {
   const resolver = await read('../src/index.js');
   assert.match(resolver, /workspace: isDemo \? 'demo' : 'company'/);
   assert.match(resolver, /Demo findings are synthetic\. Jira investigations can only be created from findings in the company workspace\./);
@@ -176,7 +176,7 @@ test('Company findings create one idempotent Jira investigation containing the f
   assert.match(resolver, /procurement-investigation:/);
   assert.match(resolver, /All \$\{totalFindings\} findings were consolidated/);
   assert.match(resolver, /Individual finding issues are disabled/);
-  assert.match(dashboard, /Send all findings as one Jira investigation/);
+  assert.match(dashboard, /Send all findings as one Jira investigation/);\n  assert.match(dashboard, /Send all Demo findings as one Jira investigation/);\n  assert.match(dashboard, /synthetic-demo-v1/);
   assert.match(dashboard, /Send consolidated investigation to Jira/);
   assert.doesNotMatch(dashboard, /invoke\('createFindingIssue'/);
 });
