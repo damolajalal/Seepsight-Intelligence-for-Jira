@@ -450,7 +450,8 @@ function renderCompanyOverview() {
   const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
   currencyLabel.htmlFor = 'company-currency-select';
   const currencySelect = document.createElement('select'); currencySelect.id = 'company-currency-select'; currencySelect.setAttribute('aria-label', 'Filter company financial figures by source currency');
-  currencies.forEach((currency) => { const option = document.createElement('option'); option.value = currency; option.textContent = currency; currencySelect.append(option); });
+  const currencyNames = { NGN: 'NGN — Nigerian Naira', USD: 'USD — US Dollar', GBP: 'GBP — Pound Sterling', EUR: 'EUR — Euro', CAD: 'CAD — Canadian Dollar', AUD: 'AUD — Australian Dollar', GHS: 'GHS — Ghanaian Cedi', KES: 'KES — Kenyan Shilling', ZAR: 'ZAR — South African Rand', INR: 'INR — Indian Rupee', AED: 'AED — UAE Dirham', JPY: 'JPY — Japanese Yen', CNY: 'CNY — Chinese Yuan' };
+  currencies.forEach((currency) => { const option = document.createElement('option'); option.value = currency; option.textContent = currencyNames[String(currency).toUpperCase()] || currency; currencySelect.append(option); });
   const noCurrencyOption = document.createElement('option'); noCurrencyOption.value = '__NO_CURRENCY__'; noCurrencyOption.textContent = 'No currency'; currencySelect.append(noCurrencyOption);
   currencySelect.value = selectedCompanyCurrency;
   currencySelect.addEventListener('change', () => { selectedCompanyCurrency = currencySelect.value; renderCompanyOverview(); });
