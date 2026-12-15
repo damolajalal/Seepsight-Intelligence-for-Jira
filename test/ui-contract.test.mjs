@@ -8,7 +8,7 @@ test('dashboard exposes labelled navigation and current-page state', async () =>
   const html = await read('../static/dashboard/index.html');
   assert.match(html, /<nav class="nav" id="main-navigation" aria-label="Main navigation">/);
   assert.match(html, /data-view="overview" aria-current="page"/);
-  for (const view of ['investigations', 'findings', 'suppliers', 'actions']) {
+  for (const view of ['investigations', 'findings', 'suppliers', 'actions', 'teamgraph']) {
     assert.match(html, new RegExp(`data-view="${view}"`));
   }
 });
@@ -78,7 +78,7 @@ test('dashboard provides keyboard skip navigation and a main landmark target', a
 
 test('dashboard navigation glyphs are hidden from assistive technology', async () => {
   const html = await read('../static/dashboard/index.html');
-  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 7);
+  assert.equal((html.match(/<span aria-hidden="true">/g) || []).length, 8);
 });
 
 test('dashboard record dialog describes its content and focuses a clear close control', async () => {
@@ -233,4 +233,23 @@ test('Rovo assistant is explicitly scoped to the selected workspace and separate
   assert.match(app, /Do not reuse Demo findings, suppliers, amounts, dates, records or claims as Company evidence/);
   assert.match(manifest, /workspace explicitly supplied in the Rovo launch prompt/);
   assert.match(manifest, /Demo findings, suppliers, amounts, dates, records and chat claims are not Company facts/);
+});
+
+
+test('Teamwork Graph page executes only the registered read-only query for the current user', async () => {
+  const [manifest, app, html, fixture] = await Promise.all([
+    read('../manifest.yml'), read('../static/dashboard/app.js'),
+    read('../static/dashboard/index.html'), read('./fixtures/forge-bridge.mjs')
+  ]);
+  assert.match(manifest, /read:graph:user:atlassian/);
+  assert.match(manifest, /read:graph:team:atlassian/);
+  assert.match(app, /8a9a7c4e-6946-4228-9fbc-9672afdbc881/);
+  assert.match(app, /customQuery\(queryKey: \$queryKey, first: 25\)/);
+  assert.match(app, /requestTeamworkGraph\(SEEPSIGHT_TEAMGRAPH_QUERY, \{ queryKey: SEEPSIGHT_TEAMGRAPH_QUERY_KEY \}\)/);
+  assert.match(app, /CypherQueryResultListNode/);
+  assert.match(app, /AtlassianTeam/);
+  assert.match(app, /administrator has granted the two Teamwork Graph scopes/);
+  assert.match(html, /data-view="teamgraph"/);
+  assert.match(fixture, /export async function requestTeamworkGraph/);
+  assert.doesNotMatch(app, /cypherQuery\s*\(/);
 });
