@@ -233,3 +233,5 @@ th{color:var(--sp-muted);border-color:var(--sp-border)}td{color:#5F7078;border-c
 .currency-filter select{min-width:150px;padding:8px 10px;border:1px solid #cfd8cf;border-radius:7px;background:#fff;color:#26352d;font:inherit;font-size:12px}
 .currency-filter .view-note{flex-basis:100%;margin:0}
 .consolidated-investigation-action{white-space:normal;max-width:260px}
+
+.teamgraph-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px}.teamgraph-card{display:grid;gap:7px;padding:14px;background:#f7f8f6;border:1px solid #e1e5df;border-radius:10px;min-width:0}.teamgraph-card strong{color:#26352d;font-size:12px}.teamgraph-card small{color:#65736a;font-size:9px;overflow-wrap:anywhere}.upload-submit:disabled{opacity:.55;cursor:wait}

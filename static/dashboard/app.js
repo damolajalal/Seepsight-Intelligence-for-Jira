@@ -39,7 +39,7 @@ const overviewNodes = [...document.querySelectorAll('.metrics,.content-grid,.tab
 let dialogOpener = null;
 let dialogFallbackFocus = null;
 let workspaceData = { mode: 'preview', linked: false, stale: false, findings: [], analysisTables: {}, analysisContext: {}, syncedAt: null, companyName: null, hasSnapshot: false };
-const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions' };
+const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions', teamgraph: 'Teamwork Graph' };
 let currentAnalysis = null;
 let activeProjectKey = null;
 let selectedCompanyCurrency = 'AUTO';
@@ -902,6 +902,51 @@ function openRecordDetails(viewName, record) {
   else titleNode.focus();
 }
 
+
+async function renderTeamGraphView() {
+  secondaryView.replaceChildren();
+  const heading = document.createElement('div'); heading.className = 'panel-head';
+  const group = document.createElement('div');
+  const eyebrow = document.createElement('span'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'ATLASSIAN TEAMWORK GRAPH';
+  const titleNode = document.createElement('h2'); titleNode.textContent = 'Your Atlassian teams';
+  group.append(eyebrow, titleNode); heading.append(group); secondaryView.append(heading);
+  const intro = document.createElement('p'); intro.className = 'view-note';
+  intro.textContent = 'Read-only team context retrieved from Atlassian Teamwork Graph for the signed-in user. Results follow the current user’s Atlassian permissions.';
+  secondaryView.append(intro);
+  const status = document.createElement('p'); status.className = 'view-note'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  status.textContent = 'Loading your team memberships…'; secondaryView.append(status);
+  const list = document.createElement('div'); list.className = 'teamgraph-list'; secondaryView.append(list);
+  const refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'upload-submit'; refresh.textContent = 'Refresh team data'; secondaryView.append(refresh);
+  const load = async () => {
+    refresh.disabled = true; status.textContent = 'Loading your team memberships…'; list.replaceChildren();
+    try {
+      const result = await invoke('getTeamworkGraphTeams');
+      if (result?.error) {
+        status.textContent = result.error;
+        return;
+      }
+      const unique = Array.isArray(result?.teams) ? result.teams : [];
+      if (!unique.length) {
+        status.textContent = 'The query ran, but no team records were returned for this user. Team visibility and administrator-granted scopes can affect these results.';
+        return;
+      }
+      unique.forEach((team) => {
+        const card = document.createElement('article'); card.className = 'teamgraph-card';
+        const name = document.createElement('strong'); name.textContent = team.displayName || 'Atlassian team';
+        const id = document.createElement('small'); id.textContent = team.id || 'Team identifier unavailable';
+        card.append(name, id); list.append(card);
+      });
+      status.textContent = unique.length + ' accessible team record(s) returned by Atlassian Teamwork Graph.';
+    } catch {
+      status.textContent = 'Teamwork Graph is not available for this installation yet. Confirm administrator consent, then refresh.';
+    } finally {
+      refresh.disabled = false;
+    }
+  };
+  refresh.addEventListener('click', load);
+  await load();
+}
+
 function setView(nextView) {
   if (!labels[nextView]) return;
   title.textContent = labels[nextView];
@@ -921,6 +966,7 @@ function setView(nextView) {
   else if (demoOverview) renderDemoOverview();
   else if (liveOverview) renderLiveOverview();
   else if (nextView === 'analysis') renderUploadView();
+  else if (nextView === 'teamgraph') renderTeamGraphView();
   else if (!isOverview) renderTable(nextView);
 }
 

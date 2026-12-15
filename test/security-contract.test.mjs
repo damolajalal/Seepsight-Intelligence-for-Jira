@@ -8,7 +8,7 @@ test('Forge manifest requests only scopes required by implemented Jira features'
   const manifest = await read('../manifest.yml');
   const scopeBlock = manifest.match(/permissions:\s*\n\s+scopes:([\s\S]*?)(?:\n\S|$)/)?.[1] ?? '';
   const scopes = [...scopeBlock.matchAll(/^\s+-\s+([^\s#]+)/gm)].map((match) => match[1]);
-  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app']);
+  assert.deepEqual(scopes, ['read:jira-work', 'read:jira-user', 'write:jira-work', 'storage:app', 'read:graph:user:atlassian', 'read:graph:team:atlassian']);
   assert.doesNotMatch(scopeBlock, /manage:jira|delete:/i);
 });
 
@@ -186,4 +186,16 @@ test('Company findings create one idempotent Jira investigation containing the f
   assert.match(dashboard, /synthetic-demo-v1/);
   assert.match(dashboard, /Send consolidated investigation to Jira/);
   assert.doesNotMatch(dashboard, /invoke\('createFindingIssue'/);
+});
+
+
+test('Teamwork Graph resolver executes the persisted query as the current user only', async () => {
+  const [resolver, manifest] = await Promise.all([read('../src/index.js'), read('../manifest.yml')]);
+  assert.match(resolver, /api\.asUser\(\)\.requestTeamworkGraph/);
+  assert.match(resolver, /customQuery\(queryKey: \$queryKey, first: 25\)/);
+  assert.match(resolver, /TEAMWORK_GRAPH_QUERY_KEY/);
+  assert.match(resolver, /resolver\.define\('getTeamworkGraphTeams'/);
+  assert.match(manifest, /key: resolver/);
+  assert.doesNotMatch(resolver, /api\.asApp\(\)\.requestTeamworkGraph/);
+  assert.doesNotMatch(resolver, /cypherQuery\s*\(/);
 });

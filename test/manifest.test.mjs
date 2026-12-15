@@ -74,3 +74,14 @@ test('Forge manifest exposes Seepsight in Jira Apps and retains its project page
   assert.equal(projectPages[0].key, 'seepsight-project-page');
   assert.ok(manifest.modules.function.some((item) => item.key === 'resolver' && item.handler === 'index.handler'));
 });
+
+test('Forge manifest exposes safe read-only procurement tools through native Rovo MCP', () => {
+  const [mcp] = manifest.modules['rovo:mcp'];
+  assert.equal(mcp.key, 'seepsight-procurement-mcp');
+  assert.equal(mcp.name, 'Seepsight Procurement MCP');
+  assert.deepEqual(mcp.tools, ['get-procurement-summary', 'search-procurement-findings']);
+  assert.ok(!mcp.tools.includes('create-procurement-investigation'));
+  assert.equal(manifest.app.rovo.tag, 'seep');
+  assert.ok(manifest.app.rovo.description.length <= 100);
+  assert.ok(manifest.app.rovo.keywords.join('').length <= 50);
+});

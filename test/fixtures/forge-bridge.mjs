@@ -16,6 +16,7 @@ export const view = {
 
 export async function invoke(resolverName, payload = {}) {
   if (resolverName === 'listAccessibleProjects') return { projects: [{ key: 'DEMO', name: 'Demo Project' }, { key: 'PROC', name: 'Procurement' }] };
+  if (resolverName === 'getTeamworkGraphTeams') return dashboardState === 'teamgraph-failure' ? { teams: [], error: 'Teamwork Graph permission required.' } : { teams: [{ id: 'ari:cloud:identity::team/demo-team', displayName: 'Procurement Operations' }] };
   if (resolverName === 'getHealth') {
     if (dashboardState === 'health-failure') throw new Error('SIMULATED_HEALTH_FAILURE_SECRET');
     if (dashboardState === 'health-warning') return { status: 'unavailable' };
@@ -118,3 +119,4 @@ export const rovo = {
   async isEnabled() { return true; },
   async open(payload) { globalThis.__lastRovoPayload = payload; }
 };
+
