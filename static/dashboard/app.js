@@ -465,7 +465,7 @@ function renderCompanyOverview() {
   const displayCurrency = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__' ? '' : selectedCompanyCurrency;
   const mixedUnselected = false;
   const noCurrencySelected = selectedCompanyCurrency === '__NO_CURRENCY__';
-  const moneyValue = (value) => value == null ? (noCurrencySelected ? 'No currency amount' : (mixedUnselected ? 'Select a currency' : 'Not available')) : `${displayCurrency ? displayCurrency + ' ' : ''}${Number(value).toLocaleString()}`;
+  const moneyValue = (value) => value == null ? 'Not available' : `${displayCurrency ? displayCurrency + ' ' : ''}${Number(value).toLocaleString()}`;
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const totalOrders = selectedSummary.totalOrders ?? selectedSummary.reconciliation?.uniquePurchaseOrders;
   const ordersWithFinding = selectedSummary.ordersWithFinding;
@@ -480,7 +480,7 @@ function renderCompanyOverview() {
     ['Affected records', Number(selectedSummary.affectedRecords ?? 0).toLocaleString()],
     ['High-risk categories', Number(selectedSummary.highRisk ?? 0).toLocaleString()],
     ['Potential exposure', moneyValue(selectedSummary.potentialExposure)],
-    ['Suppliers identified', noCurrencySelected ? 'No currency data' : Number(selectedSummary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
+    ['Suppliers identified', Number(selectedSummary.suppliers ?? analysis.suppliers?.length ?? 0).toLocaleString()]
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
