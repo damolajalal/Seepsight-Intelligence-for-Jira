@@ -199,3 +199,28 @@ test('Teamwork Graph resolver executes the persisted query as the current user o
   assert.doesNotMatch(resolver, /api\.asApp\(\)\.requestTeamworkGraph/);
   assert.doesNotMatch(resolver, /cypherQuery\s*\(/);
 });
+
+
+test('Jira project discovery paginates beyond the first 100 projects', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /while \(!isLast && pages < 100\)/);
+  assert.match(resolver, /startAt=\$\{startAt\}&maxResults=100/);
+  assert.match(resolver, /startAt \+= values\.length/);
+  assert.match(resolver, /projects\.set\(project\.key/);
+});
+
+test('Global Seepsight keeps project selection optional and exposes the project picker', async () => {
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /invoke\('listAccessibleProjects'\)/);
+  assert.match(dashboard, /projectSelect\.hidden = false/);
+  assert.match(dashboard, /No project selected · Demo remains available/);
+  assert.match(dashboard, /Demo workspace remains available without selecting a Jira project/);
+});
+
+test('Currency filters with no matching transactions show zero metrics instead of unavailable values', async () => {
+  const dashboard = await read('../static/dashboard/app.js');
+  assert.match(dashboard, /hasSelectedCurrencyTransactions/);
+  assert.match(dashboard, /totalOrders: 0, ordersWithFinding: 0, ordersWithoutFinding: 0/);
+  assert.match(dashboard, /No \\u005c\$\{selectedCompanyCurrency\} transactions were found in this dataset/);
+  assert.match(dashboard, /expectedCurrencies\.every\(\(currency\) => Object\.prototype\.hasOwnProperty\.call\(existingSummaries, currency\)\)/);
+});
