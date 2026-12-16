@@ -13,7 +13,7 @@ test('global workspace lists accessible Jira projects and never silently chooses
   assert.match(resolver, /\/rest\/api\/3\/project\/search/);
   assert.match(dashboard, /invoke\('listAccessibleProjects'\)/);
   assert.match(dashboard, /placeholder\.value = ''/);
-  assert.match(dashboard, /projectSelect\.value = ''/);
+  assert.match(dashboard, /projectSelect\.value = activeProjectKey && projects\.some\(\(item\) => item\.key === activeProjectKey\)/);
 });
 
 test('company procurement resolvers validate selected project access and scope all storage keys', async () => {
