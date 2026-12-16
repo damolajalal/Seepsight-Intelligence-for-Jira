@@ -454,13 +454,14 @@ function renderCompanyOverview() {
     : (tableCurrencies.length ? tableCurrencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []));
   const currencyNames = { NGN: 'NGN — Nigerian Naira', USD: 'USD — US Dollar', GBP: 'GBP — Pound Sterling', EUR: 'EUR — Euro', CAD: 'CAD — Canadian Dollar', AUD: 'AUD — Australian Dollar', GHS: 'GHS — Ghanaian Cedi', KES: 'KES — Kenyan Shilling', ZAR: 'ZAR — South African Rand', INR: 'INR — Indian Rupee', AED: 'AED — UAE Dirham', JPY: 'JPY — Japanese Yen', CNY: 'CNY — Chinese Yuan', CHF: 'CHF — Swiss Franc', SGD: 'SGD — Singapore Dollar', HKD: 'HKD — Hong Kong Dollar', NZD: 'NZD — New Zealand Dollar', MXN: 'MXN — Mexican Peso', BRL: 'BRL — Brazilian Real', SAR: 'SAR — Saudi Riyal', QAR: 'QAR — Qatari Riyal', EGP: 'EGP — Egyptian Pound', MAD: 'MAD — Moroccan Dirham', XOF: 'XOF — West African CFA Franc', XAF: 'XAF — Central African CFA Franc', UGX: 'UGX — Ugandan Shilling', TZS: 'TZS — Tanzanian Shilling', RWF: 'RWF — Rwandan Franc', ETB: 'ETB — Ethiopian Birr', PKR: 'PKR — Pakistani Rupee', BDT: 'BDT — Bangladeshi Taka', LKR: 'LKR — Sri Lankan Rupee', MYR: 'MYR — Malaysian Ringgit', THB: 'THB — Thai Baht', PHP: 'PHP — Philippine Peso', IDR: 'IDR — Indonesian Rupiah', KRW: 'KRW — South Korean Won', TWD: 'TWD — Taiwan Dollar', TRY: 'TRY — Turkish Lira', PLN: 'PLN — Polish Złoty', SEK: 'SEK — Swedish Krona', NOK: 'NOK — Norwegian Krone', DKK: 'DKK — Danish Krone', CZK: 'CZK — Czech Koruna', HUF: 'HUF — Hungarian Forint', RON: 'RON — Romanian Leu', UAH: 'UAH — Ukrainian Hryvnia', RUB: 'RUB — Russian Ruble', CLP: 'CLP — Chilean Peso', COP: 'COP — Colombian Peso', ARS: 'ARS — Argentine Peso', PEN: 'PEN — Peruvian Sol', VND: 'VND — Vietnamese Đồng' };
   const currencies = [...new Set([...Object.keys(currencyNames), ...detectedCurrencies])];
-  if (selectedCompanyCurrency === 'AUTO' || (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== '__NO_CURRENCY__')) selectedCompanyCurrency = detectedCurrencies[0] || '__NO_CURRENCY__';
+  if (selectedCompanyCurrency === 'AUTO' || (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== '__NO_CURRENCY__' && selectedCompanyCurrency !== 'ALL')) selectedCompanyCurrency = detectedCurrencies[0] || 'ALL';
   const currencyControl = document.createElement('div'); currencyControl.className = 'currency-filter';
   const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
   currencyLabel.htmlFor = 'company-currency-select';
   const currencySelect = document.createElement('select'); currencySelect.id = 'company-currency-select'; currencySelect.setAttribute('aria-label', 'Filter company financial figures by source currency');
+  const allCurrenciesOption = document.createElement('option'); allCurrenciesOption.value = 'ALL'; allCurrenciesOption.textContent = 'All source currencies'; currencySelect.append(allCurrenciesOption);
   currencies.forEach((currency) => { const option = document.createElement('option'); option.value = currency; option.textContent = currencyNames[String(currency).toUpperCase()] || currency; currencySelect.append(option); });
-  const noCurrencyOption = document.createElement('option'); noCurrencyOption.value = '__NO_CURRENCY__'; noCurrencyOption.textContent = 'No currency'; currencySelect.append(noCurrencyOption);
+  const noCurrencyOption = document.createElement('option'); noCurrencyOption.value = '__NO_CURRENCY__'; noCurrencyOption.textContent = 'No currency recorded'; currencySelect.append(noCurrencyOption);
   currencySelect.value = selectedCompanyCurrency;
   currencySelect.addEventListener('change', () => { selectedCompanyCurrency = currencySelect.value; renderCompanyOverview(); });
   currencyControl.append(currencyLabel, currencySelect);
@@ -468,15 +469,14 @@ function renderCompanyOverview() {
   currencyControl.append(currencyHint); secondaryView.append(currencyControl);
   const hasSelectedCurrencyTransactions = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__'
     || detectedCurrencies.includes(selectedCompanyCurrency);
-  const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' || selectedCompanyCurrency === 'ALL'
+  const currencySpecificSummary = summary.currencySummaries?.[selectedCompanyCurrency]
+    || (summary.currency === selectedCompanyCurrency ? summary : null);
+  const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' || selectedCompanyCurrency === 'ALL' || !hasSelectedCurrencyTransactions
     ? summary
-    : (summary.currencySummaries?.[selectedCompanyCurrency]
-      || (summary.currency === selectedCompanyCurrency ? summary : (hasSelectedCurrencyTransactions ? {} : {
-        totalOrders: 0, ordersWithFinding: 0, ordersWithoutFinding: 0,
-        totalOrderValue: 0, affectedOrderValue: 0, findings: 0,
-        affectedRecords: 0, highRisk: 0, potentialExposure: 0, suppliers: 0
-      })));
-  const displayCurrency = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__' ? '' : selectedCompanyCurrency;
+    : (currencySpecificSummary || summary);
+  const displayCurrency = hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__' && currencySpecificSummary
+    ? selectedCompanyCurrency
+    : (detectedCurrencies.length === 1 ? detectedCurrencies[0] : '');
   const mixedUnselected = false;
   const noCurrencySelected = selectedCompanyCurrency === '__NO_CURRENCY__';
   const moneyValue = (value) => value == null ? 'Not available' : `${displayCurrency ? displayCurrency + ' ' : ''}${Number(value).toLocaleString()}`;
@@ -498,18 +498,17 @@ function renderCompanyOverview() {
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
-  const selectedCharts = selectedCompanyCurrency === 'ALL'
+  const selectedCharts = selectedCompanyCurrency === 'ALL' || !hasSelectedCurrencyTransactions
     ? analysis.procurementCharts
-    : (selectedCompanyCurrency === '__NO_CURRENCY__' ? buildProcurementCharts(analysis.analysisTables || analysis.canonicalTables || {}, '__NO_CURRENCY__') : (analysis.procurementChartsByCurrency?.[selectedCompanyCurrency] || null));
+    : (selectedCompanyCurrency === '__NO_CURRENCY__' ? buildProcurementCharts(analysis.analysisTables || analysis.canonicalTables || {}, '__NO_CURRENCY__') : (analysis.procurementChartsByCurrency?.[selectedCompanyCurrency] || analysis.procurementCharts || null));
   if (!hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__') {
     const emptyCurrencyNote = document.createElement('p');
     emptyCurrencyNote.className = 'view-note';
     emptyCurrencyNote.setAttribute('role', 'status');
-    emptyCurrencyNote.textContent = `No ${selectedCompanyCurrency} transactions were found in this dataset. The currency-specific purchase-order and financial metrics above are zero; original transaction values remain unchanged and no exchange-rate conversion is applied.`;
+    emptyCurrencyNote.textContent = `No ${selectedCompanyCurrency} transactions were found. The existing dataset totals, findings, supplier counts and charts remain visible using their original source currencies. No values are relabelled or converted. Select a currency present in the dataset to filter its records.`;
     secondaryView.append(emptyCurrencyNote);
-  } else {
-    renderProcurementCharts(secondaryView, selectedCharts, noCurrencySelected);
   }
+  renderProcurementCharts(secondaryView, selectedCharts, noCurrencySelected);
   const datasets = document.createElement('p'); datasets.className = 'view-note';
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);

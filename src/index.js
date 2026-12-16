@@ -696,10 +696,15 @@ async function getRovoProjectContext(payload, context) {
 export async function getTeamworkGraphTeams() {
   try {
     const response = await api.asUser().requestTeamworkGraph(TEAMWORK_GRAPH_QUERY, { queryKey: TEAMWORK_GRAPH_QUERY_KEY });
-    if (!response?.ok) return { teams: [], error: 'Teamwork Graph request was not successful. Check administrator consent for this installation.' };
+    if (!response?.ok) {
+      if (response?.status === 401 || response?.status === 403) {
+        return { teams: [], error: 'Teamwork Graph access is not authorised for this Jira user or installation. Ask a Jira administrator to review the app permissions and consent, then refresh.' };
+      }
+      return { teams: [], error: 'Teamwork Graph could not be reached (HTTP ' + String(response?.status || 'unknown') + '). Check Atlassian availability and retry.' };
+    }
     const payload = await response.json();
     if (Array.isArray(payload?.errors) && payload.errors.length) {
-      return { teams: [], error: 'Teamwork Graph could not return team data. Check administrator consent and current-user access.' };
+      return { teams: [], error: 'Atlassian rejected the Teamwork Graph query. Check that the required Teamwork Graph permissions are approved and that the signed-in user can view teams.' };
     }
     const edges = payload?.data?.customQuery?.edges;
     const teams = (Array.isArray(edges) ? edges : []).flatMap((edge) => edge?.node?.columns || [])

@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm_forge_production:
-        description: "This updates the existing Seepsight app installation on the primary One Atlas Jira site (one-atlas-ndvw.atlassian.net)."
+        description: "Deploy the shared Seepsight production release for customer installations."
         required: true
         type: choice
         options:
-          - "I CONFIRM PRODUCTION UPDATE"
+          - "I CONFIRM GLOBAL PRODUCTION RELEASE"
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
             echo "Production deployment is allowed from main only."
             exit 1
           fi
-          if [[ "$CONFIRM_PRODUCTION" != "I CONFIRM PRODUCTION UPDATE" ]]; then
+          if [[ "$CONFIRM_PRODUCTION" != "I CONFIRM GLOBAL PRODUCTION RELEASE" ]]; then
             echo "Explicit production confirmation is required."
             exit 1
           fi
@@ -78,5 +78,19 @@ jobs:
       - name: Deploy Forge app to production environment
         run: npx forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE
 
-      - name: Upgrade the existing One Atlas Jira installation
-        run: npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product Jira --environment production --non-interactive --confirm-scopes
+      - name: Record customer-wide release and upgrade guidance
+        shell: bash
+        run: |
+          {
+            echo "## Seepsight production release"
+            echo ""
+            echo "The production deployment updates the shared Forge production environment; it is not tied to a single Jira site."
+            echo ""
+            echo "- Minor versions automatically roll out to installations already on the same major version."
+            echo "- The current major version 4 adds Atlassian Teamwork Graph scopes that were not present in major version 3."
+            echo "- Therefore, existing version 3 customer sites must have their site administrators review and approve the new scopes before upgrading; bulk-upgrade cannot bypass this permission escalation."
+            echo "- New customer installations receive the latest production version through the shared installation link."
+            echo "- For future major changes that do not escalate permissions, use Forge bulk-upgrade and monitor its request status."
+            echo ""
+            echo "No individual customer site is hard-coded into this release workflow."
+          } >> "$GITHUB_STEP_SUMMARY"

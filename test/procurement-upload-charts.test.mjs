@@ -29,7 +29,7 @@ test('demo and company analysis share time, supplier, commodity and delivery-del
 
 test('No currency preserves summary metrics and charts while removing currency labels', async () => {
   const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
-  assert.match(dashboard, /selectedCompanyCurrency === '__NO_CURRENCY__' \|\| selectedCompanyCurrency === 'ALL'\s+\? summary/);
+  assert.match(dashboard, /const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' \\|\\| selectedCompanyCurrency === 'ALL' \\|\\| !hasSelectedCurrencyTransactions\\s+\\? summary/);
   assert.match(dashboard, /currencyFilter && currencyFilter !== '__NO_CURRENCY__' \? sourceOrders\.filter/);
   assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts, noCurrencySelected\)/);
   assert.match(dashboard, /\(!suppressCurrencyLabel && charts\.currency\?\.length === 1/);

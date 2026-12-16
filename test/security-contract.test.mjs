@@ -217,12 +217,22 @@ test('Global Seepsight keeps project selection optional and exposes the project 
   assert.match(dashboard, /Demo workspace remains available without selecting a Jira project/);
 });
 
-test('Currency filters with no matching transactions show zero metrics instead of unavailable values', async () => {
+test('Currency selections never erase existing metrics or relabel source amounts without matching records', async () => {
   const dashboard = await read('../static/dashboard/app.js');
   assert.match(dashboard, /hasSelectedCurrencyTransactions/);
-  assert.match(dashboard, /totalOrders: 0, ordersWithFinding: 0, ordersWithoutFinding: 0/);
-  assert.match(dashboard, /No \$\{selectedCompanyCurrency\} transactions were found in this dataset/);
+  assert.match(dashboard, /selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' \|\| selectedCompanyCurrency === 'ALL' \|\| !hasSelectedCurrencyTransactions\s*\?\s*summary/);
+  assert.match(dashboard, /All source currencies/);
+  assert.match(dashboard, /existing dataset totals, findings, supplier counts and charts remain visible/);
+  assert.match(dashboard, /No values are relabelled or converted/);
   assert.match(dashboard, /expectedCurrencies\.every\(\(currency\) => Object\.prototype\.hasOwnProperty\.call\(existingSummaries, currency\)\)/);
+});
+
+test('Teamwork Graph permission failures are explained and can be retried from the page', async () => {
+  const [dashboard, resolver] = await Promise.all([read('../static/dashboard/app.js'), read('../src/index.js')]);
+  assert.match(dashboard, /refresh\.addEventListener\('click', load\)/);
+  assert.match(dashboard, /invoke\('getTeamworkGraphTeams'\)/);
+  assert.match(resolver, /response\?\.status === 401 \|\| response\?\.status === 403/);
+  assert.match(resolver, /required Teamwork Graph permissions are approved/);
 });
 
 
