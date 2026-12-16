@@ -224,3 +224,12 @@ test('Currency filters with no matching transactions show zero metrics instead o
   assert.match(dashboard, /No \\$\\{selectedCompanyCurrency\\} transactions were found in this dataset/);
   assert.match(dashboard, /expectedCurrencies\.every\(\(currency\) => Object\.prototype\.hasOwnProperty\.call\(existingSummaries, currency\)\)/);
 });
+
+
+test('Explicit project selection overrides the Jira page context for saved analysis lookups', async () => {
+  const resolver = await read('../src/index.js');
+  assert.match(resolver, /const projectKey = context\?\.projectKey \?\? context\?\.extension\?\.project\?\.key/);
+  assert.match(resolver, /const projectKey = requestedProjectKey \|\| contextualProjectKey/);
+  assert.match(resolver, /requestedProjectKey && requestedProjectKey !== contextualProjectKey/);
+  assert.match(resolver, /getAnalysisKey\(\{ \.\.\.context, projectKey \}\)/);
+});
