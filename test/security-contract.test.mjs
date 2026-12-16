@@ -221,6 +221,6 @@ test('Currency filters with no matching transactions show zero metrics instead o
   const dashboard = await read('../static/dashboard/app.js');
   assert.match(dashboard, /hasSelectedCurrencyTransactions/);
   assert.match(dashboard, /totalOrders: 0, ordersWithFinding: 0, ordersWithoutFinding: 0/);
-  assert.match(dashboard, /No \\u005c\$\{selectedCompanyCurrency\} transactions were found in this dataset/);
+  assert.match(dashboard, /No \\$\\{selectedCompanyCurrency\\} transactions were found in this dataset/);
   assert.match(dashboard, /expectedCurrencies\.every\(\(currency\) => Object\.prototype\.hasOwnProperty\.call\(existingSummaries, currency\)\)/);
 });
