@@ -38,7 +38,6 @@ test('No currency preserves summary metrics and charts while removing currency l
   assert.match(dashboard, /NGN: 'NGN — Nigerian Naira'/);
   assert.match(dashboard, /USD: 'USD — US Dollar'/);
 });
-});
 
 test('uses appropriate chart types, source-currency filtering and one consolidated Jira investigation action', async () => {
   const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
