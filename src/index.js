@@ -266,7 +266,7 @@ resolver.define('saveEvidenceReview', async ({ payload, context }) => {
 
 function getAnalysisKey(context) {
   const cloudId = context?.cloudId;
-  const projectKey = context?.extension?.project?.key ?? context?.jira?.projectKey ?? context?.projectKey;
+  const projectKey = context?.projectKey ?? context?.extension?.project?.key ?? context?.jira?.projectKey;
   if (!cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
   return `procurement-analysis:${cloudId}:${projectKey}`;
 }
@@ -274,9 +274,9 @@ function getAnalysisKey(context) {
 async function getAnalysisKeyForRequest(context, payload = {}) {
   const contextualProjectKey = context?.extension?.project?.key;
   const requestedProjectKey = payload?.projectKey;
-  const projectKey = contextualProjectKey || requestedProjectKey || context?.jira?.projectKey || context?.projectKey;
+  const projectKey = requestedProjectKey || contextualProjectKey || context?.jira?.projectKey || context?.projectKey;
   if (!context?.cloudId || !/^[A-Z][A-Z0-9_]{0,9}$/.test(projectKey || '')) return null;
-  if (!contextualProjectKey && requestedProjectKey) {
+  if (requestedProjectKey && requestedProjectKey !== contextualProjectKey) {
     try {
       const response = await api.asUser().requestJira(route`/rest/api/3/project/${requestedProjectKey}`);
       if (!response?.ok) return null;
