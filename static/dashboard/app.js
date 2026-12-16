@@ -469,11 +469,12 @@ function renderCompanyOverview() {
   currencyControl.append(currencyHint); secondaryView.append(currencyControl);
   const hasSelectedCurrencyTransactions = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__'
     || detectedCurrencies.includes(selectedCompanyCurrency);
+  const currencySpecificSummary = summary.currencySummaries?.[selectedCompanyCurrency]
+    || (summary.currency === selectedCompanyCurrency ? summary : null);
   const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' || selectedCompanyCurrency === 'ALL' || !hasSelectedCurrencyTransactions
     ? summary
-    : (summary.currencySummaries?.[selectedCompanyCurrency]
-      || (summary.currency === selectedCompanyCurrency ? summary : summary));
-  const displayCurrency = hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__'
+    : (currencySpecificSummary || summary);
+  const displayCurrency = hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__' && currencySpecificSummary
     ? selectedCompanyCurrency
     : (detectedCurrencies.length === 1 ? detectedCurrencies[0] : '');
   const mixedUnselected = false;
