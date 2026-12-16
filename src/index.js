@@ -61,11 +61,33 @@ resolver.define('getProjectContext', async ({ context }) => ({
 
 resolver.define('listAccessibleProjects', async () => {
   try {
-    const response = await api.asUser().requestJira(route`/rest/api/3/project/search?startAt=0&maxResults=100&orderBy=name`);
-    if (!response?.ok) return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
-    const result = await response.json();
-    const projects = Array.isArray(result?.values) ? result.values : [];
-    return { projects: projects.filter((project) => project?.key && project?.name).map((project) => ({ key: project.key, name: project.name })) };
+    const projects = new Map();
+    let startAt = 0;
+    let pages = 0;
+    let isLast = false;
+    while (!isLast && pages < 100) {
+      const response = await api.asUser().requestJira(
+        route`/rest/api/3/project/search?startAt=${startAt}&maxResults=100&orderBy=name`
+      );
+      if (!response?.ok) {
+        return { projects: [], error: 'Jira projects could not be loaded. Check your project access.' };
+      }
+      const result = await response.json();
+      const values = Array.isArray(result?.values) ? result.values : [];
+      const previousCount = projects.size;
+      values.forEach((project) => {
+        if (project?.key && project?.name) projects.set(project.key, { key: project.key, name: project.name });
+      });
+      pages += 1;
+      isLast = result?.isLast === true || values.length === 0 || projects.size === previousCount;
+      if (!isLast) startAt += values.length;
+    }
+    return {
+      projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      total: projects.size,
+      complete: isLast,
+      error: !isLast ? 'The Jira project list is larger than the supported retrieval limit. Some projects may be missing.' : null
+    };
   } catch {
     return { projects: [], error: 'Jira projects could not be loaded. Please try again.' };
   }
