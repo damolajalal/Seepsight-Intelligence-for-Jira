@@ -1071,9 +1071,14 @@ async function loadContext() {
     const projectSelect = document.getElementById('project-select');
     activeProjectKey = contextProjectKey;
     let projectListWarning = null;
-    const listing = await invoke('listAccessibleProjects');
+    let listing = null;
+    try {
+      listing = await invoke('listAccessibleProjects');
+    } catch {
+      projectListWarning = 'The Jira project list could not be refreshed. Demo remains available without project selection.';
+    }
     const projects = Array.isArray(listing?.projects) ? listing.projects : [];
-    projectListWarning = listing?.error || null;
+    projectListWarning = projectListWarning || listing?.error || null;
     if (projectSelect) {
       projectSelect.replaceChildren();
       const placeholder = document.createElement('option');
