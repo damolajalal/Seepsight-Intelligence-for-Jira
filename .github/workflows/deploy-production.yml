@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm_forge_production:
-        description: "This updates the existing Seepsight app installation on the primary One Atlas Jira site (one-atlas-ndvw.atlassian.net)."
+        description: "Deploy the shared Seepsight production release for customer installations."
         required: true
         type: choice
         options:
-          - "I CONFIRM PRODUCTION UPDATE"
+          - "I CONFIRM GLOBAL PRODUCTION RELEASE"
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
             echo "Production deployment is allowed from main only."
             exit 1
           fi
-          if [[ "$CONFIRM_PRODUCTION" != "I CONFIRM PRODUCTION UPDATE" ]]; then
+          if [[ "$CONFIRM_PRODUCTION" != "I CONFIRM GLOBAL PRODUCTION RELEASE" ]]; then
             echo "Explicit production confirmation is required."
             exit 1
           fi
@@ -78,5 +78,23 @@ jobs:
       - name: Deploy Forge app to production environment
         run: npx forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE
 
-      - name: Upgrade the existing One Atlas Jira installation
-        run: npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product Jira --environment production --non-interactive --confirm-scopes
+      - name: Record customer-wide release and upgrade guidance
+        shell: bash
+        run: |
+          {
+            echo "## Seepsight production release"
+            echo ""
+            echo "The production deployment updates the shared Forge production environment; it is not tied to a single Jira site."
+            echo ""
+            echo "- Minor versions automatically roll out to installations on the same major version."
+            echo "- Eligible major-version upgrades must be started and monitored with the Forge bulk-upgrade CLI."
+            echo "- Major upgrades that add elevated scopes or egress permissions still require each site administrator's approval."
+            echo ""
+            echo "To review and initiate an eligible major-version migration from a trusted Forge CLI session:"
+            echo "`forge version bulk-upgrade start --environment production`"
+            echo ""
+            echo "To monitor progress:"
+            echo "`forge version bulk-upgrade list --environment production`"
+            echo ""
+            echo "No individual customer site is hard-coded into this release workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
