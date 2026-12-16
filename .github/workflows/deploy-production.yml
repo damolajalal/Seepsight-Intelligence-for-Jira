@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_forge_production:
-        description: "This updates the existing Seepsight app installation on damolajalal.atlassian.net only. One Atlas is intentionally not upgraded by this workflow."
+        description: "This updates the existing Seepsight app installation on the primary One Atlas Jira site (one-atlas-ndvw.atlassian.net)."
         required: true
         type: choice
         options:
@@ -78,5 +78,5 @@ jobs:
       - name: Deploy Forge app to production environment
         run: npx forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE SYSTEM_USER_CHANGE_RULE
 
-      - name: Upgrade the existing Damola Jalal Jira installation
-        run: npx forge install --upgrade --site damolajalal.atlassian.net --product Jira --environment production --non-interactive --confirm-scopes
+      - name: Upgrade the existing One Atlas Jira installation
+        run: npx forge install --upgrade --site one-atlas-ndvw.atlassian.net --product Jira --environment production --non-interactive --confirm-scopes

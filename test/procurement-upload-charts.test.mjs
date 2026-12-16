@@ -24,7 +24,19 @@ test('demo and company analysis share time, supplier, commodity and delivery-del
   assert.match(dashboard, /commodityMonthly/);
   assert.match(dashboard, /Late deliveries by purchase month/);
   assert.ok(dashboard.includes('analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables)'));
-  assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts\)/);
+  assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts, noCurrencySelected\)/);
+});
+
+test('No currency preserves summary metrics and charts while removing currency labels', async () => {
+  const dashboard = await readFile(new URL('../static/dashboard/app.js', import.meta.url), 'utf8');
+  assert.match(dashboard, /selectedCompanyCurrency === '__NO_CURRENCY__' \|\| selectedCompanyCurrency === 'ALL'\s+\? summary/);
+  assert.match(dashboard, /currencyFilter && currencyFilter !== '__NO_CURRENCY__' \? sourceOrders\.filter/);
+  assert.match(dashboard, /renderProcurementCharts\(secondaryView, selectedCharts, noCurrencySelected\)/);
+  assert.match(dashboard, /\(!suppressCurrencyLabel && charts\.currency\?\.length === 1/);
+  assert.doesNotMatch(dashboard, /noCurrencySelected \? 'No currency data'/);
+  assert.match(dashboard, /XOF: 'XOF — West African CFA Franc'/);
+  assert.match(dashboard, /NGN: 'NGN — Nigerian Naira'/);
+  assert.match(dashboard, /USD: 'USD — US Dollar'/);
 });
 
 test('uses appropriate chart types, source-currency filtering and one consolidated Jira investigation action', async () => {
