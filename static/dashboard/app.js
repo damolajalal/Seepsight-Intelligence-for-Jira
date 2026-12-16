@@ -251,7 +251,14 @@ function buildProcurementCharts(tables = {}, currencyFilter = null) {
 }
 
 async function ensureCompanyCurrencySummaries(analysis) {
-  if (!analysis?.summary || Object.prototype.hasOwnProperty.call(analysis.summary, 'currencySummaries')) return;
+  if (!analysis?.summary) return;
+  const expectedCurrencies = Array.isArray(analysis.summary.currencies) ? analysis.summary.currencies.filter(Boolean) : [];
+  const existingSummaries = analysis.summary.currencySummaries && typeof analysis.summary.currencySummaries === 'object'
+    ? analysis.summary.currencySummaries
+    : {};
+  const hasEveryCurrency = expectedCurrencies.length > 0
+    && expectedCurrencies.every((currency) => Object.prototype.hasOwnProperty.call(existingSummaries, currency));
+  if (hasEveryCurrency) return;
   const descriptors = analysis.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
   try {
     const tables = {};
@@ -459,9 +466,16 @@ function renderCompanyOverview() {
   currencyControl.append(currencyLabel, currencySelect);
   const currencyHint = document.createElement('span'); currencyHint.className = 'view-note'; currencyHint.textContent = 'Choose a source currency to view matching records. No currency keeps the available figures and charts visible without a currency label. No exchange-rate conversion is applied.';
   currencyControl.append(currencyHint); secondaryView.append(currencyControl);
+  const hasSelectedCurrencyTransactions = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__'
+    || detectedCurrencies.includes(selectedCompanyCurrency);
   const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' || selectedCompanyCurrency === 'ALL'
     ? summary
-    : (summary.currencySummaries?.[selectedCompanyCurrency] || (summary.currency === selectedCompanyCurrency ? summary : {}));
+    : (summary.currencySummaries?.[selectedCompanyCurrency]
+      || (summary.currency === selectedCompanyCurrency ? summary : (hasSelectedCurrencyTransactions ? {} : {
+        totalOrders: 0, ordersWithFinding: 0, ordersWithoutFinding: 0,
+        totalOrderValue: 0, affectedOrderValue: 0, findings: 0,
+        affectedRecords: 0, highRisk: 0, potentialExposure: 0, suppliers: 0
+      })));
   const displayCurrency = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__' ? '' : selectedCompanyCurrency;
   const mixedUnselected = false;
   const noCurrencySelected = selectedCompanyCurrency === '__NO_CURRENCY__';
@@ -487,7 +501,15 @@ function renderCompanyOverview() {
   const selectedCharts = selectedCompanyCurrency === 'ALL'
     ? analysis.procurementCharts
     : (selectedCompanyCurrency === '__NO_CURRENCY__' ? buildProcurementCharts(analysis.analysisTables || analysis.canonicalTables || {}, '__NO_CURRENCY__') : (analysis.procurementChartsByCurrency?.[selectedCompanyCurrency] || null));
-  renderProcurementCharts(secondaryView, selectedCharts, noCurrencySelected);
+  if (!hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__') {
+    const emptyCurrencyNote = document.createElement('p');
+    emptyCurrencyNote.className = 'view-note';
+    emptyCurrencyNote.setAttribute('role', 'status');
+    emptyCurrencyNote.textContent = `No ${selectedCompanyCurrency} transactions were found in this dataset. The currency-specific purchase-order and financial metrics above are zero; original transaction values remain unchanged and no exchange-rate conversion is applied.`;
+    secondaryView.append(emptyCurrencyNote);
+  } else {
+    renderProcurementCharts(secondaryView, selectedCharts, noCurrencySelected);
+  }
   const datasets = document.createElement('p'); datasets.className = 'view-note';
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
@@ -1048,15 +1070,15 @@ async function loadContext() {
     const contextProjectKey = context?.extension?.project?.key || null;
     const projectSelect = document.getElementById('project-select');
     activeProjectKey = contextProjectKey;
-    if (!activeProjectKey) {
-      const listing = await invoke('listAccessibleProjects');
-      const projects = Array.isArray(listing?.projects) ? listing.projects : [];
-      if (!projects.length) throw new Error(listing?.error || 'No accessible Jira projects were returned.');
-      if (!projectSelect) throw new Error('Choose a Jira project before uploading company data.');
+    let projectListWarning = null;
+    const listing = await invoke('listAccessibleProjects');
+    const projects = Array.isArray(listing?.projects) ? listing.projects : [];
+    projectListWarning = listing?.error || null;
+    if (projectSelect) {
       projectSelect.replaceChildren();
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = 'Select a Jira project';
+      placeholder.textContent = 'No project selected · Demo remains available';
       projectSelect.append(placeholder);
       projects.forEach((item) => {
         const option = document.createElement('option');
@@ -1065,15 +1087,18 @@ async function loadContext() {
         projectSelect.append(option);
       });
       projectSelect.hidden = false;
-      projectSelect.value = '';
-      projectChip.textContent = 'Choose a Jira project';
+      projectSelect.value = activeProjectKey && projects.some((item) => item.key === activeProjectKey)
+        ? activeProjectKey
+        : '';
       projectSelect.onchange = async () => {
         activeProjectKey = projectSelect.value || null;
-        projectChip.textContent = activeProjectKey ? `Jira project · ${activeProjectKey}` : 'Choose a Jira project';
-        if (!activeProjectKey) return;
-        const selected = await invoke('getProcurementAnalysis', { projectKey: activeProjectKey });
-        currentAnalysis = selected?.analysis || null;
-        if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
+        projectChip.textContent = activeProjectKey ? `Jira project · ${activeProjectKey}` : 'No Jira project selected · Demo workspace';
+        currentAnalysis = null;
+        if (activeProjectKey) {
+          const selected = await invoke('getProcurementAnalysis', { projectKey: activeProjectKey });
+          currentAnalysis = selected?.analysis || null;
+          if (currentAnalysis?.sourceTables) await loadCompanySourceTables(currentAnalysis);
+        }
         activeWorkspace = currentAnalysis ? 'company' : 'demo';
         const workspaceSwitch = document.getElementById('workspace-switch');
         if (workspaceSwitch) {
@@ -1081,11 +1106,17 @@ async function loadContext() {
           workspaceSwitch.querySelector('option[value="company"]')?.toggleAttribute('disabled', !currentAnalysis);
         }
         setView(document.querySelector('.nav-item.active')?.dataset.view || 'overview');
-        notify(currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project is ready for a company upload.');
+        notify(!activeProjectKey
+          ? 'Demo workspace remains available without selecting a Jira project.'
+          : currentAnalysis ? 'Selected project analysis loaded.' : 'Selected project is ready for a company upload.');
       };
-    } else {
-      if (projectSelect) projectSelect.hidden = true;
+    }
+    if (activeProjectKey && projectSelect && projectSelect.value !== activeProjectKey) {
       projectChip.textContent = `Jira project · ${activeProjectKey}`;
+    } else if (activeProjectKey) {
+      projectChip.textContent = `Jira project · ${activeProjectKey}`;
+    } else {
+      projectChip.textContent = projects.length ? 'Choose a Jira project (optional)' : 'No Jira project selected';
     }
     const saved = activeProjectKey ? await invoke('getProcurementAnalysis', { projectKey: activeProjectKey }) : { analysis: null };
     currentAnalysis = saved?.analysis || null;
@@ -1097,10 +1128,11 @@ async function loadContext() {
     connectionLabel.textContent = 'Jira connected · Native analysis';
     connectionLabel.dataset.state = 'connected';
     const notice = document.querySelector('.notice');
-    if (notice) notice.textContent = 'Jira-native workspace · Procurement files are analysed in this app. External Hub sync is paused.';
+    if (notice) notice.textContent = 'Jira-native workspace · Procurement files are analysed in this app. Project selection is optional for Demo; Company data is saved separately for the selected Jira project.';
     if (currentAnalysis) notify('Your latest saved procurement analysis is ready.');
+    else if (projectListWarning) notify(projectListWarning);
     return true;
-  } catch {
+  } catch (error) {
     connectionLabel.textContent = 'Jira connection unavailable';
     connectionLabel.dataset.state = 'warning';
     return false;
