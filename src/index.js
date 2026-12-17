@@ -13,8 +13,8 @@ import {
 const resolver = new Resolver();
 const TEAMWORK_GRAPH_QUERY_KEY = '8a9a7c4e-6946-4228-9fbc-9672afdbc881';
 const TEAMWORK_GRAPH_QUERY = `
-query Seepsight_UserTeams($queryKey: String!) {
-  customQuery(queryKey: $queryKey, first: 25) {
+query Seepsight_UserTeams($queryKey: String!, $queryParams: CypherRequestParams) {
+  customQuery(queryKey: $queryKey, queryParams: $queryParams, first: 25) {
     edges {
       node {
         columns {
@@ -695,7 +695,21 @@ async function getRovoProjectContext(payload, context) {
 
 export async function getTeamworkGraphTeams() {
   try {
-    const response = await api.asUser().requestTeamworkGraph(TEAMWORK_GRAPH_QUERY, { queryKey: TEAMWORK_GRAPH_QUERY_KEY });
+    // The persisted "Seepsight TeamGraph" query requires the current user's
+    // ARI as its $me parameter. Resolve it from Jira rather than assuming it.
+    const userResponse = await api.asUser().requestJira(route`/rest/api/3/myself`);
+    if (!userResponse?.ok) {
+      return { teams: [], error: 'Could not identify the signed-in Jira user. Check that the app has Jira user-read access, then retry.' };
+    }
+    const currentUser = await userResponse.json();
+    if (!currentUser?.accountId) {
+      return { teams: [], error: 'Jira did not return the signed-in user account ID required by Teamwork Graph.' };
+    }
+    const userAri = `ari:cloud:identity::user/${currentUser.accountId}`;
+    const response = await api.asUser().requestTeamworkGraph(TEAMWORK_GRAPH_QUERY, {
+      queryKey: TEAMWORK_GRAPH_QUERY_KEY,
+      queryParams: { me: userAri }
+    });
     if (!response?.ok) {
       if (response?.status === 401 || response?.status === 403) {
         return { teams: [], error: 'Teamwork Graph access is not authorised for this Jira user or installation. Ask a Jira administrator to review the app permissions and consent, then refresh.' };
@@ -704,7 +718,14 @@ export async function getTeamworkGraphTeams() {
     }
     const payload = await response.json();
     if (Array.isArray(payload?.errors) && payload.errors.length) {
-      return { teams: [], error: 'Atlassian rejected the Teamwork Graph query. Check that the required Teamwork Graph permissions are approved and that the signed-in user can view teams.' };
+      const messages = payload.errors.map((item) => item?.message).filter(Boolean);
+      console.error('Teamwork Graph query errors:', JSON.stringify(payload.errors));
+      return {
+        teams: [],
+        error: messages.length
+          ? `Atlassian rejected the Teamwork Graph query: ${messages[0]}`
+          : 'Atlassian rejected the Teamwork Graph query. Check the app scopes and signed-in user permissions.'
+      };
     }
     const edges = payload?.data?.customQuery?.edges;
     const teams = (Array.isArray(edges) ? edges : []).flatMap((edge) => edge?.node?.columns || [])
