@@ -232,7 +232,8 @@ test('Teamwork Graph permission failures are explained and can be retried from t
   assert.match(dashboard, /refresh\.addEventListener\('click', load\)/);
   assert.match(dashboard, /invoke\('getTeamworkGraphTeams'\)/);
   assert.match(resolver, /response\?\.status === 401 \|\| response\?\.status === 403/);
-  assert.match(resolver, /required Teamwork Graph permissions are approved/);
+  assert.match(resolver, /Teamwork Graph access is not authorised/);
+  assert.match(resolver, /Atlassian rejected the Teamwork Graph query/);
 });
 
 
