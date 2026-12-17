@@ -192,7 +192,9 @@ test('Company findings create one idempotent Jira investigation containing the f
 test('Teamwork Graph resolver executes the persisted query as the current user only', async () => {
   const [resolver, manifest] = await Promise.all([read('../src/index.js'), read('../manifest.yml')]);
   assert.match(resolver, /api\.asUser\(\)\.requestTeamworkGraph/);
-  assert.match(resolver, /customQuery\(queryKey: \$queryKey, first: 25\)/);
+  assert.match(resolver, /customQuery\(queryKey: \$queryKey, queryParams: \$queryParams, first: 25\)/);
+  assert.match(resolver, /queryParams: \{ me: userAri \}/);
+  assert.match(resolver, /ari:cloud:identity::user\/\$\{currentUser\.accountId\}/);
   assert.match(resolver, /TEAMWORK_GRAPH_QUERY_KEY/);
   assert.match(resolver, /resolver\.define\('getTeamworkGraphTeams'/);
   assert.match(manifest, /key: resolver/);
@@ -232,7 +234,8 @@ test('Teamwork Graph permission failures are explained and can be retried from t
   assert.match(dashboard, /refresh\.addEventListener\('click', load\)/);
   assert.match(dashboard, /invoke\('getTeamworkGraphTeams'\)/);
   assert.match(resolver, /response\?\.status === 401 \|\| response\?\.status === 403/);
-  assert.match(resolver, /required Teamwork Graph permissions are approved/);
+  assert.match(resolver, /Teamwork Graph access is not authorised/);
+  assert.match(resolver, /Atlassian rejected the Teamwork Graph query/);
 });
 
 
