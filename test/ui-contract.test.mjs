@@ -244,7 +244,9 @@ test('Teamwork Graph page executes only the registered read-only query for the c
   assert.match(manifest, /read:graph:user:atlassian/);
   assert.match(manifest, /read:graph:team:atlassian/);
   assert.match(source, /8a9a7c4e-6946-4228-9fbc-9672afdbc881/);
-  assert.match(source, /customQuery\(queryKey: \$queryKey, first: 25\)/);
+  assert.match(source, /customQuery\\(queryKey: \\$queryKey, queryParams: \\$queryParams, first: 25\\)/);
+  assert.match(source, /queryParams: \\{ me: userAri \\}/);
+  assert.match(source, /ari:cloud:identity::user\\/\\$\\{currentUser\\.accountId\\}/);
   assert.match(source, /api\.asUser\(\)\.requestTeamworkGraph/);
   assert.match(source, /CypherQueryResultListNode/);
   assert.match(source, /AtlassianTeam/);
