@@ -101,7 +101,7 @@ function appendLiveAnalysisTables(container) {
     const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = (workspaceData.analysisTableTotals?.[name] ?? rows.length) + ' persisted source row(s) · showing ' + rows.length;
     const wrap = document.createElement('div'); wrap.className = 'table-wrap';
     const table = document.createElement('table');
-    const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : []))].slice(0, 8);
+    const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row).filter((column) => !/^currency(?:_code)?$/i.test(column)) : []))].slice(0, 8);
     if (!columns.length) return;
     const thead = document.createElement('thead'); const headRow = document.createElement('tr');
     columns.forEach((column) => { const th = document.createElement('th'); th.textContent = column.replaceAll('_', ' ').toUpperCase(); headRow.append(th); });
