@@ -243,3 +243,18 @@ test('Explicit project selection overrides the Jira page context for saved analy
   assert.match(resolver, /requestedProjectKey && requestedProjectKey !== contextualProjectKey/);
   assert.match(resolver, /getAnalysisKey\(\{ \.\.\.context, projectKey \}\)/);
 });
+
+
+test('All visible Demo surfaces display amounts without currency symbols or currency codes', async () => {
+  const [dashboardHtml, dashboardApp, demoFixture, issuePanelHtml] = await Promise.all([
+    read('../static/dashboard/index.html'),
+    read('../static/dashboard/app.js'),
+    read('../static/dashboard/demo-procurement-fixture.mjs'),
+    read('../static/issue-panel/index.html')
+  ]);
+  for (const surface of [dashboardHtml, dashboardApp, demoFixture, issuePanelHtml]) {
+    assert.doesNotMatch(surface, /₦|NGN/);
+  }
+  assert.match(dashboardApp, /200 × 24,000 = 4,800,000/);
+  assert.match(dashboardHtml, /48\.2M/);
+});
