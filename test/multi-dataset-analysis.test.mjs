@@ -389,28 +389,28 @@ test('maps NGN-suffixed PO amount fields, supplier IDs and short-delivery exposu
   assert.equal(shortDelivery.evidenceRecords[0].evidence.currency, 'NGN');
 });
 
-test('calculates financial summaries separately for each source currency without mixing totals', () => {
+test('displays raw financial totals as numbers without currency-specific partitioning', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders.csv', dataset: 'orders', records: [
       { 'PO Number': 'NG-1', Supplier: 'Acme', 'PO Total Amount': 100, Currency: 'NGN' },
       { 'PO Number': 'US-1', Supplier: 'Beta', 'PO Total Amount': 200, Currency: 'USD' }
     ] }
   ]);
-  assert.equal(result.summary.totalOrderValue, null);
-  assert.deepEqual(result.summary.currencies, ['NGN', 'USD']);
-  assert.equal(result.summary.currencySummaries.NGN.totalOrderValue, 100);
-  assert.equal(result.summary.currencySummaries.USD.totalOrderValue, 200);
-  assert.equal(result.summary.currencySummaries.NGN.currency, 'NGN');
-  assert.equal(result.summary.currencySummaries.USD.currency, 'USD');
+  assert.equal(result.summary.totalOrderValue, 300);
+  assert.equal(result.summary.purchaseOrdersWithValue, 2);
+  assert.equal(Object.hasOwn(result.summary, 'currencies'), false);
+  assert.equal(Object.hasOwn(result.summary, 'currencySummaries'), false);
+  assert.equal(Object.hasOwn(result.summary, 'currency'), false);
 });
 
-test('recalculates currency totals from previously saved canonical source-table rows', () => {
+test('aggregates supplier amounts without currency-specific display groups', () => {
   const result = analyseProcurementDatasets([
     { name: 'orders', dataset: 'orders', records: [
       { poId: 'NG-1', supplier: 'Acme', total: 125, currency: 'NGN' },
-      { poId: 'US-1', supplier: 'Beta', total: 250, currency: 'USD' }
+      { poId: 'US-1', supplier: 'Acme', total: 250, currency: 'USD' }
     ] }
   ]);
-  assert.equal(result.summary.currencySummaries.NGN.totalOrderValue, 125);
-  assert.equal(result.summary.currencySummaries.USD.totalOrderValue, 250);
+  assert.equal(result.suppliers.length, 1);
+  assert.equal(result.suppliers[0].value, 375);
+  assert.equal(Object.hasOwn(result.suppliers[0], 'currency'), false);
 });
