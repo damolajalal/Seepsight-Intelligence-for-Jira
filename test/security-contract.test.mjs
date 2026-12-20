@@ -219,14 +219,11 @@ test('Global Seepsight keeps project selection optional and exposes the project 
   assert.match(dashboard, /Demo workspace remains available without selecting a Jira project/);
 });
 
-test('Currency selections never erase existing metrics or relabel source amounts without matching records', async () => {
+test('Financial amounts are rendered without currency selectors or labels', async () => {
   const dashboard = await read('../static/dashboard/app.js');
-  assert.match(dashboard, /hasSelectedCurrencyTransactions/);
-  assert.match(dashboard, /selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' \|\| selectedCompanyCurrency === 'ALL' \|\| !hasSelectedCurrencyTransactions\s*\?\s*summary/);
-  assert.match(dashboard, /All source currencies/);
-  assert.match(dashboard, /existing dataset totals, findings, supplier counts and charts remain visible/);
-  assert.match(dashboard, /No values are relabelled or converted/);
-  assert.match(dashboard, /expectedCurrencies\.every\(\(currency\) => Object\.prototype\.hasOwnProperty\.call\(existingSummaries, currency\)\)/);
+  assert.doesNotMatch(dashboard, /Financial currency|currency-filter|selectedCompanyCurrency|hasSelectedCurrencyTransactions/);
+  assert.match(dashboard, /const moneyValue = \(value\) => value == null \? 'Not available' : Number\(value\)\.toLocaleString\(\)/);
+  assert.match(dashboard, /Number\(supplier\.potentialExposure \|\| 0\)\.toLocaleString\(\)/);
 });
 
 test('Teamwork Graph permission failures are explained and can be retried from the page', async () => {
