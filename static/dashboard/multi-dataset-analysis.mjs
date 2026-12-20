@@ -679,9 +679,8 @@ export function analyseProcurementDatasets(files, options = {}) {
   const supplierTotals = new Map();
   for (const order of orders) {
     const supplier = order.supplier || order.supplierId || 'Unspecified supplier';
-    const currency = order.currency || 'Currency not supplied';
-    const supplierKey = supplier + '|' + currency;
-    const item = supplierTotals.get(supplierKey) || { supplier, records: 0, value: 0, potentialExposure: 0, currency, flags: 0 };
+    const supplierKey = key(supplier);
+    const item = supplierTotals.get(supplierKey) || { supplier, records: 0, value: 0, potentialExposure: 0, flags: 0 };
     item.records += 1;
     item.value += num(order.total) ?? ((num(order.quantity) ?? 0) * (num(order.unitPrice) ?? 0));
     supplierTotals.set(supplierKey, item);
@@ -698,9 +697,7 @@ export function analyseProcurementDatasets(files, options = {}) {
     }
   }
   for (const item of exposureByInvoice.values()) {
-    const supplierKey = item.supplier + '|' + (item.currency || 'Currency not supplied');
-    const matchingSuppliers = [...supplierTotals.values()].filter((candidate) => candidate.supplier === item.supplier);
-    const supplier = supplierTotals.get(supplierKey) || (matchingSuppliers.length === 1 ? matchingSuppliers[0] : null);
+    const supplier = supplierTotals.get(key(item.supplier));
     if (supplier) supplier.potentialExposure += item.amount;
   }
   for (const item of supplierTotals.values()) {
