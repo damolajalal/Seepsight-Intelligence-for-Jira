@@ -42,7 +42,6 @@ let workspaceData = { mode: 'preview', linked: false, stale: false, findings: []
 const labels = { overview: 'Overview', analysis: 'Analyse data', investigations: 'Investigations', findings: 'Findings', suppliers: 'Suppliers', actions: 'Actions', teamgraph: 'Teamwork Graph' };
 let currentAnalysis = null;
 let activeProjectKey = null;
-let selectedCompanyCurrency = 'AUTO';
 const demoAnalysis = analyseProcurementDatasets(demoProcurementFiles);
 demoAnalysis.sourceName = 'Synthetic Seepsight demo fixture';
 demoAnalysis.analysedAt = '2026-12-14T00:00:00.000Z';
@@ -102,7 +101,7 @@ function appendLiveAnalysisTables(container) {
     const caption = document.createElement('p'); caption.className = 'view-note'; caption.textContent = (workspaceData.analysisTableTotals?.[name] ?? rows.length) + ' persisted source row(s) · showing ' + rows.length;
     const wrap = document.createElement('div'); wrap.className = 'table-wrap';
     const table = document.createElement('table');
-    const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row) : []))].slice(0, 8);
+    const columns = [...new Set(rows.slice(0, 20).flatMap((row) => row && typeof row === 'object' ? Object.keys(row).filter((column) => !/^currency(?:_code)?$/i.test(column)) : []))].slice(0, 8);
     if (!columns.length) return;
     const thead = document.createElement('thead'); const headRow = document.createElement('tr');
     columns.forEach((column) => { const th = document.createElement('th'); th.textContent = column.replaceAll('_', ' ').toUpperCase(); headRow.append(th); });
@@ -158,14 +157,12 @@ async function loadCompanySourceTables(analysis) {
   analysis.analysisTables = tables;
   analysis.analysisTableTotals = totals;
   analysis.sourceTableLoadWarnings = warnings;
-  await ensureCompanyCurrencySummaries(analysis);
   return analysis;
 }
 
 
-function buildProcurementCharts(tables = {}, currencyFilter = null) {
-  const sourceOrders = Array.isArray(tables.orders) ? tables.orders : [];
-  const orders = currencyFilter && currencyFilter !== '__NO_CURRENCY__' ? sourceOrders.filter((row) => String(row.currency || '').trim() === currencyFilter) : sourceOrders;
+function buildProcurementCharts(tables = {}) {
+  const orders = Array.isArray(tables.orders) ? tables.orders : [];
   const receipts = Array.isArray(tables.receipts) ? tables.receipts : [];
   const monthly = new Map(), supplierSpend = new Map(), supplierMonthly = new Map(), commoditySpend = new Map(), commodityMonthly = new Map(), delayMonths = new Map();
   const poById = new Map();
@@ -239,7 +236,6 @@ function buildProcurementCharts(tables = {}, currencyFilter = null) {
     }
   }
   return {
-    currency: [...new Set(orders.map((row) => String(row.currency || '').trim()).filter(Boolean))],
     monthly: [...monthly.values()].sort((a,b)=>a.label.localeCompare(b.label)),
     suppliers: [...supplierSpend.values()].sort((a,b)=>b.value-a.value).slice(0,8),
     supplierMonthly: [...supplierMonthly.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24),
@@ -250,62 +246,7 @@ function buildProcurementCharts(tables = {}, currencyFilter = null) {
   };
 }
 
-async function ensureCompanyCurrencySummaries(analysis) {
-  if (!analysis?.summary) return;
-  const expectedCurrencies = Array.isArray(analysis.summary.currencies) ? analysis.summary.currencies.filter(Boolean) : [];
-  const existingSummaries = analysis.summary.currencySummaries && typeof analysis.summary.currencySummaries === 'object'
-    ? analysis.summary.currencySummaries
-    : {};
-  const hasEveryCurrency = expectedCurrencies.length > 0
-    && expectedCurrencies.every((currency) => Object.prototype.hasOwnProperty.call(existingSummaries, currency));
-  if (hasEveryCurrency) return;
-  const descriptors = analysis.sourceTables && typeof analysis.sourceTables === 'object' ? analysis.sourceTables : {};
-  try {
-    const tables = {};
-    for (const dataset of Object.keys(descriptors)) {
-      const rows = [];
-      let offset = 0;
-      let total = 0;
-      let pages = 0;
-      do {
-        const page = await invoke('getProcurementDatasetPage', { dataset, offset, limit: 200, projectKey: activeProjectKey });
-        if (page?.error) throw new Error(page.error);
-        const batch = Array.isArray(page?.rows) ? page.rows : [];
-        total = Number(page?.total || 0);
-        if (!batch.length && offset < total) throw new Error('A source dataset page was empty before all rows were loaded.');
-        rows.push(...batch);
-        offset = rows.length;
-        pages += 1;
-      } while (offset < total && pages < 500);
-      if (offset < total) throw new Error('The source dataset is too large to refresh currency summaries safely.');
-      tables[dataset] = rows;
-    }
-    const files = Object.entries(tables)
-      .filter(([, rows]) => rows.length)
-      .map(([dataset, records]) => ({ name: dataset, dataset, records }));
-    if (!files.length) throw new Error('The saved source tables are unavailable for currency recalculation.');
-    const recalculated = analyseProcurementDatasets(files);
-    analysis.summary = {
-      ...analysis.summary,
-      currencies: recalculated.summary.currencies || [],
-      currencySummaries: recalculated.summary.currencySummaries || {}
-    };
-    analysis.procurementCharts = buildProcurementCharts(tables);
-    analysis.procurementChartsByCurrency = Object.fromEntries(
-      (analysis.summary.currencies || []).map((currency) => [currency, buildProcurementCharts(tables, currency)])
-    );
-    analysis.currencySummaryLoadWarning = null;
-  } catch (error) {
-    analysis.currencySummaryLoadWarning = error?.message || 'Currency-specific figures could not be recalculated from the saved source tables.';
-  }
-}
-
-function renderProcurementCharts(host, charts, suppressCurrencyLabel = false) {
-  if (charts?.currency?.length > 1) {
-    const note = document.createElement('p'); note.className = 'view-note';
-    note.textContent = 'This dataset contains multiple currencies. Select one source currency above to view comparable financial charts; Seepsight does not combine different currencies.';
-    host.append(note); return;
-  }
+function renderProcurementCharts(host, charts) {
   if (!charts || !Array.isArray(charts.monthly) || !charts.monthly.length) {
     const note = document.createElement('p'); note.className = 'view-note';
     note.textContent = 'Trend charts need purchase orders with mapped dates and amounts. Other charts appear only when their required fields are available.';
@@ -316,7 +257,7 @@ function renderProcurementCharts(host, charts, suppressCurrencyLabel = false) {
   const note = document.createElement('p'); note.className = 'view-note';
   note.textContent = 'Visuals use the mapped order, supplier, commodity and receipt records. Chart types are selected for each metric.';
   section.append(heading, note);
-  const money = (value) => (!suppressCurrencyLabel && charts.currency?.length === 1 ? charts.currency[0] + ' ' : '') + Number(value).toLocaleString(undefined,{maximumFractionDigits:0});
+  const money = (value) => Number(value).toLocaleString(undefined,{maximumFractionDigits:0});
   const svg = (panel, viewBox='0 0 560 220') => { const node=document.createElementNS('http://www.w3.org/2000/svg','svg'); node.setAttribute('viewBox',viewBox); node.setAttribute('role','img'); node.setAttribute('aria-label',panel); node.classList.add('procurement-chart-svg'); return node; };
   const el = (parent, tag, attrs={}, textValue=null) => { const node=document.createElementNS('http://www.w3.org/2000/svg',tag); Object.entries(attrs).forEach(([key,value])=>node.setAttribute(key,String(value))); if(textValue!==null)node.textContent=textValue; parent.append(node); return node; };
   const panelFor = (titleText, description, wide=false) => { const panel=document.createElement('article'); panel.className='procurement-chart-panel'+(wide?' procurement-chart-wide':''); const title=document.createElement('h4'); title.textContent=titleText; panel.append(title); if(description){const caption=document.createElement('p');caption.className='view-note';caption.textContent=description;panel.append(caption);} section.append(panel); return panel; };
@@ -381,7 +322,7 @@ function renderDemoOverview() {
   const note = document.createElement('p'); note.className = 'view-note';
   note.textContent = 'Synthetic records only. These figures demonstrate the procurement analysis engine and are not company or production data.';
   secondaryView.append(note);
-  const money = (value) => value == null ? 'Not available' : `${summary.currency || ''} ${Number(value).toLocaleString()}`.trim();
+  const money = (value) => value == null ? 'Not available' : Number(value).toLocaleString();
   const cards = [
     ['Orders reviewed', Number(summary.totalOrders || 0).toLocaleString()],
     ['Purchase orders with findings', Number(summary.ordersWithFinding || 0).toLocaleString()],
@@ -448,48 +389,18 @@ function renderCompanyOverview() {
   meta.textContent = `${analysis.datasetCount || analysis.datasets?.length || 0} uploaded datasets · ${Number(analysis.rowCount || 0).toLocaleString()} source rows · Analysed ${analysis.analysedAt ? new Date(analysis.analysedAt).toLocaleString() : 'date unavailable'}.`;
   secondaryView.append(meta);
   const summary = analysis.summary || {};
-  const tableCurrencies = [...new Set(Object.values(analysis.analysisTables || {}).flatMap((rows) => Array.isArray(rows) ? rows.map((row) => String(row.currency || '').trim()).filter(Boolean) : []))].sort();
-  const detectedCurrencies = Array.isArray(summary.currencies) && summary.currencies.length
-    ? summary.currencies
-    : (tableCurrencies.length ? tableCurrencies : (summary.currency && summary.currency !== 'Multiple currencies' ? [summary.currency] : []));
-  const currencyNames = { NGN: 'NGN — Nigerian Naira', USD: 'USD — US Dollar', GBP: 'GBP — Pound Sterling', EUR: 'EUR — Euro', CAD: 'CAD — Canadian Dollar', AUD: 'AUD — Australian Dollar', GHS: 'GHS — Ghanaian Cedi', KES: 'KES — Kenyan Shilling', ZAR: 'ZAR — South African Rand', INR: 'INR — Indian Rupee', AED: 'AED — UAE Dirham', JPY: 'JPY — Japanese Yen', CNY: 'CNY — Chinese Yuan', CHF: 'CHF — Swiss Franc', SGD: 'SGD — Singapore Dollar', HKD: 'HKD — Hong Kong Dollar', NZD: 'NZD — New Zealand Dollar', MXN: 'MXN — Mexican Peso', BRL: 'BRL — Brazilian Real', SAR: 'SAR — Saudi Riyal', QAR: 'QAR — Qatari Riyal', EGP: 'EGP — Egyptian Pound', MAD: 'MAD — Moroccan Dirham', XOF: 'XOF — West African CFA Franc', XAF: 'XAF — Central African CFA Franc', UGX: 'UGX — Ugandan Shilling', TZS: 'TZS — Tanzanian Shilling', RWF: 'RWF — Rwandan Franc', ETB: 'ETB — Ethiopian Birr', PKR: 'PKR — Pakistani Rupee', BDT: 'BDT — Bangladeshi Taka', LKR: 'LKR — Sri Lankan Rupee', MYR: 'MYR — Malaysian Ringgit', THB: 'THB — Thai Baht', PHP: 'PHP — Philippine Peso', IDR: 'IDR — Indonesian Rupiah', KRW: 'KRW — South Korean Won', TWD: 'TWD — Taiwan Dollar', TRY: 'TRY — Turkish Lira', PLN: 'PLN — Polish Złoty', SEK: 'SEK — Swedish Krona', NOK: 'NOK — Norwegian Krone', DKK: 'DKK — Danish Krone', CZK: 'CZK — Czech Koruna', HUF: 'HUF — Hungarian Forint', RON: 'RON — Romanian Leu', UAH: 'UAH — Ukrainian Hryvnia', RUB: 'RUB — Russian Ruble', CLP: 'CLP — Chilean Peso', COP: 'COP — Colombian Peso', ARS: 'ARS — Argentine Peso', PEN: 'PEN — Peruvian Sol', VND: 'VND — Vietnamese Đồng' };
-  const currencies = [...new Set([...Object.keys(currencyNames), ...detectedCurrencies])];
-  if (selectedCompanyCurrency === 'AUTO' || (!currencies.includes(selectedCompanyCurrency) && selectedCompanyCurrency !== '__NO_CURRENCY__' && selectedCompanyCurrency !== 'ALL')) selectedCompanyCurrency = detectedCurrencies[0] || 'ALL';
-  const currencyControl = document.createElement('div'); currencyControl.className = 'currency-filter';
-  const currencyLabel = document.createElement('label'); currencyLabel.textContent = 'Financial currency';
-  currencyLabel.htmlFor = 'company-currency-select';
-  const currencySelect = document.createElement('select'); currencySelect.id = 'company-currency-select'; currencySelect.setAttribute('aria-label', 'Filter company financial figures by source currency');
-  const allCurrenciesOption = document.createElement('option'); allCurrenciesOption.value = 'ALL'; allCurrenciesOption.textContent = 'All source currencies'; currencySelect.append(allCurrenciesOption);
-  currencies.forEach((currency) => { const option = document.createElement('option'); option.value = currency; option.textContent = currencyNames[String(currency).toUpperCase()] || currency; currencySelect.append(option); });
-  const noCurrencyOption = document.createElement('option'); noCurrencyOption.value = '__NO_CURRENCY__'; noCurrencyOption.textContent = 'No currency recorded'; currencySelect.append(noCurrencyOption);
-  currencySelect.value = selectedCompanyCurrency;
-  currencySelect.addEventListener('change', () => { selectedCompanyCurrency = currencySelect.value; renderCompanyOverview(); });
-  currencyControl.append(currencyLabel, currencySelect);
-  const currencyHint = document.createElement('span'); currencyHint.className = 'view-note'; currencyHint.textContent = 'Choose a source currency to view matching records. No currency keeps the available figures and charts visible without a currency label. No exchange-rate conversion is applied.';
-  currencyControl.append(currencyHint); secondaryView.append(currencyControl);
-  const hasSelectedCurrencyTransactions = selectedCompanyCurrency === 'ALL' || selectedCompanyCurrency === '__NO_CURRENCY__'
-    || detectedCurrencies.includes(selectedCompanyCurrency);
-  const currencySpecificSummary = summary.currencySummaries?.[selectedCompanyCurrency]
-    || (summary.currency === selectedCompanyCurrency ? summary : null);
-  const selectedSummary = selectedCompanyCurrency === '__NO_CURRENCY__' || selectedCompanyCurrency === 'ALL' || !hasSelectedCurrencyTransactions
-    ? summary
-    : (currencySpecificSummary || summary);
-  const displayCurrency = hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__' && currencySpecificSummary
-    ? selectedCompanyCurrency
-    : (detectedCurrencies.length === 1 ? detectedCurrencies[0] : '');
-  const mixedUnselected = false;
-  const noCurrencySelected = selectedCompanyCurrency === '__NO_CURRENCY__';
-  const moneyValue = (value) => value == null ? 'Not available' : `${displayCurrency ? displayCurrency + ' ' : ''}${Number(value).toLocaleString()}`;
+  const selectedSummary = summary;
+  const moneyValue = (value) => value == null ? 'Not available' : Number(value).toLocaleString();
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
   const totalOrders = selectedSummary.totalOrders ?? selectedSummary.reconciliation?.uniquePurchaseOrders;
   const ordersWithFinding = selectedSummary.ordersWithFinding;
   const ordersWithoutFinding = selectedSummary.ordersWithoutFinding;
   const cards = [
-    ['Orders reviewed', totalOrders == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(totalOrders).toLocaleString()],
-    ['Purchase orders with findings', ordersWithFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithFinding).toLocaleString()],
+    ['Orders reviewed', totalOrders == null ? 'Not available' : Number(totalOrders).toLocaleString()],
+    ['Purchase orders with findings', ordersWithFinding == null ? 'Not available' : Number(ordersWithFinding).toLocaleString()],
     ['Purchase value reviewed', moneyValue(selectedSummary.totalOrderValue)],
     ['Full value of affected orders', moneyValue(selectedSummary.affectedOrderValue)],
-    ['Orders without finding', ordersWithoutFinding == null ? (mixedUnselected ? 'Select a currency' : 'Not available') : Number(ordersWithoutFinding).toLocaleString()],
+    ['Orders without finding', ordersWithoutFinding == null ? 'Not available' : Number(ordersWithoutFinding).toLocaleString()],
     ['Findings', Number(selectedSummary.findings ?? analysis.findingCount ?? analysis.findings?.length ?? 0).toLocaleString()],
     ['Affected records', Number(selectedSummary.affectedRecords ?? 0).toLocaleString()],
     ['High-risk categories', Number(selectedSummary.highRisk ?? 0).toLocaleString()],
@@ -498,24 +409,13 @@ function renderCompanyOverview() {
   ];
   cards.forEach(([labelText, value]) => { const card = document.createElement('article'); card.className = 'analysis-metric'; const label = document.createElement('span'); label.textContent = labelText; const strong = document.createElement('b'); strong.textContent = value; card.append(label, strong); metrics.append(card); });
   secondaryView.append(metrics);
-  const selectedCharts = selectedCompanyCurrency === 'ALL' || !hasSelectedCurrencyTransactions
-    ? analysis.procurementCharts
-    : (selectedCompanyCurrency === '__NO_CURRENCY__' ? buildProcurementCharts(analysis.analysisTables || analysis.canonicalTables || {}, '__NO_CURRENCY__') : (analysis.procurementChartsByCurrency?.[selectedCompanyCurrency] || analysis.procurementCharts || null));
-  if (!hasSelectedCurrencyTransactions && selectedCompanyCurrency !== 'ALL' && selectedCompanyCurrency !== '__NO_CURRENCY__') {
-    const emptyCurrencyNote = document.createElement('p');
-    emptyCurrencyNote.className = 'view-note';
-    emptyCurrencyNote.setAttribute('role', 'status');
-    emptyCurrencyNote.textContent = `No ${selectedCompanyCurrency} transactions were found. The existing dataset totals, findings, supplier counts and charts remain visible using their original source currencies. No values are relabelled or converted. Select a currency present in the dataset to filter its records.`;
-    secondaryView.append(emptyCurrencyNote);
-  }
-  renderProcurementCharts(secondaryView, selectedCharts, noCurrencySelected);
+  renderProcurementCharts(secondaryView, analysis.procurementCharts);
   const datasets = document.createElement('p'); datasets.className = 'view-note';
   datasets.textContent = 'Active company data source: ' + (analysis.datasets || []).map((item) => `${item.label || item.type} (${Number(item.rows || 0).toLocaleString()} rows)`).join(' · ');
   secondaryView.append(datasets);
   const relationshipNote = document.createElement('p'); relationshipNote.className = 'analysis-caveat';
   relationshipNote.textContent = 'Order totals count distinct purchase-order IDs. Each purchase order is counted once in “Purchase orders with findings”, even when multiple findings reference the same order. Orders without explicit purchase-order links are not counted as affected.';
   secondaryView.append(relationshipNote);
-  if (analysis.currencySummaryLoadWarning) { const warning = document.createElement('p'); warning.className = 'view-note'; warning.setAttribute('role', 'status'); warning.textContent = 'Currency-specific calculations are not available for this saved analysis yet. ' + analysis.currencySummaryLoadWarning; secondaryView.append(warning); }
   if (analysis.warnings?.length) { const warnings = document.createElement('ul'); warnings.className = 'analysis-warnings'; analysis.warnings.forEach((message) => { const item = document.createElement('li'); item.textContent = message; warnings.append(item); }); secondaryView.append(warnings); }
   const findingsTitle = document.createElement('h3'); findingsTitle.textContent = 'Latest procurement findings'; secondaryView.append(findingsTitle);
   (analysis.findings || []).slice(0, 8).forEach((finding) => { const item = document.createElement('article'); item.className = 'finding-card'; const title = document.createElement('b'); title.textContent = finding.category || finding.title || 'Procurement indicator'; const detail = document.createElement('p'); detail.textContent = `${Number(finding.affectedRecords || 1).toLocaleString()} affected records · ${finding.severity || 'Unrated'}`; item.append(title, detail); secondaryView.append(item); });
@@ -547,8 +447,8 @@ function notify(message) {
 function renderTable(viewName) {
   const isLive = workspaceData.mode === 'live';
   const hasLocalAnalysis = Boolean(currentAnalysis);
-  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
-  const demoRowsForView = viewName === 'findings' ? demoAnalysis.findings.map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).filter(Boolean).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? demoAnalysis.suppliers.map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags || 0), String(supplier.currency || '') + ' ' + Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : demoRows[viewName] || [];
+  const localRows = viewName === 'findings' ? (currentAnalysis?.findings || []).map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? (currentAnalysis?.suppliers || []).map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags ?? ((supplier.deliveryFlags || 0) + (supplier.priceFlags || 0))), Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : null;
+  const demoRowsForView = viewName === 'findings' ? demoAnalysis.findings.map((finding) => [String(finding.id || 'Finding'), String(finding.category || finding.title || 'Procurement indicator'), String(finding.affectedRecords || finding.evidenceRecordCount || 1), (finding.supplierNames || [finding.supplier]).filter(Boolean).join(', '), String(finding.severity || 'Review'), String(finding.status || 'Needs verification')]) : viewName === 'suppliers' ? demoAnalysis.suppliers.map((supplier, index) => [String(index + 1), String(supplier.supplier || 'Unspecified supplier'), String(supplier.flags || 0), Number(supplier.potentialExposure || 0).toLocaleString(), String(supplier.risk || 'Review')]) : demoRows[viewName] || [];
   const rows = activeWorkspace === 'company' ? (localRows || []) : isLive ? liveRowsForView(viewName) : demoRowsForView;
   const headings = {
     investigations: ['REFERENCE','INVESTIGATION','SUPPLIER','RISK','STATUS'],
@@ -793,7 +693,7 @@ function openRecordDetails(viewName, record) {
     document.getElementById('record-dialog-summary').textContent = String(finding?.evidence || 'No evidence narrative was included with this finding. Review the supporting analysis tables and source records before making a decision.');
     const detailNode = document.getElementById('record-dialog-fields');
     detailNode.replaceChildren();
-    const fields = [['Entity', finding?.entity], ['Severity', finding?.severity], ['Affected orders', finding?.affected_orders], ['Potential exposure', finding?.leakage], ['Currency', finding?.currency], ['Orders held', finding?.orders_held], ['Supplier names', Array.isArray(finding?.supplier_names) ? finding.supplier_names.join(', ') : null], ['Purchase orders', Array.isArray(finding?.po_ids) ? finding.po_ids.join(', ') : null], ['First seen', finding?.first_seen], ['Last seen', finding?.last_seen]];
+    const fields = [['Entity', finding?.entity], ['Severity', finding?.severity], ['Affected orders', finding?.affected_orders], ['Potential exposure', finding?.leakage], ['Orders held', finding?.orders_held], ['Supplier names', Array.isArray(finding?.supplier_names) ? finding.supplier_names.join(', ') : null], ['Purchase orders', Array.isArray(finding?.po_ids) ? finding.po_ids.join(', ') : null], ['First seen', finding?.first_seen], ['Last seen', finding?.last_seen]];
     fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
       const item = document.createElement('div'); item.className = 'record-field';
       const key = document.createElement('span'); key.textContent = label;
@@ -1311,8 +1211,6 @@ function renderUploadView() {
         }
       }
       analysis.procurementCharts = buildProcurementCharts(analysis.canonicalTables);
-      analysis.procurementChartsByCurrency = Object.fromEntries((analysis.summary?.currencies || []).map((currency) => [currency, buildProcurementCharts(analysis.canonicalTables, currency)]));
-      selectedCompanyCurrency = analysis.summary?.currencies?.[0] || '__NO_CURRENCY__';
       const { canonicalTables: _sourceTables, ...analysisSummary } = analysis;
       const saved=await invoke('saveProcurementAnalysis',{analysis: analysisSummary, sourceUploadId, sourceTableDescriptors, projectKey: activeProjectKey});
       if(!saved?.success)throw new Error(saved?.error||'The analysis could not be saved to this Jira project.');
@@ -1336,9 +1234,9 @@ function renderAnalysisResults(host,analysis) {
   const meta = document.createElement('p'); meta.className = 'view-note'; meta.textContent = `${analysis.sourceName} · ${analysis.rowCount} rows · ${new Date(analysis.analysedAt).toLocaleString()}`;
   summary.append(heading,meta);
   const metrics = document.createElement('div'); metrics.className = 'analysis-metrics';
-  const exposureLabel = analysis.summary.potentialExposure == null ? (analysis.summary.currency === 'Multiple currencies' ? 'Not consolidated' : 'Not available') : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.potentialExposure).toLocaleString() : Number(analysis.summary.potentialExposure).toLocaleString());
-  const purchaseValueLabel = analysis.summary.totalOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.totalOrderValue).toLocaleString() : Number(analysis.summary.totalOrderValue).toLocaleString());
-  const affectedOrderValueLabel = analysis.summary.affectedOrderValue == null ? 'Not available' : (analysis.summary.currency ? analysis.summary.currency+' '+Number(analysis.summary.affectedOrderValue).toLocaleString() : Number(analysis.summary.affectedOrderValue).toLocaleString());
+  const exposureLabel = analysis.summary.potentialExposure == null ? 'Not available' : Number(analysis.summary.potentialExposure).toLocaleString();
+  const purchaseValueLabel = analysis.summary.totalOrderValue == null ? 'Not available' : Number(analysis.summary.totalOrderValue).toLocaleString();
+  const affectedOrderValueLabel = analysis.summary.affectedOrderValue == null ? 'Not available' : Number(analysis.summary.affectedOrderValue).toLocaleString();
   const values = [['Orders reviewed',analysis.summary.totalOrders ?? analysis.summary.reconciliation?.uniquePurchaseOrders ?? 'Not available'],['Purchase orders with findings',analysis.summary.ordersWithFinding ?? 'Not available'],['Orders without finding',analysis.summary.ordersWithoutFinding ?? 'Not available'],['Purchase value reviewed',purchaseValueLabel],['Full value of affected orders',affectedOrderValueLabel],['Findings',analysis.summary.findings],['Affected records',analysis.summary.affectedRecords ?? analysis.findings.reduce((sum,item)=>sum+(item.affectedRecords || 1),0)],['High-risk categories',analysis.summary.highRisk],['Potential exposure',exposureLabel]];
   const reconciliation = analysis.summary.reconciliation;
   if (reconciliation) {
@@ -1406,8 +1304,8 @@ function renderAnalysisResults(host,analysis) {
   const supplierHeadings = multiDataset ? ['Supplier','Records','Indicators','Purchasing value','Potential exposure','Risk'] : ['Supplier','Records','Delivery flags','Price flags','Potential exposure','Risk'];
   supplierHeadings.forEach(text=>{const th=document.createElement('th');th.textContent=text;tr.append(th);});head.append(tr);table.append(head);
   const body=document.createElement('tbody');analysis.suppliers.forEach(supplier=>{const row=document.createElement('tr');const values=multiDataset
-    ? [supplier.supplier,supplier.records,supplier.flags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.value || 0).toLocaleString(),(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk]
-    : [supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,(supplier.currency?supplier.currency+' ':'')+Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk];
+    ? [supplier.supplier,supplier.records,supplier.flags,Number(supplier.value || 0).toLocaleString(),Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk]
+    : [supplier.supplier,supplier.records,supplier.deliveryFlags,supplier.priceFlags,Number(supplier.potentialExposure || 0).toLocaleString(),supplier.risk];
     values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value ?? '—');row.append(td);});body.append(row);});table.append(body);supplierTable.append(table);host.append(supplierTable);
 }
 
